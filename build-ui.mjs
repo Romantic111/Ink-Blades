@@ -16,6 +16,7 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.png': 'image/png',
 };
 
 let source = fs.readFileSync(target, 'utf8');
@@ -38,7 +39,9 @@ for (const file of walk(sourceDir)) {
   if (!type) continue;
   let key = '/' + path.relative(sourceDir, file).split(path.sep).join('/');
   if (key === '/review/index.html') key = '/review/';
-  const body = path.extname(file) === '.docx' ? fs.readFileSync(file) : Buffer.from(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
+  const body = type.endsWith('charset=utf-8')
+    ? Buffer.from(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'))
+    : fs.readFileSync(file);
   const encoded = body.toString('base64');
   const before = assets[key];
   if (before && before[1] === encoded && before[0] === type) continue;

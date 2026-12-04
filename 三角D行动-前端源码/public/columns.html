@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="三角D行动创作者专栏广场 —— 武将设计系列与专题合集">
+  <title>专栏 · 社区 · 三角D行动</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/ui.js"></script>
+  <script defer src="/columns.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+      </svg>
+      <span>三角D行动</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>菜单</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="/"><span>报名</span></a></li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-event" aria-controls="nav-event" aria-expanded="false"><span>赛事</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-event" class="dropdown-list">
+            <li><a href="/announcements.html"><span>赛事公告</span><small>日程</small></a></li>
+            <li><a href="/operators.html"><span>干员档案</span><small>4 名干员</small></a></li>
+            <li><a href="/map.html"><span>比赛地图</span><small>A1–K9</small></a></li>
+            <li><a href="/rules.html"><span>规则细则</span><small>11 节</small></a></li>
+            <li><a href="/people.html"><span>赛事人员</span><small>主办与评委</small></a></li>
+            <li><a href="/results.html"><span>赛事成绩</span><small>榜单与奖金</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-community" aria-controls="nav-community" aria-expanded="false"><span>社区</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-community" class="dropdown-list">
+            <li><a href="/team.html"><span>我的队伍</span><small>组队与邀请</small></a></li>
+            <li><a href="/recruitment.html"><span>队友招募</span><small>招募大厅</small></a></li>
+            <li><a href="/friends.html"><span>好友与私聊</span><small>站内私信</small></a></li>
+            <li><a href="/groups.html"><span>群聊</span><small>拉群讨论</small></a></li>
+            <li><a href="/feed.html"><span>社区</span><small>博客与朋友圈</small></a></li>
+            <li><a href="/columns.html" aria-current="page"><span>专栏</span><small>文集合集</small></a></li>
+            <li><a href="/chat.html"><span>聊天室</span><small>公共频道</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-cta"><a href="/review/"><span>工作台</span></a></li>
+      </ul>
+    </nav>
+    <a class="user-chip" id="header-user" href="/#account" data-state="guest">
+      <span class="avatar" aria-hidden="true"></span>
+      <span class="name">登录 / 注册</span>
+    </a>
+  </div>
+</header>
+
+<main class="wrap" id="main" data-columns-page="list">
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">创作者文集</p>
+      <h1>专栏</h1>
+      <p class="muted">将你的三国杀 DIY 系列武将、设计杂谈或赛事复盘整理成专题合集，方便读者系统追更。</p>
+    </div>
+    <div class="btn-row">
+      <button class="btn-primary" type="button" id="open-create-column" hidden>+ 创建专栏</button>
+      <a class="btn" href="/feed.html">返回社区动态</a>
+    </div>
+  </div>
+
+  <div class="feed-tools">
+    <form class="feed-search-wrap" id="columns-search-form">
+      <input type="search" id="columns-search" placeholder="搜索专栏标题、简介或作者…" aria-label="搜索专栏">
+    </form>
+    <div class="feed-sort" id="columns-filter">
+      <button type="button" data-col-filter="all" aria-pressed="true">全部专栏</button>
+      <button type="button" data-col-filter="mine" aria-pressed="false" id="col-filter-mine" hidden>我的专栏</button>
+    </div>
+  </div>
+
+  <p id="columns-status" class="status" role="status" aria-live="polite" style="margin:0 0 14px"></p>
+
+  <div id="columns-grid" class="columns-grid"></div>
+
+  <!-- 创建专栏弹窗 -->
+  <dialog id="column-editor-dialog" closedby="any" aria-labelledby="column-editor-title">
+    <form id="column-editor-form" novalidate>
+      <div class="dialog-body" style="display:grid;gap:14px">
+        <h2 id="column-editor-title" style="margin:0">创建专栏</h2>
+        <label class="field">
+          <span class="label-row"><span>专栏标题</span><button type="button" class="emoji-btn" data-emoji-for="#col-title-input" aria-expanded="false" style="min-height:26px;padding:1px 8px;font-size:.78rem">😊 加表情</button></span>
+          <input name="title" id="col-title-input" maxlength="40" placeholder="例如：⚔️ 蜀国神将 DIY 计划" required>
+        </label>
+        <label class="field">
+          <span>专栏简介（可选，最多 300 字）</span>
+          <textarea name="description" id="col-desc-input" rows="3" maxlength="300" placeholder="介绍本专栏的主题、更新方向或阅读顺序…"></textarea>
+        </label>
+        <div class="field">
+          <span>封面图（可选，建议 16:9 横图）</span>
+          <div id="col-cover-preview" class="compose-preview-wrap" hidden>
+            <img id="col-cover-img" src="" alt="封面预览">
+            <button type="button" class="compose-preview-clear" id="col-cover-clear">× 清除封面</button>
+          </div>
+          <label class="file-chip" style="width:fit-content">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            <span id="col-cover-label">选择封面图片</span>
+            <input type="file" id="col-cover-file" accept="image/jpeg,image/png,image/webp">
+          </label>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn-ghost" id="column-editor-cancel">取消</button>
+        <button type="submit" class="btn-primary" id="column-editor-submit">创建专栏</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+
+<footer class="wrap footer">
+  <span>三角D行动 · 三国杀武将设计赛</span>
+  <span><a href="/feed.html">社区</a> · <a href="/groups.html">群聊</a> · <a href="/review/">赛事工作台</a></span>
+</footer>
+</body>
+</html>

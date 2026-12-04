@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>赛事工作台 · 三角D行动</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/review/style.css">
+  <script defer src="/ui.js"></script>
+  <script defer src="/review/design-export.js"></script>
+  <script defer src="/review/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+      </svg>
+      <span>三角D行动</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>菜单</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="/"><span>报名</span></a></li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-event" aria-controls="nav-event" aria-expanded="false"><span>赛事</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-event" class="dropdown-list">
+            <li><a href="/announcements.html"><span>赛事公告</span><small>日程</small></a></li>
+            <li><a href="/operators.html"><span>干员档案</span><small>4 名干员</small></a></li>
+            <li><a href="/map.html"><span>比赛地图</span><small>A1–K9</small></a></li>
+            <li><a href="/rules.html"><span>规则细则</span><small>11 节</small></a></li>
+            <li><a href="/people.html"><span>赛事人员</span><small>主办与评委</small></a></li>
+            <li><a href="/results.html"><span>赛事成绩</span><small>榜单与奖金</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-community" aria-controls="nav-community" aria-expanded="false"><span>社区</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-community" class="dropdown-list">
+            <li><a href="/team.html"><span>我的队伍</span><small>组队与邀请</small></a></li>
+            <li><a href="/recruitment.html"><span>队友招募</span><small>招募大厅</small></a></li>
+            <li><a href="/friends.html"><span>好友与私聊</span><small>站内私信</small></a></li>
+            <li><a href="/groups.html"><span>群聊</span><small>拉群讨论</small></a></li>
+            <li><a href="/feed.html"><span>社区</span><small>博客与朋友圈</small></a></li>
+            <li><a href="/columns.html"><span>专栏</span><small>文集合集</small></a></li>
+            <li><a href="/chat.html"><span>聊天室</span><small>公共频道</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-cta"><a href="/review/" aria-current="page"><span>工作台</span></a></li>
+      </ul>
+    </nav>
+    <div class="ws-user" id="ws-user" hidden>
+      <span class="badge" id="ws-role"></span>
+      <a id="identity" href="/profile.html" title="查看个人主页"></a>
+      <button class="btn-ghost btn-sm" id="logout" type="button" hidden>退出</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap ws-main" id="main">
+  <div class="ws-head">
+    <div>
+      <p class="eyebrow" id="ws-eyebrow">赛事系统</p>
+      <h1 id="title">赛事工作台</h1>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite" style="margin:0"></p>
+  </div>
+
+  <!-- 未登录 / 未通过审核提示 -->
+  <section id="login" class="panel hud panel-pad login-gate">
+    <h2>需要平台账号</h2>
+    <p id="review-access" class="muted">请使用平台 QQ 号和密码登录后进入工作台。</p>
+    <div class="btn-row" style="margin-top:16px">
+      <a class="btn btn-primary" href="/?next=review">前往平台登录或注册</a>
+      <a class="btn" href="/">返回首页</a>
+    </div>
+  </section>
+
+  <!-- ================= 评委工作台 ================= -->
+  <section id="judge" hidden>
+    <div class="panel ws-bar">
+      <label class="inline-field">
+        <span>轮次</span>
+        <select id="round"></select>
+      </label>
+      <div class="progress-wrap" aria-label="阅卷进度">
+        <span id="judge-progress-text" class="mono">0 / 0 已评</span>
+        <span class="progress-bar"><i id="judge-progress-bar" style="width:0%"></i></span>
+      </div>
+      <div class="btn-row" style="margin-left:auto">
+        <button class="btn-sm" id="judge-next-todo" type="button">下一份待评</button>
+        <button class="btn-sm" id="reload" type="button">刷新作品</button>
+      </div>
+    </div>
+
+    <div class="review-split">
+      <div class="panel map-card">
+        <div class="map">
+          <img src="/match-map.png" alt="航天基地 A1 至 K9 比赛地图" width="1382" height="1640">
+          <div id="cells" aria-label="可评分格位"></div>
+        </div>
+        <p class="map-caption">亮格为本轮有待评作品的格位，绿框为该格已全部评完。</p>
+      </div>
+
+      <section class="panel panel-pad review-pane">
+        <div class="section-title">
+          <h2 id="cell-title">选择亮起的格位</h2>
+          <span class="badge" id="work-badge" hidden></span>
+        </div>
+        <div id="queue" class="queue"></div>
+        <div id="work" class="work-stack"></div>
+
+        <form id="score" class="score-form" hidden novalidate>
+          <fieldset>
+            <legend>稿件判定</legend>
+            <div class="segmented">
+              <label><input type="radio" name="decision" value="qualified" checked><span>合格</span></label>
+              <label><input type="radio" name="decision" value="disqualified"><span>不合格（弃权）</span></label>
+            </div>
+          </fieldset>
+
+          <div class="form-grid" id="score-numbers">
+            <label class="field">
+              <span>基础分（0–10）</span>
+              <input name="base" type="number" min="0" max="10" step=".1" placeholder="例如 7.5" required>
+            </label>
+            <label class="field">
+              <span>豪意值（−2 至 +2）</span>
+              <input name="spirit" type="number" min="-2" max="2" step=".1" value="0" required>
+            </label>
+          </div>
+
+          <label class="field">
+            <span id="comment-label">评语（可选）</span>
+            <textarea name="comment" rows="3" maxlength="2000" placeholder="填写给分理由或改进建议；判定不合格时必填"></textarea>
+          </label>
+
+          <div class="btn-row">
+            <button class="btn-primary" type="submit" id="score-submit">保存评分</button>
+            <button class="btn" type="button" id="score-save-next">保存并评下一份</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= 选手工作台 ================= -->
+  <section id="player" hidden>
+    <div class="kpi-grid" aria-label="选手比赛状态">
+      <div class="panel kpi">
+        <span>当前轮次</span>
+        <strong id="player-round-text">未开赛</strong>
+        <em id="player-phase-pill" class="badge" data-tone="muted">等待开赛</em>
+      </div>
+      <div class="panel kpi">
+        <span>个人资金</span>
+        <strong id="personal-cash" class="mono">0w</strong>
+        <em class="dim">局内现金储备</em>
+      </div>
+      <div class="panel kpi">
+        <span>队伍总资金</span>
+        <strong id="team-cash" class="mono">0w</strong>
+        <em class="dim">含队友累计</em>
+      </div>
+      <div class="panel kpi">
+        <span>选格倒计时</span>
+        <strong id="player-clock" class="mono">—</strong>
+        <em id="player-game-note" class="dim"></em>
+      </div>
+    </div>
+
+    <div class="status-strip" id="player-banners">
+      <div id="field-status" class="field-status" aria-live="polite"></div>
+      <p id="switch-status" class="alert" aria-live="polite" hidden></p>
+      <p id="action-reward" class="alert" data-tone="success" aria-live="polite" hidden></p>
+      <p id="heart-clue" class="alert" data-tone="warn" aria-live="polite" hidden></p>
+    </div>
+
+    <div class="review-split">
+      <div class="panel map-card">
+        <div class="map">
+          <img src="/match-map.png" alt="航天基地 A1 至 K9 比赛地图" width="1382" height="1640">
+          <div class="map-grid" id="player-cells" aria-label="选手地图"></div>
+        </div>
+        <div class="map-foot">
+          <p id="position" class="map-caption"></p>
+          <div class="map-keys">
+            <span><i class="swatch cur"></i>当前格</span>
+            <span><i class="swatch move"></i>可选格</span>
+            <span><i class="swatch pick"></i>已预选</span>
+            <span><i class="swatch lookout"></i>瞭望台</span>
+            <span><i class="swatch searched"></i>已搜</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="panel panel-pad">
+        <div class="section-title">
+          <h2>本轮题目与投稿</h2>
+          <div class="btn-row">
+            <button class="btn-sm btn-primary" id="pull-switch" hidden type="button">拉闸并查看题目</button>
+            <button class="btn-sm btn-primary" id="drop-request" hidden type="button">申请丢包撤离</button>
+            <button class="btn-sm btn-primary" id="withdraw" hidden type="button">从 F6 撤离</button>
+          </div>
+        </div>
+
+        <label class="field" id="task-picker-label" hidden style="margin-bottom:12px">
+          <span>切换投稿题目</span>
+          <select id="task-picker"></select>
+        </label>
+
+        <div id="prompt-card" class="prompt-card">
+          <div class="prompt-meta" id="prompt-meta" hidden>
+            <span class="badge" id="prompt-kind"></span>
+            <span class="badge" id="prompt-rarity"></span>
+            <span class="mono" id="prompt-cash"></span>
+          </div>
+          <p id="prompt" class="prompt-body"></p>
+        </div>
+
+        <details id="safe-questions" class="safe-drawer" hidden>
+          <summary>查看本局 8 道大保险公开题</summary>
+          <ul id="safe-question-list" class="safe-list"></ul>
+        </details>
+
+        <form id="submit" class="submit-form" hidden novalidate>
+          <label class="field">
+            <span class="label-row"><span>技能文本</span><small class="mono dim" data-count-for="skill">0 字</small></span>
+            <textarea name="skill" required maxlength="20000" rows="5" placeholder="填写武将技能描述…"></textarea>
+          </label>
+          <label class="field">
+            <span class="label-row"><span>设计说明</span><small class="mono dim" data-count-for="explanation">0 字</small></span>
+            <textarea name="explanation" required maxlength="20000" rows="4" placeholder="解释结算细节、边界情况与配合…"></textarea>
+          </label>
+          <label class="field">
+            <span class="label-row"><span>设计思路</span><small class="mono dim" data-count-for="example">0 字</small></span>
+            <textarea name="example" required maxlength="20000" rows="4" placeholder="阐述契合题意的思路与强度预期…"></textarea>
+          </label>
+          <div class="btn-row">
+            <button class="btn-primary" type="submit" id="submit-btn">提交作品</button>
+            <span class="hint" id="draft-hint" style="margin:0">草稿已自动暂存在本地浏览器，锁稿前可随时修改。</span>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <section class="panel panel-pad player-records" id="player-records" hidden aria-label="评分、现金流水与复核">
+      <div class="section-title" style="margin-bottom:12px">
+        <h2>个人记录与复核</h2>
+        <a class="btn btn-sm" id="player-results-link" href="/results.html" hidden>查看赛事成绩公示</a>
+      </div>
+      <div class="admin-tabs player-tabs" role="tablist" aria-label="个人记录分区">
+        <button type="button" role="tab" aria-selected="true" data-ptab="scores">评委评分 <span class="tab-count" id="ptab-count-scores">0</span></button>
+        <button type="button" role="tab" aria-selected="false" data-ptab="ledger">现金流水 <span class="tab-count" id="ptab-count-ledger">0</span></button>
+        <button type="button" role="tab" aria-selected="false" data-ptab="appeals">复核申诉 <span class="tab-count" id="ptab-count-appeals">0</span></button>
+      </div>
+
+      <div class="player-pane" data-ppane="scores">
+        <div id="player-scores" class="record-list"></div>
+      </div>
+
+      <div class="player-pane" data-ppane="ledger" hidden>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>轮次</th><th>变动原因</th><th>变动金额</th><th>结余</th></tr></thead>
+            <tbody id="player-ledger"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="player-pane" data-ppane="appeals" hidden>
+        <form id="player-appeal-form" class="form-grid appeal-form" novalidate>
+          <label class="field">
+            <span>申诉轮次</span>
+            <select required name="round"></select>
+          </label>
+          <label class="field">
+            <span>复核类型</span>
+            <select name="kind"><option>评分</option><option>移动</option><option>结算</option></select>
+          </label>
+          <label class="field wide">
+            <span>情况说明</span>
+            <textarea required name="body" rows="3" maxlength="2000" placeholder="请写明具体问题与核对依据（最多 2000 字）…"></textarea>
+          </label>
+          <div class="btn-row wide">
+            <button class="btn-primary btn-sm" type="submit" id="appeal-submit">提交复核申请</button>
+          </div>
+        </form>
+        <div id="player-appeals" class="record-list" style="margin-top:14px"></div>
+      </div>
+    </section>
+  </section>
+
+  <!-- ================= 主办工作台 ================= -->
+  <section id="admin" hidden>
+    <div class="panel hud panel-pad admin-hero">
+      <div class="admin-hero-top">
+        <div>
+          <span class="dim" style="font-size:.82rem">回合总控</span>
+          <h2 id="game-phase" style="margin:4px 0 0">加载中…</h2>
+        </div>
+        <label class="inline-field" id="game-match-label" hidden>
+          <span>比赛场次</span>
+          <select id="game-match"></select>
+        </label>
+      </div>
+      <p class="muted" style="margin:8px 0 14px">每轮选格限时 24 小时；每局最多 8 队、至少 13 人，超时未选留在原地。</p>
+      <div class="btn-row">
+        <button class="btn-primary" id="game-start" type="button">一键开赛并分配出生点</button>
+        <button class="btn-primary" id="game-lock" type="button" hidden>锁稿并开放阅卷</button>
+        <button class="btn-primary" id="game-settle" type="button" hidden>结算评分与资金</button>
+        <button class="btn-primary" id="game-next" type="button" hidden>开启下一轮</button>
+      </div>
+    </div>
+
+    <div class="admin-tabs" role="tablist" aria-label="主办管理分区">
+      <button type="button" role="tab" aria-selected="true" data-tab="registrations">报名审核 <span class="tab-count" id="tab-count-reg">0</span></button>
+      <button type="button" role="tab" aria-selected="false" data-tab="assignments">投稿与评分 <span class="tab-count" id="tab-count-sub">0</span></button>
+      <button type="button" role="tab" aria-selected="false" data-tab="appeals">复核与公示 <span class="tab-count" id="tab-count-appeal">0</span></button>
+      <button type="button" role="tab" aria-selected="false" data-tab="bank">赛事题库与报酬</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="judges">评委授权</button>
+    </div>
+
+    <!-- 分区 1：报名审核 -->
+    <section class="panel panel-pad admin-pane" data-pane="registrations">
+      <div class="section-title">
+        <h2>报名审核</h2>
+        <div class="btn-row">
+          <div class="filter-pills" id="reg-filters">
+            <button type="button" class="btn-sm" data-reg-filter="all" aria-pressed="true">全部</button>
+            <button type="button" class="btn-sm" data-reg-filter="pending" aria-pressed="false">待审核</button>
+            <button type="button" class="btn-sm" data-reg-filter="approved" aria-pressed="false">已通过</button>
+            <button type="button" class="btn-sm" data-reg-filter="rejected" aria-pressed="false">未通过</button>
+          </div>
+          <button class="btn-sm" id="registration-refresh" type="button">刷新</button>
+        </div>
+      </div>
+      <button type="button" class="btn-primary" id="approve-all-registrations" hidden>一键通过全部待审核</button>
+      <div id="registrations" class="registration-sections"></div>
+    </section>
+
+    <!-- 分区 2：投稿与评分 -->
+    <section class="panel panel-pad admin-pane" data-pane="assignments" hidden>
+      <div class="section-title">
+        <h2>投稿与评分</h2>
+        <div class="btn-row">
+          <input type="search" id="assignment-search" placeholder="搜索选手 / 格位 / 轮次…" style="width:220px;min-height:36px">
+          <button class="btn-sm" id="admin-refresh" type="button">刷新状态</button>
+          <button class="btn-sm btn-primary" id="results" type="button">导出 Excel</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>场次与轮次</th><th>格位</th><th>选手</th><th>编号</th><th>状态</th><th>操作</th></tr>
+          </thead>
+          <tbody id="assignments"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 分区 3：复核与公示 -->
+    <section class="panel panel-pad admin-pane" data-pane="appeals" hidden>
+      <div class="publish-bar">
+        <div>
+          <h2 style="margin:0 0 4px">终局榜单与奖金公示</h2>
+          <p class="muted" style="margin:0">所有场次结束并完成复核后，可一键公开个人榜、小队榜、奖金与非洲之心隐藏条件。</p>
+        </div>
+        <div class="btn-row">
+          <a class="btn btn-sm" href="/results.html">查看成绩公示页</a>
+          <button class="btn-sm btn-primary" id="game-publish" type="button">公布榜单与奖金</button>
+        </div>
+      </div>
+
+      <div class="section-title" style="margin-top:20px">
+        <h2>选手复核申请</h2>
+        <div class="btn-row">
+          <div class="filter-pills" id="appeal-filters">
+            <button type="button" class="btn-sm" data-appeal-filter="all" aria-pressed="true">全部</button>
+            <button type="button" class="btn-sm" data-appeal-filter="pending" aria-pressed="false">待处理</button>
+            <button type="button" class="btn-sm" data-appeal-filter="resolved" aria-pressed="false">已处理</button>
+          </div>
+          <button class="btn-sm" id="game-appeals" type="button">刷新复核</button>
+        </div>
+      </div>
+      <div id="admin-appeals" class="appeal-grid"></div>
+    </section>
+
+    <!-- 分区 4：赛事题库 -->
+    <section class="panel panel-pad admin-pane" data-pane="bank" hidden>
+      <form id="question-bank">
+        <div class="section-title">
+          <h2>赛事题库与行动报酬</h2>
+          <button class="btn-primary btn-sm" type="submit" id="bank-submit">保存题库与报酬</button>
+        </div>
+        <p class="muted">每行粘贴一道题。开局自动抽取 8 道大保险题与 2 道独立拉闸题；遭遇战与首次行动还会消耗题库。紫、金、红每类至少 1 道。</p>
+        <div class="bank-grid">
+          <label class="field">
+            <span class="label-row"><span class="rarity-紫">紫题目库（5w）</span><small class="mono dim" data-lines-for="紫">0 题</small></span>
+            <textarea name="紫" rows="8" placeholder="每行一道紫题…"></textarea>
+          </label>
+          <label class="field">
+            <span class="label-row"><span class="rarity-金">金题目库（10w）</span><small class="mono dim" data-lines-for="金">0 题</small></span>
+            <textarea name="金" rows="8" placeholder="每行一道金题…"></textarea>
+          </label>
+          <label class="field">
+            <span class="label-row"><span class="rarity-红">红题目库（50w）</span><small class="mono dim" data-lines-for="红">0 题</small></span>
+            <textarea name="红" rows="8" placeholder="每行一道红题…"></textarea>
+          </label>
+        </div>
+        <div class="form-grid" style="margin-top:16px">
+          <label class="field">
+            <span>行动报酬下限（w）</span>
+            <input name="minimum" type="number" min="0" max="1000000" placeholder="待定时留空">
+          </label>
+          <label class="field">
+            <span>行动报酬上限（w）</span>
+            <input name="maximum" type="number" min="1" max="1000000" placeholder="待定时留空">
+          </label>
+        </div>
+        <details class="safe-drawer" style="margin-top:16px">
+          <summary>非洲之心隐藏条件（仅主办可见）</summary>
+          <ul id="heart-conditions" class="safe-list"></ul>
+        </details>
+      </form>
+    </section>
+
+    <!-- 分区 4：评委授权 -->
+    <section class="panel panel-pad admin-pane" data-pane="judges" hidden>
+      <form id="accounts" style="max-width:460px">
+        <h2>评委授权</h2>
+        <p class="muted">评委须先在首页注册平台账号（且未报名参赛），输入其 QQ 号即可授予评委权限。</p>
+        <label class="field">
+          <span>已注册评委的 QQ 号</span>
+          <input name="qq" inputmode="numeric" pattern="[1-9][0-9]{4,19}" placeholder="输入评委 QQ 号" required>
+        </label>
+        <div class="btn-row" style="margin-top:14px">
+          <button class="btn-primary" type="submit">授予评委权限</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 主办代录评分弹窗 -->
+    <dialog id="score-editor" closedby="any" aria-labelledby="score-editor-title">
+      <div class="dialog-body">
+        <div class="section-title" style="margin-bottom:12px">
+          <h2 id="score-editor-title">作品评分</h2>
+          <button class="btn-sm btn-ghost" id="score-editor-close" type="button">关闭</button>
+        </div>
+        <div id="score-editor-design"></div>
+        <details id="heart-mark-panel" class="safe-drawer heart-drawer">
+          <summary>
+            <span>非洲之心判定（仅主办）</span>
+            <span class="badge" id="heart-mark-badge" data-tone="muted">未命中</span>
+          </summary>
+          <ol id="heart-criteria" class="heart-list"></ol>
+          <div class="btn-row" style="margin-top:12px">
+            <button class="btn-sm btn-primary" id="heart-mark" type="button"></button>
+          </div>
+        </details>
+        <p id="score-editor-message" class="alert" role="status"></p>
+        <form id="score-editor-form">
+          <div id="score-editor-fields" class="editor-fields"></div>
+          <div class="dialog-actions" style="padding-inline:0;padding-bottom:6px">
+            <button class="btn-primary" type="submit" id="score-editor-save">保存评委评分</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+  </section>
+</main>
+</body>
+</html>

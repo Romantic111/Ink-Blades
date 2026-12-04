@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="三角D行动社区 —— 公开博客与好友朋友圈动态">
+  <title>社区 · 三角D行动</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/ui.js"></script>
+  <script defer src="/feed.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+      </svg>
+      <span>三角D行动</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>菜单</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="/"><span>报名</span></a></li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-event" aria-controls="nav-event" aria-expanded="false"><span>赛事</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-event" class="dropdown-list">
+            <li><a href="/announcements.html"><span>赛事公告</span><small>日程</small></a></li>
+            <li><a href="/operators.html"><span>干员档案</span><small>4 名干员</small></a></li>
+            <li><a href="/map.html"><span>比赛地图</span><small>A1–K9</small></a></li>
+            <li><a href="/rules.html"><span>规则细则</span><small>11 节</small></a></li>
+            <li><a href="/people.html"><span>赛事人员</span><small>主办与评委</small></a></li>
+            <li><a href="/results.html"><span>赛事成绩</span><small>榜单与奖金</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-community" aria-controls="nav-community" aria-expanded="false"><span>社区</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-community" class="dropdown-list">
+            <li><a href="/team.html"><span>我的队伍</span><small>组队与邀请</small></a></li>
+            <li><a href="/recruitment.html"><span>队友招募</span><small>招募大厅</small></a></li>
+            <li><a href="/friends.html"><span>好友与私聊</span><small>站内私信</small></a></li>
+            <li><a href="/groups.html"><span>群聊</span><small>拉群讨论</small></a></li>
+            <li><a href="/feed.html" aria-current="page"><span>社区</span><small>博客与朋友圈</small></a></li>
+            <li><a href="/columns.html"><span>专栏</span><small>文集合集</small></a></li>
+            <li><a href="/chat.html"><span>聊天室</span><small>公共频道</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-cta"><a href="/review/"><span>工作台</span></a></li>
+      </ul>
+    </nav>
+    <a class="user-chip" id="header-user" href="/#account" data-state="guest">
+      <span class="avatar" aria-hidden="true"></span>
+      <span class="name">登录 / 注册</span>
+    </a>
+  </div>
+</header>
+
+<main class="wrap" id="main" data-feed-page="timeline">
+  <div class="feed-shell">
+    <div class="feed-header">
+      <div>
+        <p class="eyebrow">博客与朋友圈</p>
+        <h1>社区</h1>
+      </div>
+      <span class="badge" id="feed-scope-badge" data-tone="info">全平台公开</span>
+    </div>
+
+    <div class="feed-bar" role="group" aria-label="动态频道">
+      <button type="button" data-feed-scope="blog" aria-pressed="true"><span>博客</span><small>广场</small></button>
+      <button type="button" data-feed-scope="following" aria-pressed="false"><span>关注</span><small>订阅</small></button>
+      <button type="button" data-feed-scope="friends" aria-pressed="false"><span>朋友圈</span><small>好友</small></button>
+      <button type="button" data-feed-scope="bookmarks" aria-pressed="false"><span>收藏</span><small>书签</small></button>
+    </div>
+
+    <div class="feed-tools">
+      <form class="feed-search-wrap" id="feed-search-form">
+        <input type="search" id="feed-search" placeholder="全站搜索：关键词 / 作者昵称 / UID…" aria-label="全站搜索">
+        <button type="button" class="btn-sm btn-ghost" id="feed-search-clear" hidden>清除</button>
+      </form>
+      <div class="feed-sort" id="feed-sort" aria-label="排序方式">
+        <button type="button" data-feed-sort="latest" aria-pressed="true">最新</button>
+        <button type="button" data-feed-sort="hot" aria-pressed="false">热门</button>
+      </div>
+    </div>
+
+    <section id="search-users-panel" class="panel search-users" hidden aria-label="匹配用户">
+      <div class="section-title" style="margin-bottom:0">
+        <h2 style="font-size:1rem">相关用户</h2>
+        <span class="dim" id="search-users-count" style="font-size:.82rem"></span>
+      </div>
+      <div id="search-users-grid" class="search-users-grid"></div>
+    </section>
+
+    <p id="feed-status" class="status" role="status" aria-live="polite" style="margin:0 0 12px"></p>
+
+    <section id="feed-login" class="panel hud panel-pad" hidden style="margin-bottom:14px">
+      <div class="section-title" style="margin-bottom:6px">
+        <h2>登录后解锁完整社区功能</h2>
+      </div>
+      <p class="muted" style="margin:0 0 12px">登录后可发布动态、点赞、评论，并查看好友专属朋友圈。</p>
+      <a class="btn btn-primary btn-sm" href="/#account">前往登录 / 注册</a>
+    </section>
+
+    <div id="feed-list" class="feed-list"></div>
+
+    <div class="feed-more-wrap">
+      <button id="feed-more" type="button" hidden>加载更多动态</button>
+    </div>
+  </div>
+
+  <!-- 类 X 右下角悬浮发帖加号按钮 -->
+  <a id="feed-compose-fab" class="fab" href="/compose.html?scope=blog" aria-label="发布新动态" title="发布新动态" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </a>
+</main>
+
+<footer class="wrap footer">
+  <span>三角D行动 · 三国杀武将设计赛</span>
+  <span><a href="/team.html">我的队伍</a> · <a href="/friends.html">好友与私聊</a> · <a href="/chat.html">聊天室</a></span>
+</footer>
+</body>
+</html>

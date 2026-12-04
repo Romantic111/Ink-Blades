@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+app_dir=/opt/sjd-action
+data_dir=/var/lib/sjd-action
+service=sjd-action.service
+port=8765
+source_dir="$(cd -- "$(dirname -- "$0")" && pwd)"
+files=(server.mjs site.mjs 0000_review.sql 0001_registration.sql 0002_game.sql 0003_map_version.sql 0004_matches.sql 0005_action_rules.sql 0006_switch_tasks.sql 0007_platform.sql 0008_profile.sql 0009_field_actions.sql 0010_complete_rules.sql platform.mjs field-actions.mjs complete-rules.mjs teams-social.mjs 0011_teams_social.sql 0012_recruitment.sql 0013_community_feed.sql 0014_social_community.sql 0015_group_chat.sql 0016_columns.sql 0017_chat_inbox.sql 0018_group_profile_contacts.sql community-feed.mjs group-chat.mjs columns.mjs ai-bot.mjs daqiao-avatar.png)
+
+if [[ "$EUID" != 0 ]]; then
+  echo "Run with sudo bash update.sh" >&2
+  exit 1
+fi
+test -f "$app_dir/server.mjs"
+test -f "$app_dir/site.mjs"
+test -f /etc/sjd-action.env
+command -v curl >/dev/null
+node_bin=/opt/sjd-action/runtime/bin/node
+if [[ ! -x "$node_bin" ]]; then node_bin="$(command -v node)"; fi
+"$node_bin" -e "require('node:sqlite')"
+"$node_bin" --check "$source_dir/server.mjs"
+"$node_bin" --check "$source_dir/site.mjs"
+for file in "${files[@]}"; do test -f "$source_dir/$file"; done
+
+umask 077
+backup="$(mktemp -d /var/backups/sjd-action.XXXXXX)"
+mkdir "$backup/program"
+for file in "${files[@]}"; do
+  if [[ -e "$app_dir/$file" ]]; then cp -a -- "$app_dir/$file" "$backup/program/"; fi
+done
+systemctl stop "$service"
+
+restore_program() {
+  trap - ERR
+  systemctl stop "$service" || true
+  for file in "${files[@]}"; do
+    if [[ -e "$backup/program/$file" ]]; then cp -a -- "$backup/program/$file" "$app_dir/"; else rm -f -- "$app_dir/$file"; fi
+  done
+  if [[ -f "$backup/data/competition.sqlite" ]]; then
+    for file in competition.sqlite competition.sqlite-wal competition.sqlite-shm; do
+      if [[ -e "$data_dir/$file" ]]; then mv -- "$data_dir/$file" "$backup/failed-$file"; fi
+      if [[ -e "$backup/data/$file" ]]; then cp -a -- "$backup/data/$file" "$data_dir/"; fi
+    done
+  fi
+  systemctl start "$service" || true
+  echo "Update failed. Previous program restored. Backup: $backup" >&2
+  exit 1
+}
+trap restore_program ERR
+if [[ -d "$data_dir" ]]; then cp -a -- "$data_dir" "$backup/data"; fi
+for file in "${files[@]}"; do
+  install -m 0644 -- "$source_dir/$file" "$app_dir/$file"
+done
+systemctl start "$service"
+healthy=false
+for attempt in {1..20}; do
+  if curl -fsS --max-time 2 "http://127.0.0.1:$port/review/" | grep -F 'id="review-access"' >/dev/null &&
+    curl -fsS --max-time 2 "http://127.0.0.1:$port/profile.html" | grep -F 'id="profile-card"' >/dev/null &&
+    curl -fsS --max-time 2 "http://127.0.0.1:$port/api/platform/session" | grep -F '"user":null' >/dev/null; then
+    healthy=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$healthy" != true ]]; then
+  journalctl -u "$service" -n 20 --no-pager || true
+  restore_program
+fi
+trap - ERR
+echo "Update complete. Backup: $backup"

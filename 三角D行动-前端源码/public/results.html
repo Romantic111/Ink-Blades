@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="三角D行动成绩与奖金公示">
+  <title>赛事成绩 · 三角D行动</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/ui.js"></script>
+  <script defer src="/results.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+      </svg>
+      <span>三角D行动</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>菜单</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="/"><span>报名</span></a></li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-event" aria-controls="nav-event" aria-expanded="false"><span>赛事</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-event" class="dropdown-list">
+            <li><a href="/announcements.html"><span>赛事公告</span><small>日程</small></a></li>
+            <li><a href="/operators.html"><span>干员档案</span><small>4 名干员</small></a></li>
+            <li><a href="/map.html"><span>比赛地图</span><small>A1–K9</small></a></li>
+            <li><a href="/rules.html"><span>规则细则</span><small>11 节</small></a></li>
+            <li><a href="/people.html"><span>赛事人员</span><small>主办与评委</small></a></li>
+            <li><a href="/results.html" aria-current="page"><span>赛事成绩</span><small>榜单与奖金</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-community" aria-controls="nav-community" aria-expanded="false"><span>社区</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-community" class="dropdown-list">
+            <li><a href="/team.html"><span>我的队伍</span><small>组队与邀请</small></a></li>
+            <li><a href="/recruitment.html"><span>队友招募</span><small>招募大厅</small></a></li>
+            <li><a href="/friends.html"><span>好友与私聊</span><small>站内私信</small></a></li>
+            <li><a href="/groups.html"><span>群聊</span><small>拉群讨论</small></a></li>
+            <li><a href="/feed.html"><span>社区</span><small>博客与朋友圈</small></a></li>
+            <li><a href="/columns.html"><span>专栏</span><small>文集合集</small></a></li>
+            <li><a href="/chat.html"><span>聊天室</span><small>公共频道</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-cta"><a href="/review/"><span>工作台</span></a></li>
+      </ul>
+    </nav>
+    <a class="user-chip" id="header-user" href="/#account" data-state="guest">
+      <span class="avatar" aria-hidden="true"></span>
+      <span class="name">登录 / 注册</span>
+    </a>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">终局榜单与奖金</p>
+      <h1>赛事成绩公示</h1>
+      <p class="muted">按个人实际带出金额兑换奖金（100w 局内现金 = ¥1.00），同时公示小队带出总额与非洲之心隐藏条件。</p>
+    </div>
+    <span class="badge" id="ranking-badge" data-tone="muted">读取中</span>
+  </div>
+
+  <section class="panel hud panel-pad results-pending" id="ranking-pending">
+    <h2>公示状态</h2>
+    <p id="ranking-status" class="muted" role="status" style="margin:0">正在读取公示状态…</p>
+    <div class="btn-row">
+      <a class="btn" href="/rules.html#rule-11">查看奖金兑换规则</a>
+      <a class="btn btn-primary" href="/review/">前往赛事工作台</a>
+    </div>
+  </section>
+
+  <section id="rankings" hidden>
+    <div class="results-kpis" aria-label="赛事总览">
+      <div class="panel results-kpi"><span>公示选手</span><strong id="kpi-players">0</strong></div>
+      <div class="panel results-kpi"><span>成功带出</span><strong id="kpi-extracted">0</strong></div>
+      <div class="panel results-kpi"><span>累计带出金额</span><strong id="kpi-carried">0w</strong></div>
+      <div class="panel results-kpi"><span>累计奖金池</span><strong id="kpi-prize">¥0.00</strong></div>
+    </div>
+
+    <section class="panel panel-pad results-section" aria-labelledby="rank-people-title">
+      <div class="section-title">
+        <h2 id="rank-people-title">个人带出与奖金榜</h2>
+        <input type="search" id="rank-search" placeholder="搜索昵称 / 比赛 ID / 队伍…" style="width:240px;min-height:38px">
+      </div>
+      <div class="ranking-scroll">
+        <table class="ranking-table">
+          <thead>
+            <tr><th>排名</th><th>比赛 ID</th><th>昵称</th><th>队伍</th><th>实际带出</th><th>兑换奖金</th></tr>
+          </thead>
+          <tbody id="rank-people"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel panel-pad results-section" aria-labelledby="rank-teams-title">
+      <div class="section-title">
+        <h2 id="rank-teams-title">小队带出总额榜</h2>
+      </div>
+      <div class="ranking-scroll">
+        <table class="ranking-table">
+          <thead>
+            <tr><th>排名</th><th>队伍</th><th>小队带出总额</th></tr>
+          </thead>
+          <tbody id="rank-teams"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel hud panel-pad results-section" aria-labelledby="rank-heart-title">
+      <div class="section-title" style="margin-bottom:4px">
+        <h2 id="rank-heart-title">非洲之心隐藏条件</h2>
+        <span class="badge" data-tone="warn">1314w 唯一彩蛋</span>
+      </div>
+      <p class="muted" style="margin:0">以下四项条件由主办于赛前封存，单稿同时满足且评审合格即可触发非洲之心。</p>
+      <ol id="rank-heart" class="heart-list"></ol>
+    </section>
+  </section>
+</main>
+
+<footer class="wrap footer">
+  <span>三角D行动 · 三国杀武将设计赛</span>
+  <span><a href="/rules.html">规则细则</a> · <a href="/announcements.html">赛事公告</a> · <a href="/review/">赛事工作台</a></span>
+</footer>
+</body>
+</html>

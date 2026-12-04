@@ -1,0 +1,187 @@
+/* 赛事工作台专用样式（继承 /style.css 的主题变量与基础组件） */
+
+.ws-main { padding: 24px 0 56px; }
+.ws-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.ws-head h1 { margin: 0; font-size: clamp(1.6rem, 3.6vw, 2.3rem); }
+.ws-user { display: inline-flex; align-items: center; gap: 10px; font-size: .92rem; }
+#identity { font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.login-gate { max-width: 480px; margin: 32px auto; }
+
+/* 顶部工具栏 & 进度条 */
+.ws-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 12px 16px; margin-bottom: 16px; }
+.inline-field { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: .92rem; }
+.inline-field select { width: auto; min-width: 170px; min-height: 38px; padding: 5px 10px; }
+.progress-wrap { display: inline-flex; align-items: center; gap: 10px; font-size: .9rem; color: var(--muted); }
+.progress-bar { display: inline-block; width: 120px; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-2); overflow: hidden; }
+.progress-bar i { display: block; height: 100%; background: var(--accent); transition: width .25s var(--ease); }
+
+/* KPI 指标卡 */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.kpi { padding: 16px 18px; display: grid; gap: 4px; align-content: start; }
+.kpi > span { color: var(--dim); font-size: .82rem; font-weight: 600; }
+.kpi > strong { font-size: clamp(1.15rem, 2.2vw, 1.6rem); color: var(--ink); line-height: 1.2; }
+.kpi > em { font-style: normal; font-size: .82rem; width: fit-content; }
+.status-strip { display: grid; gap: 8px; margin-bottom: 16px; }
+.status-strip .alert { margin: 0; }
+.status-strip:not(:has(.alert:not([hidden]))) { display: none; }
+
+/* 地图 + 侧栏双列 */
+.review-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; align-items: start; }
+.map-card { padding: 10px; position: sticky; top: calc(var(--header-h) + 16px); }
+html.embed-mode .map-card { top: 12px; }
+.map { position: relative; overflow: hidden; border-radius: var(--radius-sm); }
+.map img { width: 100%; height: auto; display: block; }
+.map-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 4px 2px; }
+.map-caption { margin: 8px 4px 2px; color: var(--muted); font-size: .88rem; }
+.map-foot .map-caption { margin: 0; }
+.map-keys { display: flex; gap: 12px; font-size: .8rem; color: var(--dim); }
+.map-keys span { display: inline-flex; align-items: center; gap: 5px; }
+.swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid var(--line-2); }
+.swatch.cur { background: #14532dcc; border-color: var(--ok); }
+.swatch.move { background: #1d4e6b99; border-color: var(--accent-2); }
+.swatch.pick { background: var(--accent); border-color: #fff; }
+.swatch.lookout { background: var(--accent); border-color: var(--accent); }
+.swatch.searched { background: #926e15; border-color: var(--gold); }
+
+/* 评委地图亮格 */
+#cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(11, 1fr); grid-template-rows: repeat(9, 1fr); }
+#cells button {
+  min-height: 0; padding: 0; border-radius: 3px;
+  background: #38bdf866; border: 2px solid #7dd3fc; color: #fff;
+  font-family: var(--mono); font-size: clamp(.65rem, 1.3vw, .86rem); font-weight: 800;
+  text-shadow: 0 1px 4px #000;
+}
+#cells button.is-done { background: #22c55e55; border-color: #4ade80; }
+#cells button[aria-pressed="true"] { background: var(--accent); border-color: #fff; color: var(--accent-ink); text-shadow: none; z-index: 1; }
+
+/* 选手地图格 */
+.map-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(11, 1fr); grid-template-rows: repeat(9, 1fr); }
+.map-grid button, .map-grid span {
+  display: grid; place-items: center; min-height: 0; padding: 0; border-radius: 3px;
+  border: 1px solid #7dd3fc; background: #1d4e6b99; color: #fff;
+  font-family: var(--mono); font-size: clamp(.65rem, 1.3vw, .88rem); font-weight: 800;
+  text-shadow: 0 1px 4px #000;
+}
+.map-grid .current { border: 2px solid var(--ok); background: #14532dcc; }
+.map-grid button[aria-pressed="true"] { border: 2px solid #fff; background: var(--accent); color: var(--accent-ink); text-shadow: none; z-index: 1; }
+
+/* 评委队列与作品展示 */
+.queue { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.queue:empty { display: none; }
+.queue button { min-height: 36px; padding: 4px 12px; font-size: .88rem; }
+.queue button.is-done { border-color: #4ade8066; color: var(--ok); }
+.queue button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.work-stack { display: grid; gap: 10px; margin-bottom: 16px; }
+.work { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.work h3 { margin: 0 0 6px; font-size: .85rem; color: var(--accent); letter-spacing: .06em; }
+.work p { margin: 0; color: var(--ink); }
+.score-form { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* 选手题目卡 & 投稿表单 */
+.prompt-card { background: var(--surface-2); border: 1px solid var(--line-2); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 14px; }
+.prompt-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: .9rem; color: var(--accent); }
+.prompt-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.02rem; }
+.safe-drawer { margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.safe-drawer summary { cursor: pointer; font-weight: 600; color: var(--accent-2); }
+.safe-list { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: .92rem; }
+.submit-form { display: grid; gap: 14px; }
+.label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+
+/* 主办控制区 & 分区页签 */
+.admin-hero { margin-bottom: 16px; }
+.admin-hero-top { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.admin-tabs button { min-height: 40px; padding: 6px 14px; background: transparent; border-color: transparent; color: var(--muted); }
+.admin-tabs button:hover { background: var(--panel-2); color: var(--ink); }
+.admin-tabs button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.tab-count { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--panel-3); color: var(--ink); font-family: var(--mono); font-size: .78rem; }
+
+/* 报名审核卡 */
+.filter-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.filter-pills button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.reg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.reg-card { display: grid; gap: 8px; padding: 14px 16px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.reg-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.reg-card-head h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.reg-meta { margin: 0; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
+
+/* 投稿表格 */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.data-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.data-table th, .data-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.data-table th { background: var(--surface-2); color: var(--dim); font-size: .82rem; font-weight: 700; letter-spacing: .04em; }
+.data-table tbody tr:hover { background: var(--panel-3); }
+.data-table tbody tr:last-child td { border-bottom: 0; }
+
+/* 题库三栏 */
+.bank-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+/* 主办评分编辑器弹窗 */
+#score-editor { width: min(740px, calc(100% - 28px)); }
+.editor-fields { display: grid; gap: 12px; margin-top: 12px; }
+.editor-fields fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--surface-2); }
+.editor-fields fieldset legend { padding: 0 6px; color: var(--accent); margin-bottom: 0; }
+.editor-fields fieldset label:last-child { grid-column: 1 / -1; }
+
+@media (max-width: 900px) {
+  .review-split, .bank-grid { grid-template-columns: minmax(0, 1fr); }
+  .map-card { position: static; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .editor-fields fieldset { grid-template-columns: minmax(0, 1fr); }
+}
+
+.map-grid .lookout-marker {
+  align-self: start; justify-self: end; pointer-events: none; z-index: 2;
+  min-height: 0; border: 0; border-radius: 3px; padding: 1px 4px; margin: 2px;
+  background: var(--accent); color: var(--accent-ink); text-shadow: none;
+  font-size: clamp(.46rem, .95vw, .68rem); font-weight: 800; line-height: 1.2;
+}
+.map-grid .searched-marker {
+  align-self: end; justify-self: start; pointer-events: none; z-index: 2;
+  min-height: 0; border: 1px solid #fcd34d88; border-radius: 3px; padding: 1px 4px; margin: 2px;
+  background: #422f08e6; color: var(--gold); text-shadow: none;
+  font-size: clamp(.46rem, .95vw, .66rem); font-weight: 700; line-height: 1.2;
+}
+
+/* 选手实战状态条 */
+.field-status { display: grid; gap: 8px; }
+.field-status:empty { display: none; }
+.field-status .alert { margin: 0; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.recon-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.recon-chip { padding: 2px 9px; border-radius: 999px; background: var(--panel-3); border: 1px solid var(--line-2); font-family: var(--mono); font-size: .84rem; color: var(--accent); }
+
+/* 选手个人记录与复核 */
+.player-records { margin-top: 18px; }
+.record-list { display: grid; gap: 10px; }
+.record-card { display: grid; gap: 6px; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.record-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.record-head strong { font-size: .95rem; }
+.record-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .86rem; color: var(--muted); }
+.record-body { margin: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .93rem; }
+.record-reply { margin: 2px 0 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--panel-2); border-left: 3px solid var(--accent-2); font-size: .9rem; color: var(--muted); }
+.delta-pos { color: var(--ok); font-family: var(--mono); font-weight: 700; }
+.delta-neg { color: var(--danger); font-family: var(--mono); font-weight: 700; }
+.appeal-form { padding: 14px 16px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+
+/* 主办复核与公示 */
+.publish-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding: 16px 18px; background: var(--surface-2); border: 1px solid var(--line-2); border-left: 3px solid var(--accent); border-radius: var(--radius-sm);
+}
+.appeal-grid { display: grid; gap: 12px; }
+.appeal-card { display: grid; gap: 10px; padding: 16px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.appeal-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.appeal-card-head h3 { margin: 0; font-size: 1rem; }
+
+/* 非洲之心判定抽屉 */
+.heart-drawer { margin-top: 12px; border-color: #fcd34d55; }
+.heart-drawer summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--gold); }
+.heart-drawer summary::-webkit-details-marker { display: none; }
+
+.registration-sections { display:grid; gap:1.5rem; }
+.registration-team { min-width:0; padding:.8rem; border:1px solid var(--line-2); border-radius:.65rem; }
+.registration-team h4 { margin:.2rem 0 .65rem; overflow-wrap:anywhere; }
+.registration-team .reg-card + .reg-card { margin-top:.65rem; }
+#approve-all-registrations { margin-block:.2rem 1rem; }

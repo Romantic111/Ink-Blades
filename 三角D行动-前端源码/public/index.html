@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2798ff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="三角D行动 · 社区聊天、赛事与空间一体化平台">
+  <title>三角D行动 · 主页</title>
+  <link rel="stylesheet" href="/qq-home.css">
+  <script defer src="/qq-home.js?v=contacts-1"></script>
+</head>
+<body>
+
+<!-- ==================== P2 登录 / 注册页 ==================== -->
+<section class="qq-login-screen" id="login-screen" hidden>
+  <div class="qq-login-card">
+    <div class="qq-login-topbar">
+      <div class="qq-login-brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>
+          <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+        </svg>
+        <span>三角D行动</span>
+      </div>
+      <div class="qq-login-top-actions">
+        <button type="button" class="qq-text-btn" id="login-theme-btn" title="切换深色/浅色主题">🌙</button>
+        <button type="button" class="qq-text-btn" id="toggle-auth-mode">注册账号</button>
+        <a class="qq-text-btn" href="/announcements.html">赛事公告</a>
+      </div>
+    </div>
+
+    <h1 class="qq-login-title" id="login-title">选择账号登录</h1>
+
+    <div class="qq-avatar-picker" id="avatar-picker" aria-label="快捷账号选择"></div>
+
+    <form class="qq-login-form" id="qq-auth-form" novalidate>
+      <input class="qq-input" id="auth-qq" name="qq" inputmode="numeric" autocomplete="username" placeholder="输入 QQ 号（5–20 位）" required>
+      <input class="qq-input" id="auth-nickname" name="nickname" maxlength="24" autocomplete="nickname" placeholder="输入昵称（1–24 字，不能为纯数字）" hidden>
+      <input class="qq-input" id="auth-password" name="password" type="password" autocomplete="current-password" placeholder="输入密码（8–128 位）" required>
+
+      <div class="qq-login-options">
+        <label><input type="checkbox" id="auth-remember" name="remember" checked><span>自动登录（30 天）</span></label>
+      </div>
+
+      <p class="qq-login-error" id="auth-error" hidden></p>
+
+      <button type="submit" class="qq-primary-btn" id="auth-submit">登录</button>
+
+      <div class="qq-login-footer">
+        <span class="sep">|</span>
+        <button type="button" id="toggle-auth-mode-foot">注册新账号</button>
+        <span class="sep">|</span>
+        <a href="/signup.html">赛事报名页</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- ==================== P1 / P3 / P4 / P5 主窗口（桌面端 + 移动端） ==================== -->
+<div class="qq-shell" id="app-shell" hidden>
+  <!-- 顶部栏 -->
+  <header class="qq-topbar">
+    <div class="qq-topbar-left">
+      <div class="qq-logo">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>
+          <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+        </svg>
+        <span>三角D行动</span>
+      </div>
+      <button type="button" class="qq-me-chip" id="top-me-btn" title="查看个人主页">
+        <span class="qq-me-avatar" id="top-me-avatar">D</span>
+        <span class="qq-me-name" id="top-me-name">加载中</span>
+        <span class="qq-lv-badge" id="top-me-lv">Lv1</span>
+        <span class="qq-me-uid" id="top-me-uid"></span>
+      </button>
+    </div>
+    <div class="qq-topbar-right">
+      <span class="qq-status-pill"><span class="qq-online-dot"></span>在线</span>
+      <button type="button" class="qq-top-btn qq-icon-only" id="theme-toggle-btn" title="切换深色/浅色模式" aria-label="切换主题">🌙</button>
+      <button type="button" class="qq-top-btn qq-icon-only qq-mobile-only" id="top-settings-btn" title="设置" aria-label="设置">⚙</button>
+      <button type="button" class="qq-top-btn" id="top-review-btn">工作台</button>
+      <button type="button" class="qq-top-btn" id="top-logout-btn">退出</button>
+    </div>
+  </header>
+
+  <div class="qq-body" id="qq-body">
+    <!-- P3 左侧功能图标栏（移动端自动变为底部导航栏） -->
+    <aside class="qq-rail" aria-label="主功能栏">
+      <div class="qq-rail-group">
+        <button type="button" class="qq-rail-btn is-active" data-tab="messages" title="消息（聊天室 / 群聊 / 好友）" aria-label="消息">
+          <svg class="fill-active" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span class="qq-rail-text">消息</span>
+          <span class="qq-rail-badge" id="badge-messages" hidden>0</span>
+        </button>
+
+        <button type="button" class="qq-rail-btn" data-tab="contacts" title="联系人" aria-label="联系人">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5v1"/></svg>
+          <span class="qq-rail-text">联系人</span>
+          <span class="qq-rail-badge" id="badge-contacts" hidden>0</span>
+        </button>
+        <button type="button" class="qq-rail-btn" data-tab="events" title="赛事（三角D行动 / 其他赛事）" aria-label="赛事">
+          <svg viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55-.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+          <span class="qq-rail-text">赛事</span>
+        </button>
+
+        <button type="button" class="qq-rail-btn" data-tab="space" title="空间（博客 / 朋友圈 / 收藏 / 关注 / 专栏）" aria-label="空间">
+          <svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span class="qq-rail-text">空间</span>
+          <span class="qq-rail-badge" id="badge-space" hidden>0</span>
+        </button>
+      </div>
+
+      <div class="qq-rail-group qq-rail-bottom">
+        <button type="button" class="qq-rail-btn" data-tab="profile" title="个人主页" aria-label="我的">
+          <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span class="qq-rail-text">我的</span>
+        </button>
+        <button type="button" class="qq-rail-btn qq-desktop-only" data-tab="review" title="赛事工作台" aria-label="工作台">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span class="qq-rail-text">工作台</span>
+        </button>
+        <button type="button" class="qq-rail-btn qq-desktop-only" data-tab="settings" title="系统设置" aria-label="设置">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.13H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span class="qq-rail-text">设置</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- P4 中间固定高度滚动栏 -->
+    <section class="qq-middle" id="qq-middle">
+      <div class="qq-middle-head" id="msg-search-head">
+        <div class="qq-search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="conv-search" placeholder="搜索聊天室、群聊、好友">
+        </div>
+        <button type="button" class="qq-plus-btn" id="plus-menu-btn" title="添加好友或创建群聊">+</button>
+      </div>
+
+      <div class="qq-scroll-list" id="middle-list"></div>
+    </section>
+
+    <!-- P5 右侧主区域（移动端作为二级全屏推入视图） -->
+    <main class="qq-main" id="qq-main">
+      <!-- P1 未选择会话时的空状态 -->
+      <div class="qq-empty-stage" id="empty-stage">
+        <div>
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="32,6 58,52 6,52"/>
+            <text x="32" y="44" text-anchor="middle" fill="currentColor" stroke="none" font-size="22" font-weight="800" font-family="system-ui,sans-serif">D</text>
+          </svg>
+          <p>在左侧选择一个对话开始聊天</p>
+        </div>
+      </div>
+
+      <!-- P5 聊天窗口 -->
+      <div class="qq-chat-pane" id="chat-pane" hidden>
+        <div class="qq-chat-head">
+          <div class="qq-chat-head-left">
+            <button type="button" class="qq-mobile-back" id="chat-mobile-back" aria-label="返回会话列表">‹ 返回</button>
+            <h2 class="qq-chat-title" id="chat-title">公共聊天室</h2>
+            <span class="qq-online-dot" id="chat-online-dot"></span>
+            <span class="qq-chat-sub" id="chat-sub"></span>
+          </div>
+          <div class="qq-chat-actions" id="chat-actions"></div>
+        </div>
+
+        <div class="qq-messages-wrap">
+          <div class="qq-messages" id="chat-messages"></div>
+          <button type="button" class="qq-jump-bottom" id="jump-bottom-btn" hidden>↓ 回到底部</button>
+        </div>
+
+        <form class="qq-composer" id="chat-composer">
+          <div class="qq-quote-bar" id="quote-bar" hidden>
+            <span class="qq-quote-text" id="quote-text"></span>
+            <button type="button" class="qq-quote-close" id="quote-clear" aria-label="取消引用">✕</button>
+          </div>
+          <div class="qq-composer-bar" id="composer-emoji-bar">
+            <div class="qq-emoji-row" id="emoji-row">
+              <button type="button" class="qq-emoji-btn">😀</button>
+              <button type="button" class="qq-emoji-btn">😂</button>
+              <button type="button" class="qq-emoji-btn">🤔</button>
+              <button type="button" class="qq-emoji-btn">👍</button>
+              <button type="button" class="qq-emoji-btn">❤️</button>
+              <button type="button" class="qq-emoji-btn">🔥</button>
+              <button type="button" class="qq-emoji-btn">🎉</button>
+              <button type="button" class="qq-emoji-btn">😭</button>
+              <button type="button" class="qq-emoji-btn">😎</button>
+              <button type="button" class="qq-emoji-btn">🤝</button>
+            </div>
+            <span class="qq-composer-hint">Enter 发送 · Shift+Enter 换行</span>
+          </div>
+          <div class="qq-composer-input-row">
+            <button type="button" class="qq-mobile-emoji-toggle" id="mobile-emoji-toggle" aria-label="表情">☺</button>
+            <textarea id="chat-input" rows="1" maxlength="1000" placeholder="输入消息..."></textarea>
+            <button type="submit" class="qq-send-btn" id="chat-send-btn">发送</button>
+          </div>
+        </form>
+
+        <!-- 右侧滑出群详情与设置抽屉（p3 & p4） -->
+        <div class="qq-drawer-backdrop" id="group-drawer-backdrop" hidden></div>
+        <aside class="qq-group-drawer" id="group-drawer" hidden aria-label="群资料与设置"></aside>
+        <input type="file" id="group-avatar-input" accept="image/*" hidden>
+      </div>
+
+      <!-- 联系人详情 / 空间通知面板 -->
+      <div class="qq-contact-pane" id="contact-detail-pane" hidden>
+        <div class="qq-embed-bar">
+          <div class="qq-chat-head-left">
+            <button type="button" class="qq-mobile-back" id="contact-mobile-back">‹ 返回</button>
+            <h2 id="contact-detail-title">联系人详情</h2>
+          </div>
+          <div class="qq-chat-actions" id="contact-detail-actions"></div>
+        </div>
+        <div class="qq-contact-body" id="contact-detail-body"></div>
+      </div>
+
+      <!-- 设置页（Stapxs QQ Lite 风格） -->
+      <div class="qq-settings-pane" id="settings-pane" hidden>
+        <div class="qq-embed-bar">
+          <div class="qq-chat-head-left">
+            <button type="button" class="qq-mobile-back" id="settings-mobile-back">‹ 返回</button>
+            <h2 id="settings-title">设置 · 外观与主题</h2>
+          </div>
+        </div>
+        <div class="qq-settings-body" id="settings-content"></div>
+      </div>
+
+      <!-- 嵌入页面视图（赛事 / 空间 / 通知 / 个人主页 / 工作台） -->
+      <div class="qq-embed-pane" id="embed-pane" hidden>
+        <div class="qq-embed-bar">
+          <div class="qq-chat-head-left">
+            <button type="button" class="qq-mobile-back" id="embed-mobile-back">‹ 返回</button>
+            <h2 id="embed-title">赛事公告</h2>
+          </div>
+          <a class="qq-icon-btn" id="embed-open-new" href="/announcements.html" target="_blank" rel="noopener">新窗口打开</a>
+        </div>
+        <iframe class="qq-embed-frame" id="embed-frame" title="内容面板"></iframe>
+        <div class="qq-other-events" id="other-events-pane" hidden>
+          <div class="qq-other-card">
+            <h3>其他赛事</h3>
+            <p>更多三国杀设计与拓展赛事正在筹备中，敬请期待。当前进行中的主赛事请切换至左侧「三角D行动」。</p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- + 号弹出菜单 -->
+<div class="qq-popmenu" id="plus-menu" hidden>
+  <button type="button" id="act-add-friend">添加好友（按 UID）</button>
+  <button type="button" id="act-create-group">创建群聊</button>
+</div>
+
+<!-- 添加好友对话框 -->
+<dialog class="qq-dialog" id="dlg-add-friend">
+  <div class="qq-dialog-head">
+    <h3>添加好友</h3>
+    <button type="button" class="qq-text-btn" data-close>✕</button>
+  </div>
+  <form class="qq-dialog-body" id="form-add-friend">
+    <input class="qq-input" name="uid" inputmode="numeric" placeholder="输入对方 UID（例如 9178）" required>
+    <div class="qq-dialog-foot">
+      <button type="button" class="qq-icon-btn" data-close>取消</button>
+      <button type="submit" class="qq-send-btn">发送申请</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 创建群聊对话框 -->
+<dialog class="qq-dialog" id="dlg-create-group">
+  <div class="qq-dialog-head">
+    <h3>创建群聊</h3>
+    <button type="button" class="qq-text-btn" data-close>✕</button>
+  </div>
+  <form class="qq-dialog-body" id="form-create-group">
+    <input class="qq-input" name="name" maxlength="30" placeholder="输入群聊名称" required>
+    <div class="qq-pick-friends" id="create-group-friends"></div>
+    <input class="qq-input" name="extraUids" placeholder="额外邀请 UID（空格或逗号分隔，可选）">
+    <div class="qq-dialog-foot">
+      <button type="button" class="qq-icon-btn" data-close>取消</button>
+      <button type="submit" class="qq-send-btn">创建</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 群聊邀请成员对话框 -->
+<dialog class="qq-dialog" id="dlg-group-invite">
+  <div class="qq-dialog-head">
+    <h3>邀请好友入群</h3>
+    <button type="button" class="qq-text-btn" data-close>✕</button>
+  </div>
+  <form class="qq-dialog-body" id="form-group-invite-dlg">
+    <div class="qq-pick-friends" id="invite-group-friends"></div>
+    <input class="qq-input" name="uids" placeholder="额外输入 UID（空格或逗号分隔）">
+    <div class="qq-dialog-foot">
+      <button type="button" class="qq-icon-btn" data-close>取消</button>
+      <button type="submit" class="qq-send-btn">发送邀请</button>
+    </div>
+  </form>
+</dialog>
+
+</body>
+</html>

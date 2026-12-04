@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="三角D行动三国杀武将设计赛 —— 航天基地搜物资、比设计、双闸撤离">
+  <title>三角D行动 · 三国杀武将设计赛</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/ui.js"></script>
+  <script defer src="/platform-client.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+      </svg>
+      <span>三角D行动</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>菜单</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="/" aria-current="page"><span>报名</span></a></li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-event" aria-controls="nav-event" aria-expanded="false"><span>赛事</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-event" class="dropdown-list">
+            <li><a href="/announcements.html"><span>赛事公告</span><small>日程</small></a></li>
+            <li><a href="/operators.html"><span>干员档案</span><small>4 名干员</small></a></li>
+            <li><a href="/map.html"><span>比赛地图</span><small>A1–K9</small></a></li>
+            <li><a href="/rules.html"><span>规则细则</span><small>11 节</small></a></li>
+            <li><a href="/people.html"><span>赛事人员</span><small>主办与评委</small></a></li>
+            <li><a href="/results.html"><span>赛事成绩</span><small>榜单与奖金</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-community" aria-controls="nav-community" aria-expanded="false"><span>社区</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-community" class="dropdown-list">
+            <li><a href="/team.html"><span>我的队伍</span><small>组队与邀请</small></a></li>
+            <li><a href="/recruitment.html"><span>队友招募</span><small>招募大厅</small></a></li>
+            <li><a href="/friends.html"><span>好友与私聊</span><small>站内私信</small></a></li>
+            <li><a href="/groups.html"><span>群聊</span><small>拉群讨论</small></a></li>
+            <li><a href="/feed.html"><span>社区</span><small>博客与朋友圈</small></a></li>
+            <li><a href="/columns.html"><span>专栏</span><small>文集合集</small></a></li>
+            <li><a href="/chat.html"><span>聊天室</span><small>公共频道</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-cta"><a href="/review/"><span>工作台</span></a></li>
+      </ul>
+    </nav>
+    <a class="user-chip" id="header-user" href="/#account" data-state="guest">
+      <span class="avatar" aria-hidden="true"></span>
+      <span class="name">登录 / 注册</span>
+    </a>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <section class="landing">
+    <div class="hero">
+      <div class="hero-art" aria-hidden="true"></div>
+      <p class="eyebrow">三国杀武将设计赛</p>
+      <h1>三角<span>D</span>行动</h1>
+      <p class="tagline">搜物资 · 比设计 · 双闸撤离</p>
+      <p class="lead">在航天基地 A1–K9 走图、比设计、搜物资。<br>拉下蓝室与离心机室双闸，带着现金安全撤离。</p>
+
+      <div class="reg-window" id="reg-window">
+        <div class="label">
+          <span>报名窗口</span>
+          <span class="badge" id="reg-phase-badge" data-tone="live">检测中</span>
+        </div>
+        <strong>2026 年 12 月 3 日 — 12 月 7 日（北京时间）</strong>
+        <span class="countdown" id="reg-countdown"></span>
+      </div>
+
+      <dl class="stats">
+        <div><dt>赛程</dt><dd>30<small>轮</small></dd></div>
+        <div><dt>每队人数</dt><dd>1–3<small>人</small></dd></div>
+        <div><dt>丢包撤开放</dt><dd>第 9<small>轮</small></dd></div>
+      </dl>
+    </div>
+
+    <section class="panel hud action-panel" id="account" aria-labelledby="platform-heading">
+      <ol class="steps" id="onboard-steps" aria-label="参赛流程">
+        <li data-step="auth" data-state="current"><span>登录账号</span></li>
+        <li data-step="signup" data-state="pending"><span>提交报名</span></li>
+        <li data-step="review" data-state="pending"><span>主办审核</span></li>
+        <li data-step="play" data-state="pending"><span>进入工作台</span></li>
+      </ol>
+
+      <div id="auth-block">
+        <h2 id="platform-heading">平台账号</h2>
+        <p class="muted" id="auth-lead">使用 QQ 号注册或登录，用于赛事报名、工作台与聊天室。</p>
+
+        <form id="platform-form" novalidate>
+          <fieldset class="auth-tabs">
+            <legend class="visually-hidden">选择登录或注册</legend>
+            <div class="segmented" role="group">
+              <label><input type="radio" name="mode" value="login" checked><span>登录</span></label>
+              <label><input type="radio" name="mode" value="register"><span>注册新账号</span></label>
+            </div>
+          </fieldset>
+
+          <div class="form-grid">
+            <label class="field wide">
+              <span>QQ 号</span>
+              <input name="qq" inputmode="numeric" pattern="[1-9][0-9]{4,19}" autocomplete="username" placeholder="输入 5–20 位 QQ 号" required>
+              <span class="error-msg">请输入 5–20 位有效 QQ 号（不能以 0 开头）。</span>
+            </label>
+
+            <label class="field wide" id="nickname-field" hidden>
+              <span>昵称</span>
+              <span class="hint">1–24 字，不能为纯数字，将用于参赛展示与聊天室。</span>
+              <input name="nickname" maxlength="24" autocomplete="nickname" placeholder="例如：测试员甲">
+              <span class="error-msg">请输入 1–24 字昵称。</span>
+            </label>
+
+            <label class="field wide">
+              <span>密码</span>
+              <span class="hint" id="password-hint">8–128 位，可由浏览器密码管理器保存。</span>
+              <span class="input-group">
+                <input name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="至少 8 位密码" required>
+                <button class="reveal" type="button" data-toggle-password aria-pressed="false" aria-label="切换密码可见性">显示</button>
+              </span>
+              <span class="error-msg">密码长度须为 8–128 位。</span>
+            </label>
+
+            <label class="check wide">
+              <input type="checkbox" name="remember">
+              <span>记住 QQ 号并保持登录 30 天</span>
+            </label>
+
+
+            <button class="btn-primary wide" type="submit" id="auth-submit">登录</button>
+          </div>
+        </form>
+
+        <div id="platform-user" hidden>
+          <div class="account-bar">
+            <span class="avatar" id="user-avatar" aria-hidden="true"></span>
+            <div class="who">
+              <strong id="user-name"></strong>
+              <span id="user-meta" class="mono"></span>
+            </div>
+            <span class="badge" id="user-role-badge"></span>
+          </div>
+          <div class="btn-row" style="margin-top:14px">
+            <a class="btn btn-primary" id="enter-workstation" href="/review/" hidden>进入赛事工作台</a>
+            <a class="btn" href="/profile.html">个人主页</a>
+            <a class="btn" href="/chat.html">进入聊天室</a>
+            <button class="btn-ghost btn-sm" type="button" id="platform-logout">退出登录</button>
+          </div>
+        </div>
+
+        <p class="status" id="platform-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <hr class="divider">
+
+      <section id="signup-block" aria-labelledby="signup-title">
+        <div class="section-title">
+          <h2 id="signup-title">赛事报名</h2>
+          <span class="badge" id="signup-badge" data-tone="muted">待登录</span>
+        </div>
+
+        <form id="signup-form" hidden novalidate>
+          <div class="form-grid">
+            <label class="field wide">
+              <span class="label-row"><span>队伍名称</span><button type="button" class="emoji-btn" data-emoji-for="#signup-team-name" aria-expanded="false" style="min-height:26px;padding:1px 8px;font-size:.78rem">😊 加表情</button></span>
+              <span class="hint">1–32 字，支持 Emoji，留空则默认使用你的平台昵称。</span>
+              <input name="teamName" id="signup-team-name" maxlength="32" placeholder="留空使用平台昵称">
+            </label>
+
+            <fieldset class="wide">
+              <legend>队伍人数</legend>
+              <div class="segmented">
+                <label><input type="radio" name="team" value="单人" checked><span>单人</span><small>独狼参赛</small></label>
+                <label><input type="radio" name="team" value="双人"><span>双人</span><small>2 人一队</small></label>
+                <label><input type="radio" name="team" value="三人"><span>三人</span><small>3 人一队</small></label>
+              </div>
+            </fieldset>
+
+            <fieldset class="wide">
+              <legend>选择干员（开赛后锁定，队内不可重复）</legend>
+              <div class="choice-grid">
+                <label class="choice" data-op="vyron"><input type="radio" name="operator" value="威龙" checked><span class="glyph" aria-hidden="true">龙</span><strong>威龙</strong><small>豪意值对决</small></label>
+                <label class="choice" data-op="claw"><input type="radio" name="operator" value="骇爪"><span class="glyph" aria-hidden="true">爪</span><strong>骇爪</strong><small>非洲之心线索</small></label>
+                <label class="choice" data-op="uluru"><input type="radio" name="operator" value="乌鲁鲁"><span class="glyph" aria-hidden="true">岩</span><strong>乌鲁鲁</strong><small>撤离点淘汰奖</small></label>
+                <label class="choice" data-op="medic"><input type="radio" name="operator" value="蜂医"><span class="glyph" aria-hidden="true">蜂</span><strong>蜂医</strong><small>丢包撤两格加速</small></label>
+              </div>
+            </fieldset>
+
+            <div class="teammates wide" id="teammates-box" hidden>
+              <label class="check">
+                <input type="checkbox" name="matching" checked>
+                <span>允许随机匹配（取消后可在「我的队伍」按 UID 邀请或发布招募）</span>
+              </label>
+              <p class="hint" style="margin:0">提交报名后，可前往「社区 → 我的队伍」按平台 UID 邀请好友组队，或在「队友招募」大厅发布招募。</p>
+            </div>
+
+            <button class="btn-primary wide" type="submit" id="signup-submit">提交报名</button>
+          </div>
+        </form>
+
+        <div class="receipt" id="signup-receipt" hidden>
+          <div class="receipt-head">
+            <div>
+              <span class="dim" style="font-size:.82rem;display:block">报名编号</span>
+              <span class="receipt-id" id="receipt-id"></span>
+            </div>
+            <span class="badge" id="receipt-badge"></span>
+          </div>
+          <ol id="receipt-next"></ol>
+        </div>
+
+        <button type="button" class="btn-sm" id="cancel-signup" hidden>取消报名</button>
+        <p class="status" id="signup-status" role="status" aria-live="polite"></p>
+      </section>
+    </section>
+  </section>
+
+  <section class="panel qq-group" aria-labelledby="qq-group-title">
+    <div>
+      <p class="eyebrow">官方交流群</p>
+      <h2 id="qq-group-title">赛事 QQ 群</h2>
+      <div class="group-number">
+        <span>1124170009</span>
+        <button class="copy-btn" type="button" data-copy="1124170009" data-copy-label="QQ 群号">复制群号</button>
+      </div>
+      <p class="muted" style="margin:0">用 QQ 扫码或复制群号搜索加入，获取赛程通知与组队交流。</p>
+    </div>
+    <a class="qr" href="/qq-group.png" target="_blank" rel="noopener" aria-label="查看 QQ 群二维码原图">
+      <img src="/qq-group.png" alt="赛事 QQ 群 1124170009 的入群二维码" width="708" height="689">
+    </a>
+  </section>
+</main>
+
+<footer class="wrap footer">
+  <span>三角D行动 · 三国杀武将设计赛</span>
+  <span><a href="/rules.html">规则细则</a> · <a href="/announcements.html">赛事公告</a> · <a href="/review/">赛事工作台</a></span>
+</footer>
+</body>
+</html>

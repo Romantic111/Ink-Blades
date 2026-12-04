@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="三角D行动个人主页与头像设置">
+  <title>个人主页 · 三角D行动</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/ui.js"></script>
+  <script defer src="/platform-client.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+      </svg>
+      <span>三角D行动</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>菜单</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="/"><span>报名</span></a></li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-event" aria-controls="nav-event" aria-expanded="false"><span>赛事</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-event" class="dropdown-list">
+            <li><a href="/announcements.html"><span>赛事公告</span><small>日程</small></a></li>
+            <li><a href="/operators.html"><span>干员档案</span><small>4 名干员</small></a></li>
+            <li><a href="/map.html"><span>比赛地图</span><small>A1–K9</small></a></li>
+            <li><a href="/rules.html"><span>规则细则</span><small>11 节</small></a></li>
+            <li><a href="/people.html"><span>赛事人员</span><small>主办与评委</small></a></li>
+            <li><a href="/results.html"><span>赛事成绩</span><small>榜单与奖金</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-community" aria-controls="nav-community" aria-expanded="false"><span>社区</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-community" class="dropdown-list">
+            <li><a href="/team.html"><span>我的队伍</span><small>组队与邀请</small></a></li>
+            <li><a href="/recruitment.html"><span>队友招募</span><small>招募大厅</small></a></li>
+            <li><a href="/friends.html"><span>好友与私聊</span><small>站内私信</small></a></li>
+            <li><a href="/groups.html"><span>群聊</span><small>拉群讨论</small></a></li>
+            <li><a href="/feed.html"><span>社区</span><small>博客与朋友圈</small></a></li>
+            <li><a href="/columns.html"><span>专栏</span><small>文集合集</small></a></li>
+            <li><a href="/chat.html"><span>聊天室</span><small>公共频道</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-cta"><a href="/review/"><span>工作台</span></a></li>
+      </ul>
+    </nav>
+    <a class="user-chip" id="header-user" href="/#account" data-state="guest">
+      <span class="avatar" aria-hidden="true"></span>
+      <span class="name">登录 / 注册</span>
+    </a>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">平台身份档案</p>
+      <h1>个人主页</h1>
+    </div>
+  </div>
+
+  <section class="panel hud panel-pad" id="profile-guest" hidden style="max-width:480px">
+    <h2>尚未登录</h2>
+    <p class="muted">登录后可查看个人 UID、等级与经验进度，并自定义平台头像。</p>
+    <div class="btn-row" style="margin-top:14px">
+      <a class="btn btn-primary" href="/#account">前往登录 / 注册</a>
+      <a class="btn" href="/">返回首页</a>
+    </div>
+  </section>
+
+  <div class="profile-layout" id="profile-card" hidden>
+    <section class="panel hud panel-pad profile-card" aria-label="账号资料">
+      <div class="profile-heading">
+        <span id="profile-avatar"></span>
+        <div>
+          <h2 id="profile-name" style="margin:0"></h2>
+          <div class="profile-id-row">
+            <span class="badge" id="profile-role" data-tone="ok"></span>
+            <span class="mono muted" id="profile-meta"></span>
+            <button class="copy-btn" type="button" id="profile-copy-uid" data-copy="" data-copy-label="UID" hidden>复制 UID</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="xp-block">
+        <div class="xp-head">
+          <strong id="profile-level-label">等级进度</strong>
+          <span class="mono muted" id="profile-exp"></span>
+        </div>
+        <div class="xp-track" aria-hidden="true"><i class="xp-fill" id="profile-xp-fill" style="width:0%"></i></div>
+        <p class="hint" style="margin:0">参与聊天室发言、提交设计与赛事行动均可累积平台经验值。</p>
+      </div>
+
+      <div class="profile-stats" id="profile-stats">
+        <div class="profile-stat"><strong id="stat-posts">0</strong><span>公开动态</span></div>
+        <div class="profile-stat"><strong id="stat-followers">0</strong><span>粉丝</span></div>
+        <div class="profile-stat"><strong id="stat-following">0</strong><span>关注</span></div>
+        <div class="profile-stat"><strong id="stat-bookmarks">0</strong><span>收藏</span></div>
+      </div>
+
+      <div class="btn-row">
+        <a class="btn btn-primary" id="profile-ws" href="/review/" hidden>进入赛事工作台</a>
+        <a class="btn" id="profile-my-posts" href="/feed.html">我的主页动态</a>
+        <a class="btn" href="/feed.html?scope=bookmarks">我的收藏</a>
+        <a class="btn" href="/notifications.html">消息通知</a>
+        <a class="btn" href="/chat.html">聊天室</a>
+        <button class="btn-ghost btn-sm" type="button" id="platform-logout">退出登录</button>
+      </div>
+    </section>
+
+    <section class="panel panel-pad" aria-labelledby="avatar-heading">
+      <h2 id="avatar-heading">更换头像</h2>
+      <p class="muted">头像将展示在顶部账号栏、个人主页及赛事聊天室中。</p>
+      <form id="profile-form" class="avatar-form">
+        <label class="avatar-picker" for="avatar-file">
+          <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp" required>
+          <span class="avatar-preview" id="avatar-preview">预览</span>
+          <span class="avatar-picker-copy">
+            <strong id="avatar-file-name">点击选择图片文件</strong>
+            <span>支持 PNG / JPG / WebP，12 MB 以内，自动居中裁切为 128×128 圆形展示</span>
+          </span>
+        </label>
+        <div class="btn-row">
+          <button class="btn-primary" type="submit" id="avatar-submit">保存头像</button>
+        </div>
+      </form>
+      <p class="status" id="profile-status" role="status" aria-live="polite"></p>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap footer">
+  <span>三角D行动 · 三国杀武将设计赛</span>
+  <span><a href="/rules.html">规则细则</a> · <a href="/results.html">赛事成绩</a> · <a href="/review/">赛事工作台</a></span>
+</footer>
+</body>
+</html>

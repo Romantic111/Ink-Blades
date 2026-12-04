@@ -1,0 +1,1 @@
+ALTER TABLE game_round ADD COLUMN map_version INTEGER NOT NULL DEFAULT 1;

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="三角D行动航天基地 A1–K9 交互式比赛地图">
+  <title>比赛地图 · 三角D行动</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/ui.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <polygon points="16,2 30,27 2,27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+        <text x="16" y="23" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800" font-family="system-ui,sans-serif">D</text>
+      </svg>
+      <span>三角D行动</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>菜单</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="/"><span>报名</span></a></li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-event" aria-controls="nav-event" aria-expanded="false"><span>赛事</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-event" class="dropdown-list">
+            <li><a href="/announcements.html"><span>赛事公告</span><small>日程</small></a></li>
+            <li><a href="/operators.html"><span>干员档案</span><small>4 名干员</small></a></li>
+            <li><a href="/map.html" aria-current="page"><span>比赛地图</span><small>A1–K9</small></a></li>
+            <li><a href="/rules.html"><span>规则细则</span><small>11 节</small></a></li>
+            <li><a href="/people.html"><span>赛事人员</span><small>主办与评委</small></a></li>
+            <li><a href="/results.html"><span>赛事成绩</span><small>榜单与奖金</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-dropdown">
+          <button class="dropdown-trigger" type="button" popovertarget="nav-community" aria-controls="nav-community" aria-expanded="false"><span>社区</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <ul id="nav-community" class="dropdown-list">
+            <li><a href="/team.html"><span>我的队伍</span><small>组队与邀请</small></a></li>
+            <li><a href="/recruitment.html"><span>队友招募</span><small>招募大厅</small></a></li>
+            <li><a href="/friends.html"><span>好友与私聊</span><small>站内私信</small></a></li>
+            <li><a href="/groups.html"><span>群聊</span><small>拉群讨论</small></a></li>
+            <li><a href="/feed.html"><span>社区</span><small>博客与朋友圈</small></a></li>
+            <li><a href="/columns.html"><span>专栏</span><small>文集合集</small></a></li>
+            <li><a href="/chat.html"><span>聊天室</span><small>公共频道</small></a></li>
+          </ul>
+        </li>
+        <li class="nav-cta"><a href="/review/"><span>工作台</span></a></li>
+      </ul>
+    </nav>
+    <a class="user-chip" id="header-user" href="/#account" data-state="guest">
+      <span class="avatar" aria-hidden="true"></span>
+      <span class="name">登录 / 注册</span>
+    </a>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">航天基地 · A1–K9</p>
+      <h1>比赛地图</h1>
+      <p class="muted">点击任意可选格查看点位属性与相邻可达格；点击右侧图例可高亮对应功能点位。</p>
+    </div>
+    <a class="btn" href="/match-map.png" target="_blank" rel="noopener">查看高清原图</a>
+  </div>
+
+  <div class="map-layout">
+    <figure class="panel map-frame">
+      <div class="map-image">
+        <img src="/match-map.png" alt="航天基地 A1 至 K9 比赛地图，标注出生点、大保险、拉闸点与撤离点" width="1382" height="1640">
+        <div id="map-cells" class="map-cells" aria-label="A1 至 K9 格位"></div>
+      </div>
+    </figure>
+
+    <aside class="panel hud map-info" aria-label="格位查询与图例">
+      <h2>格位情报</h2>
+      <div class="cell-readout">
+        <span id="map-status" class="coord" role="status">F6</span>
+        <ul id="map-tags" class="tag-list"></ul>
+      </div>
+      <p id="map-note" class="muted" style="margin:0"></p>
+      <p id="map-moves" class="moves"></p>
+
+      <label class="field">
+        <span>快速跳转坐标</span>
+        <select id="map-select"></select>
+      </label>
+
+      <div>
+        <h3>点位图例（点击高亮）</h3>
+        <ul class="legend" id="map-legend">
+          <li data-kind="spawn"><button type="button" data-filter="spawn" aria-pressed="false"><i></i>出生点<span>8 格</span></button></li>
+          <li data-kind="safe"><button type="button" data-filter="safe" aria-pressed="false"><i></i>大保险格<span>8 格</span></button></li>
+          <li data-kind="switch"><button type="button" data-filter="switch" aria-pressed="false"><i></i>拉闸点（蓝室 / 离心机室）<span>2 格</span></button></li>
+          <li data-kind="exit"><button type="button" data-filter="exit" aria-pressed="false"><i></i>F6 普通撤离点<span>1 格</span></button></li>
+          <li data-kind="lookout"><button type="button" data-filter="lookout" aria-pressed="false"><i></i>瞭望台覆盖范围<span>3 座</span></button></li>
+          <li data-kind="drop"><button type="button" data-filter="drop" aria-pressed="false"><i></i>I7 丢包撤离点<span>1 格</span></button></li>
+        </ul>
+      </div>
+      <p class="dim" style="margin:0;font-size:.82rem">选中格位后支持方向键移动查看。</p>
+    </aside>
+  </div>
+</main>
+
+<footer class="wrap footer">
+  <span>三角D行动 · 三国杀武将设计赛</span>
+  <span><a href="/rules.html">规则细则</a> · <a href="/operators.html">干员介绍</a> · <a href="/review/">赛事工作台</a></span>
+</footer>
+</body>
+</html>

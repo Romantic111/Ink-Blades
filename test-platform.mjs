@@ -1,7 +1,7 @@
-import {managedRoster} from './三角D行动-服务器行动规则更新/teams-social.mjs';
+import {managedRoster} from './Ink & Blades-服务器/teams-social.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import {allocateUid,backfillProfiles} from './三角D行动-服务器行动规则更新/platform.mjs';
-import {operatorMoves} from './三角D行动-服务器行动规则更新/field-actions.mjs';
+import {allocateUid,backfillProfiles} from './Ink & Blades-服务器/platform.mjs';
+import {operatorMoves} from './Ink & Blades-服务器/field-actions.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import assert from 'node:assert/strict';
 const dir=mkdtempSync(join(tmpdir(),'sjd-platform-'));
 const legacy='A'.repeat(32);
-const child=spawn(process.execPath,['三角D行动-服务器行动规则更新/server.mjs'],{env:{...process.env,TRID_DATA:dir,TRID_PORT:'18769'},stdio:['ignore','pipe','inherit']});
+const child=spawn(process.execPath,['Ink & Blades-服务器/server.mjs'],{env:{...process.env,TRID_DATA:dir,TRID_PORT:'18769'},stdio:['ignore','pipe','inherit']});
 let db;
 try{
 await new Promise((ok,err)=>{const timer=setTimeout(()=>err(Error('startup timeout')),7000);child.once('exit',code=>{clearTimeout(timer);err(Error(String(code)));});child.stdout.on('data',data=>{if(String(data).includes('Local origin ready')){clearTimeout(timer);ok();}});});

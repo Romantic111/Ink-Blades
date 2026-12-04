@@ -1,4 +1,4 @@
-// 将「三角D行动-前端源码/public」中的前端文件写入部署包 site.mjs 的内嵌资源。
+// 将「Ink & Blades-前端源码/public」中的前端文件写入部署包 site.mjs 的内嵌资源。
 // 用法：node build-ui.mjs            （写入并备份）
 //       node build-ui.mjs --dry-run  （只列出将要替换的资源）
 import fs from 'node:fs';
@@ -6,8 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const sourceDir = path.join(root, '三角D行动-前端源码', 'public');
-const target = path.join(root, '三角D行动-服务器行动规则更新', 'site.mjs');
+const sourceDir = path.join(root, 'Ink & Blades-前端源码', 'public');
+const target = path.join(root, 'Ink & Blades-服务器', 'site.mjs');
 const backup = target + '.before-ui';
 const dryRun = process.argv.includes('--dry-run');
 

@@ -473,7 +473,7 @@
     clearInterval(pollTimer);
     me = null;
     activeConv = null;
-    document.title = '三角D行动 · 主页';
+    document.title = 'Ink & Blades · 主页';
     renderLoginScreen();
   };
 
@@ -812,13 +812,13 @@
       badge.textContent = totalUnread > 99 ? '99+' : String(totalUnread);
 
       document.title = (settings.titleUnread && totalUnread > 0)
-        ? `(${totalUnread > 99 ? '99+' : totalUnread}) 三角D行动 · 主页`
-        : '三角D行动 · 主页';
+        ? `(${totalUnread > 99 ? '99+' : totalUnread}) Ink & Blades · 主页`
+        : 'Ink & Blades · 主页';
 
       if (lastUnreadTotal >= 0 && unmutedUnread > lastUnreadTotal) {
         if (settings.soundEnabled) playDingSound();
         if (settings.desktopNotif && document.hidden && window.Notification?.permission === 'granted') {
-          try { new Notification('三角D行动 · 新消息', { body: `你有 ${totalUnread} 条未读消息或请求` }); } catch {}
+          try { new Notification('Ink & Blades · 新消息', { body: `你有 ${totalUnread} 条未读消息或请求` }); } catch {}
         }
       }
       lastUnreadTotal = unmutedUnread;

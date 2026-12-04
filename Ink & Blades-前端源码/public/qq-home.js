@@ -81,7 +81,7 @@
     if ($('theme-toggle-btn')) $('theme-toggle-btn').textContent = icon;
     if ($('login-theme-btn')) $('login-theme-btn').textContent = icon;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#162235' : (settings.accent || '#0099ff'));
+    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#16202c' : (settings.accent || '#0099ff'));
 
     const hint = document.querySelector('.qq-composer-hint');
     if (hint) {

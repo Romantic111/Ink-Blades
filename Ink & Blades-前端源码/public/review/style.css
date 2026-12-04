@@ -185,3 +185,39 @@ html.embed-mode .map-card { top: 12px; }
 .registration-team h4 { margin:.2rem 0 .65rem; overflow-wrap:anywhere; }
 .registration-team .reg-card + .reg-card { margin-top:.65rem; }
 #approve-all-registrations { margin-block:.2rem 1rem; }
+
+/* ---------- QQ NT 深色模式工作台适配 ---------- */
+html[data-theme="dark"] .work,
+html[data-theme="dark"] .safe-drawer,
+html[data-theme="dark"] .reg-card,
+html[data-theme="dark"] .record-card,
+html[data-theme="dark"] .appeal-form,
+html[data-theme="dark"] .appeal-card,
+html[data-theme="dark"] .table-wrap,
+html[data-theme="dark"] .registration-team,
+html[data-theme="dark"] .progress-bar,
+html[data-theme="dark"] .recon-chip,
+html[data-theme="dark"] .editor-fields fieldset {
+  border-color: transparent;
+}
+html[data-theme="dark"] .prompt-card,
+html[data-theme="dark"] .publish-bar {
+  border-top-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+html[data-theme="dark"] .data-table tbody tr:hover,
+html[data-theme="dark"] .admin-tabs button:hover {
+  background-image: linear-gradient(var(--hover-overlay), var(--hover-overlay));
+  border-color: transparent;
+}
+html[data-theme="dark"] #cells button,
+html[data-theme="dark"] .map-grid button,
+html[data-theme="dark"] .map-grid span {
+  color: #e6edf3;
+  text-shadow: 0 1px 4px rgba(10, 16, 24, 0.72);
+}
+html[data-theme="dark"] #cells button[aria-pressed="true"],
+html[data-theme="dark"] .map-grid button[aria-pressed="true"] {
+  border-color: #e6edf3;
+}

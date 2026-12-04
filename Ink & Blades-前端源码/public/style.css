@@ -38,22 +38,25 @@
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #11151d;
-  --bg-2: #161b26;
-  --surface: #181e29;
-  --surface-2: #202736;
-  --panel: #181e29;
-  --panel-2: #1f2736;
-  --panel-3: #252f42;
-  --line: #273142;
-  --line-2: #344157;
-  --ink: #e8edf5;
-  --muted: #9aa7bd;
-  --dim: #6f7d95;
-  --accent: var(--user-accent-dark, #38a3ff);
-  --accent-2: #60a5fa;
-  --accent-ink: #ffffff;
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-width: thin;
+  --bg: #101822;
+  --bg-2: #101822;
+  --surface: #16202c;
+  --surface-2: #1c2733;
+  --panel: #16202c;
+  --panel-2: #1c2733;
+  --panel-3: #1c2733;
+  --line: rgba(255, 255, 255, 0.06);
+  --line-2: rgba(255, 255, 255, 0.06);
+  --ink: #e6edf3;
+  --muted: #9aa7b4;
+  --dim: #738294;
+  --accent: var(--user-accent-dark, #0099ff);
+  --accent-2: #4da6ff;
+  --accent-ink: #e6edf3;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --hover-overlay: rgba(255, 255, 255, 0.045);
   --ok: #4ade80;
   --warn: #fbbf24;
   --danger: #f87171;
@@ -61,7 +64,7 @@ html[data-theme="dark"] {
   --purple: #c4b5fd;
   --gold: #fcd34d;
   --red: #fca5a5;
-  --shadow: 0 4px 18px -6px rgba(0, 0, 0, 0.45);
+  --shadow: none;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -123,10 +126,8 @@ html.embed-mode .rules-nav { top: 8px; }
 /* ---------- 顶栏与导航 ---------- */
 .site-header {
   position: sticky; top: 0; z-index: 40;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
 }
 .header-inner { display: flex; align-items: center; gap: 14px; min-height: var(--header-h); }
 .header-inner > * { flex-shrink: 0; white-space: nowrap; }
@@ -155,7 +156,6 @@ html.embed-mode .rules-nav { top: 8px; }
 }
 .site-header:not(.is-wide) .site-menu::backdrop {
   background: rgba(15, 23, 42, 0.45);
-  backdrop-filter: blur(2px);
 }
 .site-menu a,
 .site-menu .dropdown-trigger {
@@ -409,7 +409,7 @@ dialog {
   color: var(--ink); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius);
   box-shadow: 0 30px 80px -20px #000;
 }
-dialog::backdrop { background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px); }
+dialog::backdrop { background: rgba(15, 23, 42, 0.48); }
 .dialog-body { padding: 22px 22px 8px; }
 .dialog-body h2 { margin-bottom: 10px; }
 .dialog-body p { color: var(--muted); white-space: pre-line; }
@@ -486,8 +486,8 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px
   @keyframes rise { from { opacity: 0; translate: 0 -6px; } }
 }
 .quick-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 8px 0 28px; }
-.quick-links a { display: grid; gap: 4px; padding: 16px 18px; transition: border-color .15s, translate .15s; }
-.quick-links a:hover { border-color: var(--accent); color: var(--ink); translate: 0 -2px; }
+.quick-links a { display: grid; gap: 4px; padding: 16px 18px; transition: border-color .15s, background-color .15s; }
+.quick-links a:hover { border-color: var(--accent); color: var(--ink); }
 .quick-links strong { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .quick-links strong::after { content: "→"; color: var(--accent); font-family: var(--mono); }
 .quick-links span { color: var(--muted); font-size: .9rem; }
@@ -792,9 +792,9 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px
 .recruitment-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; }
 .recruit-card {
   display: grid; gap: 12px; padding: 18px;
-  transition: border-color .15s, translate .15s;
+  transition: border-color .15s, background-color .15s;
 }
-.recruit-card:hover { border-color: var(--line-2); translate: 0 -2px; }
+.recruit-card:hover { border-color: var(--line-2); }
 .recruit-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .recruit-head h3 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
 .recruitment-count {
@@ -848,7 +848,7 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px
 .feed-bar {
   position: sticky; top: var(--header-h); z-index: 20;
   display: grid; grid-template-columns: repeat(4, 1fr);
-  background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  background: var(--surface);
   border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
   margin-bottom: 12px;
 }
@@ -942,9 +942,9 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px
 .columns-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 16px; margin-bottom: 32px; }
 .column-card {
   display: grid; grid-template-rows: auto 1fr auto; overflow: hidden;
-  transition: border-color .16s, translate .16s;
+  transition: border-color .16s, background-color .16s;
 }
-.column-card:hover { border-color: var(--accent); translate: 0 -2px; }
+.column-card:hover { border-color: var(--accent); }
 .column-cover {
   position: relative; aspect-ratio: 16 / 9; overflow: hidden; display: grid; place-items: center;
   background: radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--accent) 20%, var(--panel-2)), var(--panel-3) 75%);
@@ -1173,12 +1173,12 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px
   width: 58px; height: 58px; border-radius: 50%;
   display: grid; place-items: center;
   background: var(--accent); color: var(--accent-ink);
-  border: 2px solid color-mix(in srgb, var(--accent) 45%, white);
-  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.35), 0 0 0 4px var(--accent-soft);
-  transition: transform .16s var(--ease), background-color .16s, box-shadow .16s;
+  border: 0;
+  box-shadow: 0 10px 24px -6px rgba(6, 11, 18, 0.4);
+  transition: background-color .16s, opacity .16s;
 }
-.fab:hover { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 88%, black); transform: scale(1.06); box-shadow: 0 16px 34px -6px rgba(0, 0, 0, 0.4), 0 0 0 6px var(--accent-soft); }
-.fab:active { transform: scale(.97); }
+.fab:hover { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 88%, black); }
+.fab:active { opacity: .9; }
 .fab svg { width: 26px; height: 26px; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; fill: none; }
 
 /* 独立发帖页（/compose.html） */
@@ -1217,4 +1217,189 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px
   .feed-body-wrap { padding-left: 0; }
   .feed-comment-body { padding-left: 0; }
   .fab { right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; }
+}
+
+/* ---------- QQ NT 深色模式专属层级与交互 ---------- */
+html[data-theme="dark"] .site-header {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 100%), #16202c;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--line);
+}
+
+/* 靠明度区分层级，去掉边框与多余阴影 */
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .stats div,
+html[data-theme="dark"] .member-row,
+html[data-theme="dark"] .feed-comment,
+html[data-theme="dark"] .user-result,
+html[data-theme="dark"] .profile-stat,
+html[data-theme="dark"] .pick-article-row,
+html[data-theme="dark"] .group-item,
+html[data-theme="dark"] .friend-item,
+html[data-theme="dark"] .notif-item,
+html[data-theme="dark"] .column-article,
+html[data-theme="dark"] .xp-block,
+html[data-theme="dark"] .feed-bar,
+html[data-theme="dark"] .segmented,
+html[data-theme="dark"] .reply-form,
+html[data-theme="dark"] .ranking-scroll,
+html[data-theme="dark"] .group-pick-list,
+html[data-theme="dark"] .receipt,
+html[data-theme="dark"] .avatar-picker,
+html[data-theme="dark"] .compose-preview-wrap,
+html[data-theme="dark"] .feed-image {
+  border-color: transparent;
+  box-shadow: none;
+}
+html[data-theme="dark"] .alert,
+html[data-theme="dark"] .status,
+html[data-theme="dark"] .reg-window,
+html[data-theme="dark"] .invite-card,
+html[data-theme="dark"] .heart-list li,
+html[data-theme="dark"] .notif-item.is-unread {
+  border-top-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+html[data-theme="dark"] button,
+html[data-theme="dark"] .btn,
+html[data-theme="dark"] .menu-button,
+html[data-theme="dark"] .user-chip,
+html[data-theme="dark"] .notif-bell,
+html[data-theme="dark"] .file-chip,
+html[data-theme="dark"] .emoji-btn,
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] .choice,
+html[data-theme="dark"] .outgoing-tag,
+html[data-theme="dark"] .feed-scope-pill,
+html[data-theme="dark"] .tag {
+  border-color: transparent;
+}
+html[data-theme="dark"] input:focus-visible,
+html[data-theme="dark"] select:focus-visible,
+html[data-theme="dark"] textarea:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: none;
+}
+
+/* 浮层、弹窗与遮罩（禁止纯黑阴影） */
+html[data-theme="dark"] dialog,
+html[data-theme="dark"] .site-menu,
+html[data-theme="dark"] .site-header.is-wide .dropdown-list,
+html[data-theme="dark"] .emoji-popover,
+html[data-theme="dark"] .mention-popover,
+html[data-theme="dark"] .toast {
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 36px -10px rgba(6, 11, 18, 0.55);
+}
+html[data-theme="dark"] dialog::backdrop,
+html[data-theme="dark"] .site-header:not(.is-wide) .site-menu::backdrop {
+  background: rgba(16, 24, 34, 0.58);
+}
+html[data-theme="dark"] .lightbox {
+  background: #101822;
+  border-color: var(--line);
+}
+
+/* 克制品牌蓝（仅选中态与小图标） */
+html[data-theme="dark"] .column-cover {
+  background: #1c2733;
+}
+html[data-theme="dark"] .notif-item.is-unread {
+  background: #1c2733;
+  border-left: 3px solid var(--accent);
+}
+html[data-theme="dark"] .feed-bar button[aria-pressed="true"] {
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.03);
+}
+html[data-theme="dark"] .site-menu a[aria-current="page"] {
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.045);
+}
+html[data-theme="dark"] .msg-body {
+  background: #1c2733;
+  border-color: transparent;
+}
+html[data-theme="dark"] .msg.is-self .msg-body {
+  background: color-mix(in srgb, var(--accent) 28%, #1c2733);
+  border-color: transparent;
+}
+html[data-theme="dark"] .timeline li[data-window-state="live"]::before {
+  box-shadow: none;
+}
+html[data-theme="dark"] .operator-visual span {
+  text-shadow: none;
+}
+html[data-theme="dark"] .map-cells button[aria-pressed="true"],
+html[data-theme="dark"] .map-cells button.hl[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* hover 极淡白色叠加 */
+html[data-theme="dark"] button:hover:not(:disabled),
+html[data-theme="dark"] .btn:hover,
+html[data-theme="dark"] .quick-links a:hover,
+html[data-theme="dark"] .recruit-card:hover,
+html[data-theme="dark"] .column-card:hover,
+html[data-theme="dark"] .column-article:hover,
+html[data-theme="dark"] .feed-card:hover,
+html[data-theme="dark"] .notif-item:hover,
+html[data-theme="dark"] .group-item:hover,
+html[data-theme="dark"] .friend-item:hover,
+html[data-theme="dark"] .site-menu a:hover,
+html[data-theme="dark"] .site-menu .dropdown-trigger:hover,
+html[data-theme="dark"] .feed-bar button:hover,
+html[data-theme="dark"] .feed-action:hover:not(:disabled),
+html[data-theme="dark"] .ranking-table tbody tr:hover,
+html[data-theme="dark"] .rules-nav a:hover,
+html[data-theme="dark"] .operator-list a:hover,
+html[data-theme="dark"] .emoji-grid button:hover,
+html[data-theme="dark"] .mention-popover button:hover,
+html[data-theme="dark"] .user-chip:hover,
+html[data-theme="dark"] .notif-bell:hover,
+html[data-theme="dark"] .file-chip:hover,
+html[data-theme="dark"] .emoji-btn:hover {
+  background-image: linear-gradient(var(--hover-overlay), var(--hover-overlay));
+  border-color: transparent;
+}
+html[data-theme="dark"] .notif-item.is-unread:hover,
+html[data-theme="dark"] .group-item.is-active:hover,
+html[data-theme="dark"] .friend-item.is-active:hover {
+  border-left-color: var(--accent);
+}
+html[data-theme="dark"] .btn-primary:hover:not(:disabled),
+html[data-theme="dark"] button.primary:hover:not(:disabled),
+html[data-theme="dark"] .primary:hover:not(:disabled),
+html[data-theme="dark"] .fab:hover {
+  background-color: var(--accent);
+  background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
+}
+
+/* 头像降明度（brightness 0.88）且无发光描边 */
+html[data-theme="dark"] .user-chip .avatar,
+html[data-theme="dark"] .account-bar .avatar,
+html[data-theme="dark"] .account-avatar,
+html[data-theme="dark"] .profile-heading .account-avatar,
+html[data-theme="dark"] .avatar-preview,
+html[data-theme="dark"] .feed-avatar,
+html[data-theme="dark"] .person img {
+  filter: brightness(0.88);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 禁止纯白文字与过亮背景 */
+html[data-theme="dark"] .notif-dot,
+html[data-theme="dark"] .choice:has(input:checked) .glyph,
+html[data-theme="dark"] .operator-list a[aria-current="true"] .glyph {
+  color: #e6edf3;
+}
+html[data-theme="dark"] .map-cells button:focus-visible {
+  outline-color: #e6edf3;
+}
+html[data-theme="dark"] .qq-group .qr {
+  background: #e6edf3;
 }

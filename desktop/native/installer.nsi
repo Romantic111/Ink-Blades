@@ -10,6 +10,7 @@ Page directory
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 
 Section
   SetOutPath "$INSTDIR"

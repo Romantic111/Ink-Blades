@@ -16,7 +16,7 @@ $build = Join-Path $PSScriptRoot 'build'
 $dist = Join-Path $PSScriptRoot 'dist'
 $assets = Join-Path $build 'assets'
 $drawable = Join-Path $build 'res/drawable-nodpi'
-$classes = Join-Path $build 'classes'
+$classes = Join-Path $build ('classes-' + [guid]::NewGuid().ToString('N'))
 $dex = Join-Path $build 'dex'
 New-Item -ItemType Directory -Force $assets,$drawable,$classes,$dex,$dist | Out-Null
 

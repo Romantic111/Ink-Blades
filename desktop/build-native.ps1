@@ -1,0 +1,45 @@
+param([Parameter(Mandatory)] [string] $MakeNsis)
+
+$ErrorActionPreference = 'Stop'
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+$framework = Split-Path $compiler
+$nsis = (Resolve-Path -LiteralPath $MakeNsis).Path
+$source = Join-Path $PSScriptRoot 'native'
+$dist = Join-Path $PSScriptRoot 'dist'
+$build = Join-Path $dist 'native'
+New-Item -ItemType Directory -Force $build | Out-Null
+
+Add-Type -AssemblyName System.Drawing
+$logo = Join-Path (Split-Path $PSScriptRoot) 'Ink & Blades-前端源码/public/ink-blades-logo.png'
+$icon = Join-Path $build 'InkBlades.ico'
+$picture = [System.Drawing.Bitmap]::new($logo)
+$thumbnail = [System.Drawing.Bitmap]::new($picture, 128, 128)
+$png = [IO.MemoryStream]::new()
+try {
+    $thumbnail.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+    $writer = [IO.BinaryWriter]::new([IO.File]::Create($icon))
+    try {
+        $writer.Write([byte[]] @(0,0,1,0,1,0,128,128,0,0,1,0,32,0))
+        $writer.Write([int] $png.Length)
+        $writer.Write([int] 22)
+        $writer.Write($png.ToArray())
+    } finally { $writer.Dispose() }
+} finally {
+    $png.Dispose()
+    $thumbnail.Dispose()
+    $picture.Dispose()
+}
+
+$client = Join-Path $build 'Ink-Blades.exe'
+$site = Join-Path $PSScriptRoot 'site.json'
+& $compiler /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$client" "/win32icon:$icon" `
+    "/resource:$icon,InkBlades.ico" "/resource:$site,site.json" `
+    "/reference:$framework/System.Net.Http.dll" "/reference:$framework/System.Web.Extensions.dll" `
+    (Join-Path $source 'MainWindow.cs')
+if ($LASTEXITCODE -ne 0) { throw "C# compiler failed with exit code $LASTEXITCODE." }
+
+$version = [Reflection.AssemblyName]::GetAssemblyName($client).Version.ToString(3)
+$output = Join-Path $dist "Ink-Blades-Native-Setup-$version-x64.exe"
+& $nsis "/DOUTPUT=$output" "/DCLIENT=$client" "/DICON=$icon" "/DVERSION=$version" (Join-Path $source 'installer.nsi')
+if ($LASTEXITCODE -ne 0) { throw "NSIS failed with exit code $LASTEXITCODE." }
+Write-Output $output

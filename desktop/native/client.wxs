@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" UpgradeCode="{D01FC019-D26D-4A79-950B-FEE8061687DC}" Name="Ink &amp; Blades" Language="2052" Codepage="936" Version="$(var.Version)" Manufacturer="Ink &amp; Blades">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64" />
+    <MajorUpgrade DowngradeErrorMessage="已经安装了更新版本。" />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder"><Directory Id="ProgramsDir" Name="Programs"><Directory Id="INSTALLFOLDER" Name="Ink &amp; Blades Native">
+        <Component Id="Client" Guid="{226756CF-78A8-487A-B528-20D9211B8799}" Win64="yes">
+          <File Id="ClientExe" Source="$(var.Client)" KeyPath="yes" />
+        </Component>
+      </Directory></Directory></Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="Menu" Guid="{C6451639-CE06-4039-B292-DA5AAC0ABB8B}">
+          <Shortcut Id="Start" Name="Ink &amp; Blades" Target="[#ClientExe]" WorkingDirectory="INSTALLFOLDER" />
+          <RegistryValue Root="HKCU" Key="Software\InkBlades\NativeMSI" Name="Menu" Value="1" Type="integer" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Application" Title="Ink &amp; Blades" Level="1"><ComponentRef Id="Client" /><ComponentRef Id="Menu" /></Feature>
+    <UI>
+      <UIRef Id="WixUI_InstallDir" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2">NOT Installed</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2">1</Publish>
+    </UI>
+  </Product>
+</Wix>

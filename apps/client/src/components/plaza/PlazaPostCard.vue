@@ -1,0 +1,317 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import {
+  Bookmark,
+  BookOpen,
+  Flag,
+  Heart,
+  MessageCircle,
+  Repeat2,
+  Trash2,
+  UserCheck,
+  UserPlus,
+} from 'lucide-vue-next';
+import AppAvatar from '@/components/ui/AppAvatar.vue';
+import AppBadge from '@/components/ui/AppBadge.vue';
+import AppButton from '@/components/ui/AppButton.vue';
+import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import PostCommentsPanel from './PostCommentsPanel.vue';
+import type { FeedPost, PlazaRepostSource } from '@/api/schemas';
+import { usePlazaStore } from '@/stores/plaza';
+
+const props = defineProps<{
+  post: FeedPost;
+  topics?: string[];
+  repostCount?: number;
+  repostSource?: PlazaRepostSource | null;
+  reported?: boolean;
+}>();
+
+const emit = defineEmits<{
+  selectTopic: [topic: string];
+  openColumn: [columnId: number];
+  repost: [post: FeedPost];
+  report: [payload: { targetType: 'post' | 'comment'; targetId: number; preview: string }];
+  previewImage: [src: string];
+}>();
+
+const store = usePlazaStore();
+const commentsOpen = ref(false);
+const confirmDelete = ref(false);
+const busy = ref(false);
+
+interface BodySegment {
+  text: string;
+  topic: string | null;
+}
+
+/** 安全切分正文中的 #话题# 标签，避免使用 v-html */
+const bodySegments = computed<BodySegment[]>(() => {
+  const parts = props.post.body.split(/(#[^#\s]{1,20}#)/g);
+  return parts
+    .filter((p) => p.length > 0)
+    .map((p) => {
+      const m = p.match(/^#([^#\s]{1,20})#$/);
+      return {
+        text: p,
+        topic: m ? m[1] : null,
+      };
+    });
+});
+
+function formatPosted(ts: number): string {
+  return new Date(ts).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+async function handleToggleComments(): Promise<void> {
+  commentsOpen.value = !commentsOpen.value;
+  if (commentsOpen.value && !store.commentsByPost[props.post.id]) {
+    await store.loadComments(props.post.id, false);
+  }
+}
+
+async function handleDeletePost(): Promise<void> {
+  if (!confirmDelete.value) {
+    confirmDelete.value = true;
+    return;
+  }
+  busy.value = true;
+  try {
+    await store.deletePost(props.post.id);
+  } finally {
+    busy.value = false;
+    confirmDelete.value = false;
+  }
+}
+</script>
+
+<template>
+  <article
+    class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-2)]"
+    :data-testid="`plaza-post-card-${post.id}`"
+  >
+    <!-- 顶部作者信息与关注/删除/举报 -->
+    <div class="flex items-start justify-between gap-[var(--space-2)]">
+      <div class="flex min-w-0 items-center gap-[var(--space-1)]">
+        <AppAvatar
+          size="md"
+          :src="post.hasAvatar ? `/api/platform/avatar/${post.uid}` : null"
+          :has-image="post.hasAvatar"
+          :name="post.nickname"
+        />
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="truncate text-[length:var(--text-base)] font-semibold text-ink-1">
+              {{ post.nickname }}
+            </span>
+            <AppBadge variant="neutral" :label="'Lv' + post.level" />
+          </div>
+          <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-3">
+            <span>#{{ post.uid }}</span>
+            <span>·</span>
+            <time>{{ formatPosted(post.posted) }}</time>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-[var(--space-1)]">
+        <AppButton
+          v-if="!post.mine"
+          :variant="post.following ? 'secondary' : 'ghost'"
+          size="sm"
+          @click="store.toggleFollow(post.uid, post.following)"
+        >
+          <UserCheck v-if="post.following" class="size-3.5 text-accent" />
+          <UserPlus v-else class="size-3.5" />
+          <span>{{ post.following ? '已关注' : '关注' }}</span>
+        </AppButton>
+
+        <template v-if="post.mine">
+          <AppButton
+            v-if="confirmDelete"
+            variant="secondary"
+            size="sm"
+            @click="confirmDelete = false"
+          >
+            取消
+          </AppButton>
+          <AppButton
+            :variant="confirmDelete ? 'danger' : 'ghost'"
+            size="sm"
+            :loading="busy"
+            @click="handleDeletePost"
+          >
+            <Trash2 class="size-3.5" />
+            <span>{{ confirmDelete ? '确认删除' : '删除' }}</span>
+          </AppButton>
+        </template>
+
+        <AppButton
+          v-else
+          variant="ghost"
+          size="sm"
+          :disabled="reported"
+          :data-testid="`report-post-btn-${post.id}`"
+          @click="emit('report', { targetType: 'post', targetId: post.id, preview: post.body })"
+        >
+          <Flag class="size-3.5" :class="reported ? 'text-accent' : ''" />
+          <span>{{ reported ? '已举报' : '举报' }}</span>
+        </AppButton>
+      </div>
+    </div>
+
+    <!-- 正文（自动解析 #话题#） -->
+    <p
+      v-if="post.body"
+      class="m-0 text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 whitespace-pre-wrap break-words"
+    >
+      <template v-for="(seg, idx) in bodySegments" :key="idx">
+        <button
+          v-if="seg.topic"
+          type="button"
+          class="inline font-medium text-accent hover:underline cursor-pointer"
+          @click="emit('selectTopic', seg.topic)"
+        >
+          {{ seg.text }}
+        </button>
+        <template v-else>{{ seg.text }}</template>
+      </template>
+    </p>
+
+    <!-- 话题标签与所属专栏条 -->
+    <div v-if="(topics && topics.length) || post.columns.length" class="flex flex-wrap items-center gap-[var(--space-1)]">
+      <button
+        v-for="tag in topics ?? []"
+        :key="`t:${tag}`"
+        type="button"
+        class="inline-flex items-center rounded-[var(--radius-sm)] bg-accent-soft px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] font-medium text-accent hover:opacity-85 cursor-pointer"
+        @click="emit('selectTopic', tag)"
+      >
+        #{{ tag }}#
+      </button>
+      <button
+        v-for="col in post.columns"
+        :key="`c:${col.id}`"
+        type="button"
+        class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:border-accent hover:text-accent cursor-pointer"
+        @click="emit('openColumn', col.id)"
+      >
+        <BookOpen class="size-3" />
+        <span>专栏：{{ col.title }}</span>
+      </button>
+    </div>
+
+    <!-- 转发原帖引用卡片 -->
+    <div
+      v-if="repostSource"
+      class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-[var(--space-1)]"
+      data-testid="repost-quote-card"
+    >
+      <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-2">
+        <span class="font-semibold text-ink-1">@{{ repostSource.nickname }}</span>
+        <span class="text-ink-3">#{{ repostSource.uid }}</span>
+        <span class="ml-auto text-ink-3">{{ formatPosted(repostSource.posted) }}</span>
+      </div>
+      <div class="flex items-start gap-[var(--space-2)]">
+        <p class="m-0 min-w-0 flex-1 text-[length:var(--text-sm)] text-ink-2 line-clamp-3 whitespace-pre-wrap">
+          {{ repostSource.body }}
+        </p>
+        <button
+          v-if="repostSource.thumb"
+          type="button"
+          class="size-16 shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-line cursor-pointer"
+          @click="emit('previewImage', repostSource.thumb)"
+        >
+          <AppMediaImage :src="repostSource.thumb" alt="原帖缩略图" />
+        </button>
+      </div>
+    </div>
+
+    <!-- 1–9 张动态图片九宫格 -->
+    <div
+      v-if="post.images.length"
+      class="grid gap-[var(--space-1)]"
+      :class="
+        post.images.length === 1
+          ? 'grid-cols-1 max-w-md'
+          : post.images.length === 2 || post.images.length === 4
+            ? 'grid-cols-2 max-w-lg'
+            : 'grid-cols-3 max-w-xl'
+      "
+    >
+      <button
+        v-for="(imgSrc, idx) in post.images"
+        :key="imgSrc"
+        type="button"
+        class="overflow-hidden rounded-[var(--radius-sm)] border border-line bg-subtle cursor-pointer"
+        :class="post.images.length === 1 ? 'max-h-80' : 'aspect-square'"
+        @click="emit('previewImage', imgSrc)"
+      >
+        <AppMediaImage
+          :src="imgSrc"
+          :alt="`动态附图 ${idx + 1}`"
+          :img-class="post.images.length === 1 ? 'max-h-80 w-full object-cover' : 'size-full object-cover'"
+        />
+      </button>
+    </div>
+
+    <!-- 底部互动栏：点赞 / 评论 / 转发 / 收藏 -->
+    <div class="flex items-center justify-between border-t border-line pt-[var(--space-1)]">
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
+        :class="post.liked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
+        :data-testid="`like-post-btn-${post.id}`"
+        @click="store.toggleLike(post)"
+      >
+        <Heart class="size-4" :class="post.liked ? 'fill-current' : ''" />
+        <span>{{ post.likes > 0 ? post.likes : '点赞' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
+        :class="commentsOpen ? 'text-accent bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
+        :data-testid="`comments-toggle-btn-${post.id}`"
+        @click="handleToggleComments"
+      >
+        <MessageCircle class="size-4" />
+        <span>{{ post.comments > 0 ? post.comments : '评论' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+        :data-testid="`repost-btn-${post.id}`"
+        @click="emit('repost', post)"
+      >
+        <Repeat2 class="size-4" />
+        <span>{{ repostCount && repostCount > 0 ? repostCount : '转发' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
+        :class="post.bookmarked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
+        :data-testid="`bookmark-btn-${post.id}`"
+        @click="store.toggleBookmark(post)"
+      >
+        <Bookmark class="size-4" :class="post.bookmarked ? 'fill-current' : ''" />
+        <span>{{ post.bookmarked ? '已收藏' : '收藏' }}</span>
+      </button>
+    </div>
+
+    <!-- 展开的评论区 -->
+    <PostCommentsPanel
+      v-if="commentsOpen"
+      :post-id="post.id"
+      @preview-image="emit('previewImage', $event)"
+      @report-comment="emit('report', { targetType: 'comment', targetId: $event, preview: '广场评论' })"
+    />
+  </article>
+</template>

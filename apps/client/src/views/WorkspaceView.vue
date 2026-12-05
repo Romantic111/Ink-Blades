@@ -24,6 +24,8 @@ import ChatComposer from '@/components/chat/ChatComposer.vue';
 import CreateGroupDialog from '@/components/chat/CreateGroupDialog.vue';
 import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
 import VirtualMessageList from '@/components/chat/VirtualMessageList.vue';
+import PlazaMain from '@/components/plaza/PlazaMain.vue';
+import PlazaSidebar from '@/components/plaza/PlazaSidebar.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -34,6 +36,7 @@ import {
   type ChatBubbleMessage,
   type ConversationItem,
 } from '@/stores/conversations';
+import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
 
 type NavTab = 'messages' | 'plaza' | 'contacts' | 'me';
@@ -41,6 +44,7 @@ type NavTab = 'messages' | 'plaza' | 'contacts' | 'me';
 const router = useRouter();
 const auth = useAuthStore();
 const store = useConversationsStore();
+const plazaStore = usePlazaStore();
 const theme = useThemeStore();
 
 const activeTab = ref<NavTab>('messages');
@@ -49,6 +53,7 @@ const mobileDetailOpen = ref(false);
 const createGroupOpen = ref(false);
 const groupDrawerOpen = ref(false);
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
+const plazaMainRef = ref<InstanceType<typeof PlazaMain> | null>(null);
 
 const navItems: Array<{ key: NavTab; label: string }> = [
   { key: 'messages', label: '消息' },
@@ -126,6 +131,7 @@ async function handleToggleMute(conv: ConversationItem): Promise<void> {
 
 async function handleLogout(): Promise<void> {
   store.reset();
+  plazaStore.reset();
   await auth.logout();
   await router.replace({ name: 'login' });
 }
@@ -218,42 +224,47 @@ onUnmounted(() => {
           </button>
         </nav>
         <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3">
-          v0.2
+          v0.3
         </div>
       </aside>
 
-      <!-- 中间列表栏（在移动端打开右侧详情时自动隐藏） -->
+      <!-- 中间列表栏（广场 Tab 在移动端直达主动态流，消息 Tab 在推入详情后隐藏） -->
       <section
         class="flex min-h-0 w-full md:w-80 shrink-0 flex-col border-r border-line bg-surface"
-        :class="mobileDetailOpen && activeTab === 'messages' ? 'hidden md:flex' : 'flex'"
+        :class="
+          activeTab === 'plaza' || (mobileDetailOpen && activeTab === 'messages')
+            ? 'hidden md:flex'
+            : 'flex'
+        "
       >
-        <div class="flex items-center gap-[var(--space-1)] border-b border-line p-[var(--space-2)]">
-          <div class="relative flex-1">
-            <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <input
-              v-model="searchQuery"
-              type="search"
-              placeholder="搜索会话、群聊、好友..."
-              class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas pl-9 pr-3 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
-            />
+        <template v-if="activeTab === 'messages'">
+          <div class="flex items-center gap-[var(--space-1)] border-b border-line p-[var(--space-2)]">
+            <div class="relative flex-1">
+              <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+              <input
+                v-model="searchQuery"
+                type="search"
+                placeholder="搜索会话、群聊、好友..."
+                class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas pl-9 pr-3 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+              />
+            </div>
+            <AppButton
+              variant="secondary"
+              size="sm"
+              aria-label="发起群聊"
+              title="发起群聊"
+              data-testid="open-create-group-btn"
+              @click="createGroupOpen = true"
+            >
+              <Plus class="size-4" />
+            </AppButton>
+            <AppButton variant="ghost" size="sm" aria-label="刷新会话" :loading="store.loadingList" @click="store.loadConversations()">
+              <RefreshCw class="size-4" />
+            </AppButton>
           </div>
-          <AppButton
-            variant="secondary"
-            size="sm"
-            aria-label="发起群聊"
-            title="发起群聊"
-            data-testid="open-create-group-btn"
-            @click="createGroupOpen = true"
-          >
-            <Plus class="size-4" />
-          </AppButton>
-          <AppButton variant="ghost" size="sm" aria-label="刷新会话" :loading="store.loadingList" @click="store.loadConversations()">
-            <RefreshCw class="size-4" />
-          </AppButton>
-        </div>
 
-        <!-- 消息 Tab 真实会话列表与群邀请提示 -->
-        <div v-if="activeTab === 'messages'" class="min-h-0 flex-1 overflow-y-auto p-[var(--space-1)] space-y-[var(--space-half)]">
+          <!-- 消息 Tab 真实会话列表与群邀请提示 -->
+          <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-1)] space-y-[var(--space-half)]">
           <!-- 待处理入群邀请卡片 -->
           <div
             v-for="inv in store.invitations"
@@ -327,19 +338,20 @@ onUnmounted(() => {
             </template>
           </AppListItem>
         </div>
+        </template>
 
-        <!-- 其它 Tab 中间栏概览（阶段 3/4/5 将填充对应完整列表） -->
+        <!-- 广场 Tab 频道、热门话题与搜索栏 -->
+        <PlazaSidebar v-else-if="activeTab === 'plaza'" @open-composer="plazaMainRef?.openComposer()" />
+
+        <!-- 通讯录 / 我的 Tab 概览（阶段 4/5 将填充对应完整内容） -->
         <div v-else class="flex flex-1 flex-col gap-[var(--space-2)] p-[var(--space-2)]">
           <div class="rounded-[var(--radius-md)] border border-line bg-canvas p-[var(--space-2)]">
             <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
               {{ navItems.find(n => n.key === activeTab)?.label }}
             </h2>
             <p class="mt-[var(--space-1)] mb-0 text-[length:var(--text-sm)] text-ink-2">
-              <template v-if="activeTab === 'plaza'">
-                公开广场与独立朋友圈入口将在阶段 3–4 接入，全部沿用同一套视觉 Token。
-              </template>
-              <template v-else-if="activeTab === 'contacts'">
-                好友分组管理、好友申请与群聊目录将在阶段 5 完整展开。
+              <template v-if="activeTab === 'contacts'">
+                好友分组管理、好友申请、独立朋友圈与群聊目录将在阶段 4–5 完整展开。
               </template>
               <template v-else>
                 当前已登录：{{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），完整个人中心与通知将在阶段 5 接入。
@@ -353,7 +365,7 @@ onUnmounted(() => {
       <!-- 右侧内容区 -->
       <main
         class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
-        :class="mobileDetailOpen && activeTab === 'messages' ? 'flex' : 'hidden md:flex'"
+        :class="activeTab === 'plaza' || (mobileDetailOpen && activeTab === 'messages') ? 'flex' : 'hidden md:flex'"
       >
         <template v-if="activeTab === 'messages' && store.activeConversation">
           <!-- 会话头部 -->
@@ -496,6 +508,9 @@ onUnmounted(() => {
             @send="handleSend"
           />
         </template>
+
+        <!-- 公开广场主内容流（动态、话题、专栏、互动） -->
+        <PlazaMain v-else-if="activeTab === 'plaza'" ref="plazaMainRef" />
 
         <!-- 空态 / 阶段占位视图 -->
         <div v-else class="flex flex-1 flex-col items-center justify-center gap-[var(--space-2)] p-[var(--space-4)] text-center">

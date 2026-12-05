@@ -1,23 +1,38 @@
 import { apiRequest } from '@/adapters/http';
 import {
   authResponseSchema,
+  bindTopicsResponseSchema,
+  bookmarkFeedResponseSchema,
   chatMetaResponseSchema,
   chatStateResponseSchema,
+  columnDetailResponseSchema,
+  columnsResponseSchema,
+  createColumnResponseSchema,
+  createFeedPostResponseSchema,
   createGroupResponseSchema,
   directMessagesResponseSchema,
   dmSettingsResponseSchema,
+  feedCommentsResponseSchema,
+  feedResponseSchema,
+  feedSinglePostResponseSchema,
+  followResponseSchema,
   friendsResponseSchema,
   groupDetailResponseSchema,
   groupInvitationsResponseSchema,
   groupMessagesResponseSchema,
   groupsResponseSchema,
   leaveGroupResponseSchema,
+  likeFeedResponseSchema,
   mentionsResponseSchema,
   notificationCountSchema,
   okResponseSchema,
+  plazaMetaResponseSchema,
+  plazaTopicsResponseSchema,
   publicChatResponseSchema,
   readResponseSchema,
   recallResponseSchema,
+  reportResponseSchema,
+  repostResponseSchema,
   sendGroupMessageResponseSchema,
   sessionResponseSchema,
 } from './schemas';
@@ -273,6 +288,233 @@ export const platformApi = {
       method: 'POST',
       body: payload,
       schema: mentionsResponseSchema,
+    });
+  },
+
+  /** 获取动态流（支持 blog/following/friends/bookmarks、排序、搜索、分页） */
+  getFeed(options: {
+    scope?: 'blog' | 'following' | 'friends' | 'bookmarks';
+    sort?: 'latest' | 'hot';
+    q?: string;
+    author?: number;
+    before?: number;
+    offset?: number;
+  } = {}) {
+    const query = new URLSearchParams();
+    query.set('scope', options.scope ?? 'blog');
+    if (options.sort) query.set('sort', options.sort);
+    if (options.q) query.set('q', options.q);
+    if (options.author !== undefined) query.set('author', String(options.author));
+    if (options.before !== undefined) query.set('before', String(options.before));
+    if (options.offset !== undefined) query.set('offset', String(options.offset));
+    return apiRequest(`/api/feed?${query.toString()}`, {
+      method: 'GET',
+      schema: feedResponseSchema,
+    });
+  },
+
+  /** 获取单条动态详情 */
+  getFeedPost(postId: number) {
+    return apiRequest(`/api/feed/post?id=${encodeURIComponent(String(postId))}`, {
+      method: 'GET',
+      schema: feedSinglePostResponseSchema,
+    });
+  },
+
+  /** 发布公开广场 / 好友动态 */
+  createFeedPost(payload: {
+    scope: 'blog' | 'friends';
+    body: string;
+    images?: string[];
+    columnId?: number;
+  }) {
+    return apiRequest('/api/feed', {
+      method: 'POST',
+      body: payload,
+      schema: createFeedPostResponseSchema,
+    });
+  },
+
+  /** 点赞或取消点赞 */
+  toggleFeedLike(postId: number, liked: boolean) {
+    return apiRequest('/api/feed/like', {
+      method: 'POST',
+      body: { id: postId, liked },
+      schema: likeFeedResponseSchema,
+    });
+  },
+
+  /** 收藏或取消收藏 */
+  toggleFeedBookmark(postId: number, bookmarked: boolean) {
+    return apiRequest('/api/feed/bookmark', {
+      method: 'POST',
+      body: { id: postId, bookmarked },
+      schema: bookmarkFeedResponseSchema,
+    });
+  },
+
+  /** 关注或取关作者 */
+  toggleFollow(uid: number, following: boolean) {
+    return apiRequest('/api/feed/follow', {
+      method: 'POST',
+      body: { uid, following },
+      schema: followResponseSchema,
+    });
+  },
+
+  /** 删除自己的动态或评论 */
+  removeFeedItem(postId: number, commentId?: number) {
+    return apiRequest('/api/feed/remove', {
+      method: 'POST',
+      body: commentId !== undefined ? { id: postId, commentId } : { id: postId },
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 获取动态评论列表 */
+  getComments(postId: number, before?: number) {
+    const query = new URLSearchParams({ id: String(postId) });
+    if (before !== undefined) query.set('before', String(before));
+    return apiRequest(`/api/feed/comments?${query.toString()}`, {
+      method: 'GET',
+      schema: feedCommentsResponseSchema,
+    });
+  },
+
+  /** 发表评论或楼中楼回复 */
+  createComment(payload: {
+    id: number;
+    body: string;
+    image?: string;
+    parentId?: number;
+  }) {
+    return apiRequest('/api/feed/comments', {
+      method: 'POST',
+      body: payload,
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 获取专栏列表（全部 / 我的 / 指定作者） */
+  getColumns(options: { mine?: boolean; author?: number; q?: string } = {}) {
+    const query = new URLSearchParams();
+    if (options.mine) query.set('mine', '1');
+    if (options.author !== undefined) query.set('author', String(options.author));
+    if (options.q) query.set('q', options.q);
+    const qs = query.toString();
+    return apiRequest(`/api/columns${qs ? '?' + qs : ''}`, {
+      method: 'GET',
+      schema: columnsResponseSchema,
+    });
+  },
+
+  /** 获取专栏详情与收录文章目录 */
+  getColumnDetail(columnId: number) {
+    return apiRequest(`/api/columns/detail?id=${encodeURIComponent(String(columnId))}`, {
+      method: 'GET',
+      schema: columnDetailResponseSchema,
+    });
+  },
+
+  /** 创建专栏 */
+  createColumn(payload: { title: string; description?: string; cover?: string | null }) {
+    return apiRequest('/api/columns', {
+      method: 'POST',
+      body: payload,
+      schema: createColumnResponseSchema,
+    });
+  },
+
+  /** 编辑专栏 */
+  updateColumn(payload: { id: number; title: string; description?: string; cover?: string | null }) {
+    return apiRequest('/api/columns/update', {
+      method: 'POST',
+      body: payload,
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 删除专栏 */
+  removeColumn(id: number) {
+    return apiRequest('/api/columns/remove', {
+      method: 'POST',
+      body: { id },
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 专栏收录或移出文章 */
+  updateColumnItem(payload: { columnId: number; postId: number; action: 'add' | 'remove' }) {
+    return apiRequest('/api/columns/items', {
+      method: 'POST',
+      body: payload,
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 获取热门话题标签排行 */
+  getPlazaTopics(q?: string) {
+    const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+    return apiRequest(`/api/plaza/topics${qs}`, {
+      method: 'GET',
+      schema: plazaTopicsResponseSchema,
+    });
+  },
+
+  /** 按话题查看公开广场动态 */
+  getPlazaTopicPosts(options: {
+    topic: string;
+    sort?: 'latest' | 'hot';
+    before?: number;
+    offset?: number;
+  }) {
+    const query = new URLSearchParams({ topic: options.topic });
+    if (options.sort) query.set('sort', options.sort);
+    if (options.before !== undefined) query.set('before', String(options.before));
+    if (options.offset !== undefined) query.set('offset', String(options.offset));
+    return apiRequest(`/api/plaza/posts?${query.toString()}`, {
+      method: 'GET',
+      schema: feedResponseSchema,
+    });
+  },
+
+  /** 批量获取广场动态的话题、转发与举报状态 */
+  getPlazaMeta(ids: number[]) {
+    return apiRequest(`/api/plaza/meta?ids=${ids.join(',')}`, {
+      method: 'GET',
+      schema: plazaMetaResponseSchema,
+    });
+  },
+
+  /** 绑定公开动态的话题标签 */
+  bindPlazaTopics(postId: number, topics: string[]) {
+    return apiRequest('/api/plaza/topics/bind', {
+      method: 'POST',
+      body: { postId, topics },
+      schema: bindTopicsResponseSchema,
+    });
+  },
+
+  /** 转发公开动态 */
+  repostPlazaPost(sourcePostId: number, comment?: string) {
+    return apiRequest('/api/plaza/repost', {
+      method: 'POST',
+      body: { sourcePostId, comment },
+      schema: repostResponseSchema,
+    });
+  },
+
+  /** 举报公开动态或评论 */
+  reportPlazaContent(payload: {
+    targetType: 'post' | 'comment';
+    targetId: number;
+    reason: string;
+    detail?: string;
+  }) {
+    return apiRequest('/api/plaza/report', {
+      method: 'POST',
+      body: payload,
+      schema: reportResponseSchema,
     });
   },
 };

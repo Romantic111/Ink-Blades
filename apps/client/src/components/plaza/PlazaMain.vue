@@ -1,0 +1,310 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { Flame, Hash, PenSquare, RefreshCw, Sparkles, X } from 'lucide-vue-next';
+import AppButton from '@/components/ui/AppButton.vue';
+import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import ColumnsView from './ColumnsView.vue';
+import PlazaPostCard from './PlazaPostCard.vue';
+import PostComposerDialog from './PostComposerDialog.vue';
+import ReportDialog from './ReportDialog.vue';
+import RepostDialog from './RepostDialog.vue';
+import type { FeedPost } from '@/api/schemas';
+import { platformApi } from '@/api/client';
+import { usePlazaStore, type PlazaChannel } from '@/stores/plaza';
+
+const store = usePlazaStore();
+
+const composerOpen = ref(false);
+const repostSource = ref<FeedPost | null>(null);
+const repostOpen = ref(false);
+const reportTarget = ref<{ targetType: 'post' | 'comment'; targetId: number; preview: string } | null>(null);
+const reportOpen = ref(false);
+const lightboxRef = ref<HTMLDialogElement | null>(null);
+const lightboxSrc = ref('');
+
+const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
+  { key: 'blog', label: '广场' },
+  { key: 'following', label: '关注' },
+  { key: 'bookmarks', label: '收藏' },
+  { key: 'columns', label: '专栏' },
+];
+
+function openComposer(): void {
+  void store.loadMyColumns();
+  composerOpen.value = true;
+}
+
+function handleOpenRepost(post: FeedPost): void {
+  repostSource.value = post;
+  repostOpen.value = true;
+}
+
+function handleOpenReport(payload: {
+  targetType: 'post' | 'comment';
+  targetId: number;
+  preview: string;
+}): void {
+  reportTarget.value = payload;
+  reportOpen.value = true;
+}
+
+async function handleOpenColumn(columnId: number): Promise<void> {
+  store.channel = 'columns';
+  store.activeTopic = null;
+  await store.loadColumnDetail(columnId);
+}
+
+async function handleFocusSinglePost(postId: number): Promise<void> {
+  const res = await platformApi.getFeedPost(postId);
+  store.channel = 'blog';
+  store.closeColumnDetail();
+  store.posts = [res.post];
+  store.hasMore = false;
+}
+
+function openLightbox(src: string): void {
+  lightboxSrc.value = src;
+  const dialog = lightboxRef.value;
+  if (dialog && !dialog.open) {
+    dialog.showModal();
+  }
+}
+
+function closeLightbox(): void {
+  lightboxRef.value?.close();
+}
+
+onMounted(async () => {
+  const dialog = lightboxRef.value;
+  if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    dialog.addEventListener('pointerdown', (e) => {
+      pressedOutside = isOutside(e);
+    });
+    dialog.addEventListener('pointerup', (e) => {
+      if (pressedOutside && isOutside(e)) closeLightbox();
+    });
+  }
+
+  await Promise.all([store.loadFeed(), store.loadTopics(), store.loadMyColumns()]);
+});
+
+defineExpose({ openComposer });
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col bg-canvas">
+    <!-- 顶部栏 -->
+    <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+      <div class="flex min-w-0 items-center gap-[var(--space-1)]">
+        <h2 class="m-0 truncate text-[length:var(--text-md)] font-semibold text-ink-1">
+          <template v-if="store.activeTopic">
+            #{{ store.activeTopic }}#
+          </template>
+          <template v-else-if="store.channel === 'following'">关注动态</template>
+          <template v-else-if="store.channel === 'bookmarks'">我的收藏</template>
+          <template v-else-if="store.channel === 'columns'">作者专栏</template>
+          <template v-else>公开广场</template>
+        </h2>
+
+        <button
+          v-if="store.activeTopic"
+          type="button"
+          class="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] bg-accent-soft px-1.5 py-0.5 text-[length:var(--text-xs)] text-accent cursor-pointer"
+          @click="store.selectTopic(null)"
+        >
+          <span>退出话题</span>
+          <X class="size-3" />
+        </button>
+      </div>
+
+      <div class="flex items-center gap-[var(--space-1)]">
+        <!-- 最新 / 最热切换（动态频道下显示） -->
+        <div
+          v-if="store.channel !== 'columns'"
+          class="hidden sm:flex items-center rounded-[var(--radius-sm)] border border-line bg-canvas p-0.5"
+        >
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
+            :class="store.sort === 'latest' ? 'bg-surface text-accent shadow-sm' : 'text-ink-2'"
+            @click="store.setSort('latest')"
+          >
+            <Sparkles class="size-3" />
+            <span>最新</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
+            :class="store.sort === 'hot' ? 'bg-surface text-accent shadow-sm' : 'text-ink-2'"
+            @click="store.setSort('hot')"
+          >
+            <Flame class="size-3" />
+            <span>热门</span>
+          </button>
+        </div>
+
+        <AppButton size="sm" data-testid="open-composer-btn" @click="openComposer">
+          <PenSquare class="size-4" />
+          <span>发动态</span>
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="sm"
+          aria-label="刷新动态流"
+          :loading="store.loadingFeed"
+          @click="store.loadFeed(); store.loadTopics()"
+        >
+          <RefreshCw class="size-4" />
+        </AppButton>
+      </div>
+    </div>
+
+    <!-- 移动端频道与热门话题快捷条（< 768px 显示） -->
+    <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-line bg-surface px-[var(--space-2)] py-[var(--space-1)]">
+      <div class="flex items-center justify-between gap-[var(--space-1)]">
+        <div class="flex items-center gap-1">
+          <button
+            v-for="ch in mobileChannels"
+            :key="ch.key"
+            type="button"
+            class="rounded-[var(--radius-sm)] px-[var(--space-1)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
+            :class="
+              store.channel === ch.key && !store.activeTopic
+                ? 'bg-accent-soft text-accent'
+                : 'text-ink-2'
+            "
+            @click="store.selectChannel(ch.key)"
+          >
+            {{ ch.label }}
+          </button>
+        </div>
+        <button
+          v-if="store.channel !== 'columns'"
+          type="button"
+          class="text-[length:var(--text-xs)] text-ink-2 cursor-pointer"
+          @click="store.setSort(store.sort === 'latest' ? 'hot' : 'latest')"
+        >
+          {{ store.sort === 'latest' ? '按最新' : '按热门' }}
+        </button>
+      </div>
+      <div v-if="store.topics.length && store.channel !== 'columns'" class="flex items-center gap-1 overflow-x-auto pb-0.5">
+        <button
+          v-for="t in store.topics.slice(0, 6)"
+          :key="t.id"
+          type="button"
+          class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-sm)] border px-2 py-0.5 text-[length:var(--text-xs)] cursor-pointer"
+          :class="
+            store.activeTopic === t.name
+              ? 'border-accent bg-accent-soft text-accent'
+              : 'border-line bg-canvas text-ink-2'
+          "
+          @click="store.selectTopic(t.name)"
+        >
+          <Hash class="size-3" />
+          <span>{{ t.name }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 主内容滚动流 -->
+    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)]">
+      <div class="mx-auto max-w-3xl space-y-[var(--space-2)]">
+        <p
+          v-if="store.feedError"
+          class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
+        >
+          {{ store.feedError }}
+        </p>
+
+        <!-- 作者专栏列表 / 详情 -->
+        <ColumnsView v-if="store.channel === 'columns'" @open-post="handleFocusSinglePost" />
+
+        <!-- 广场动态流 -->
+        <template v-else>
+          <p v-if="store.loadingFeed && !store.posts.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
+            正在加载公开广场动态...
+          </p>
+          <div
+            v-else-if="!store.posts.length"
+            class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
+          >
+            <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
+              当前频道暂无动态，点击右上角「发动态」发布第一条广场内容吧。
+            </p>
+            <AppButton size="sm" @click="openComposer">立即发动态</AppButton>
+          </div>
+
+          <template v-else>
+            <PlazaPostCard
+              v-for="post in store.posts"
+              :key="post.id"
+              :post="post"
+              :topics="store.topicsByPost[String(post.id)]"
+              :repost-count="store.repostCountByPost[String(post.id)]"
+              :repost-source="store.repostSourceByPost[String(post.id)]"
+              :reported="store.reportedSet.has(post.id)"
+              @select-topic="store.selectTopic($event)"
+              @open-column="handleOpenColumn"
+              @repost="handleOpenRepost"
+              @report="handleOpenReport"
+              @preview-image="openLightbox"
+            />
+
+            <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">
+              <AppButton variant="secondary" :loading="store.loadingMore" @click="store.loadMoreFeed()">
+                加载更多动态
+              </AppButton>
+            </div>
+          </template>
+        </template>
+      </div>
+    </div>
+
+    <!-- 发帖 / 转发 / 举报弹窗 & 原生图片灯箱 -->
+    <PostComposerDialog
+      v-model:open="composerOpen"
+      :my-columns="store.myColumns"
+      :hot-topics="store.topics"
+      :on-publish="store.publishPost"
+    />
+    <RepostDialog
+      v-model:open="repostOpen"
+      :source-post="repostSource"
+      :on-repost="store.repost"
+    />
+    <ReportDialog
+      v-model:open="reportOpen"
+      :target="reportTarget"
+      :on-report="store.report"
+    />
+
+    <dialog
+      ref="lightboxRef"
+      closedby="any"
+      aria-label="大图预览"
+      class="m-auto max-h-[90vh] max-w-[92vw] rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-1)] shadow-lg"
+    >
+      <div class="relative">
+        <button
+          type="button"
+          class="absolute top-2 right-2 z-10 inline-flex size-8 items-center justify-center rounded-[var(--radius-full)] bg-surface/90 border border-line text-ink-1 cursor-pointer"
+          aria-label="关闭大图"
+          @click="closeLightbox"
+        >
+          <X class="size-4" />
+        </button>
+        <AppMediaImage
+          v-if="lightboxSrc"
+          :src="lightboxSrc"
+          alt="大图预览"
+          img-class="max-h-[84vh] max-w-[88vw] rounded-[var(--radius-sm)] object-contain"
+        />
+      </div>
+    </dialog>
+  </div>
+</template>

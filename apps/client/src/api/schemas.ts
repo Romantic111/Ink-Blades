@@ -288,3 +288,169 @@ export const mentionsResponseSchema = z.object({
   count: z.number(),
   msgId: z.number().optional(),
 });
+
+/** 阶段 3 公开广场 / 动态流 / 评论 / 专栏 / 话题 / 转发 / 举报 */
+export const feedPostColumnTagSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+});
+
+export const feedPostSchema = z.object({
+  id: z.number(),
+  scope: z.enum(['blog', 'friends']),
+  body: z.string(),
+  posted: z.number(),
+  hasImage: boolFlagSchema,
+  mine: boolFlagSchema,
+  uid: z.number(),
+  nickname: z.string(),
+  hasAvatar: boolFlagSchema,
+  level: z.number(),
+  likes: z.number().default(0),
+  liked: boolFlagSchema,
+  bookmarked: boolFlagSchema,
+  following: boolFlagSchema,
+  comments: z.number().default(0),
+  images: z.array(z.string()).default([]),
+  columns: z.array(feedPostColumnTagSchema).default([]),
+});
+export type FeedPost = z.infer<typeof feedPostSchema>;
+
+export const feedResponseSchema = z.object({
+  posts: z.array(feedPostSchema),
+  hasMore: z.boolean().default(false),
+});
+
+export const feedSinglePostResponseSchema = z.object({
+  post: feedPostSchema,
+});
+
+export const createFeedPostResponseSchema = z.object({
+  id: z.number(),
+});
+
+export const likeFeedResponseSchema = z.object({
+  likes: z.number(),
+});
+
+export const bookmarkFeedResponseSchema = z.object({
+  bookmarked: z.boolean(),
+});
+
+export const followResponseSchema = z.object({
+  following: z.boolean(),
+  followersCount: z.number(),
+});
+
+export const feedCommentSchema = z.object({
+  id: z.number(),
+  parentId: z.number().nullable(),
+  body: z.string(),
+  posted: z.number(),
+  hasImage: boolFlagSchema,
+  mine: boolFlagSchema,
+  uid: z.number(),
+  nickname: z.string(),
+  hasAvatar: boolFlagSchema,
+  level: z.number(),
+  replyToUid: z.number().nullable().optional(),
+  replyToNickname: z.string().nullable().optional(),
+});
+export type FeedComment = z.infer<typeof feedCommentSchema>;
+
+export const feedCommentsResponseSchema = z.object({
+  comments: z.array(feedCommentSchema),
+  hasMore: z.boolean().default(false),
+});
+
+export const columnItemSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  description: z.string().default(''),
+  hasCover: boolFlagSchema,
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  mine: boolFlagSchema,
+  uid: z.number(),
+  nickname: z.string(),
+  hasAvatar: boolFlagSchema,
+  level: z.number(),
+  articleCount: z.number().default(0),
+  totalLikes: z.number().default(0),
+  following: boolFlagSchema.optional(),
+});
+export type ColumnItem = z.infer<typeof columnItemSchema>;
+
+export const columnsResponseSchema = z.object({
+  columns: z.array(columnItemSchema),
+});
+
+export const columnArticleSchema = z.object({
+  id: z.number(),
+  body: z.string(),
+  posted: z.number(),
+  hasImage: boolFlagSchema,
+  position: z.number().default(0),
+  addedAt: z.number(),
+  likes: z.number().default(0),
+  comments: z.number().default(0),
+  thumb: z.string().nullable().optional(),
+});
+export type ColumnArticle = z.infer<typeof columnArticleSchema>;
+
+export const columnDetailResponseSchema = z.object({
+  column: columnItemSchema,
+  articles: z.array(columnArticleSchema),
+});
+
+export const createColumnResponseSchema = z.object({
+  id: z.number(),
+});
+
+export const plazaTopicSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  postCount: z.number(),
+});
+export type PlazaTopic = z.infer<typeof plazaTopicSchema>;
+
+export const plazaTopicsResponseSchema = z.object({
+  topics: z.array(plazaTopicSchema),
+});
+
+export const plazaRepostSourceSchema = z.object({
+  id: z.number(),
+  body: z.string(),
+  posted: z.number(),
+  uid: z.number(),
+  nickname: z.string(),
+  hasAvatar: boolFlagSchema,
+  thumb: z.string().nullable().optional(),
+  deleted: z.boolean().default(false),
+});
+export type PlazaRepostSource = z.infer<typeof plazaRepostSourceSchema>;
+
+export const plazaMetaResponseSchema = z.object({
+  topicsByPost: z.record(z.array(z.string())),
+  repostCountByPost: z.record(z.number()),
+  repostSourceByPost: z.record(plazaRepostSourceSchema),
+  reportedPostIds: z.array(z.number()),
+});
+export type PlazaMetaResponse = z.infer<typeof plazaMetaResponseSchema>;
+
+export const bindTopicsResponseSchema = z.object({
+  ok: z.boolean(),
+  postId: z.number(),
+  topics: z.array(z.string()),
+});
+
+export const repostResponseSchema = z.object({
+  ok: z.boolean(),
+  id: z.number(),
+  repostCount: z.number(),
+});
+
+export const reportResponseSchema = z.object({
+  ok: z.boolean(),
+  id: z.number(),
+});

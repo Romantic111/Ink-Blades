@@ -1,0 +1,279 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue';
+import { useVirtualizer } from '@tanstack/vue-virtual';
+import { ArrowDown, Loader2 } from 'lucide-vue-next';
+import AppAvatar from '@/components/ui/AppAvatar.vue';
+import AppBubble from '@/components/ui/AppBubble.vue';
+import AppButton from '@/components/ui/AppButton.vue';
+import type { ChatBubbleMessage } from '@/stores/conversations';
+
+const props = withDefaults(
+  defineProps<{
+    messages: ChatBubbleMessage[];
+    conversationKey: string;
+    hasMoreOlder?: boolean;
+    loadingOlder?: boolean;
+    loading?: boolean;
+    canRecall: (msg: ChatBubbleMessage) => boolean;
+    onLoadOlder?: () => Promise<number>;
+  }>(),
+  {
+    hasMoreOlder: false,
+    loadingOlder: false,
+    loading: false,
+    onLoadOlder: undefined,
+  }
+);
+
+const emit = defineEmits<{
+  recall: [msgId: number];
+  mention: [msg: ChatBubbleMessage];
+}>();
+
+type VirtualRow =
+  | { kind: 'divider'; key: string; label: string }
+  | { kind: 'message'; key: string; msg: ChatBubbleMessage };
+
+const scrollContainerRef = ref<HTMLElement | null>(null);
+const isAtBottom = ref(true);
+const pendingBelowCount = ref(0);
+let prevCount = 0;
+let prevLastId = 0;
+let prevConvKey = '';
+
+function formatDateLabel(ts: number): string {
+  const date = new Date(ts);
+  const now = new Date();
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  if (sameDay(date, now)) return '今天';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(date, yesterday)) return '昨天';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function formatClock(ts: number): string {
+  return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}
+
+const rows = computed<VirtualRow[]>(() => {
+  const list: VirtualRow[] = [];
+  let lastDay = '';
+  for (const msg of props.messages) {
+    const dayLabel = formatDateLabel(msg.posted);
+    if (dayLabel !== lastDay) {
+      lastDay = dayLabel;
+      list.push({
+        kind: 'divider',
+        key: `div:${dayLabel}:${msg.id}`,
+        label: dayLabel,
+      });
+    }
+    list.push({
+      kind: 'message',
+      key: `msg:${msg.id}`,
+      msg,
+    });
+  }
+  return list;
+});
+
+const virtualizerOptions = computed(() => ({
+  count: rows.value.length,
+  getScrollElement: () => scrollContainerRef.value,
+  estimateSize: (index: number) => (rows.value[index]?.kind === 'divider' ? 36 : 86),
+  overscan: 8,
+  getItemKey: (index: number) => rows.value[index]?.key ?? index,
+}));
+
+const virtualizer = useVirtualizer(virtualizerOptions);
+const virtualItems = computed(() => virtualizer.value.getVirtualItems());
+const totalSize = computed(() => virtualizer.value.getTotalSize());
+
+function measureEl(el: unknown): void {
+  if (el instanceof HTMLElement) {
+    virtualizer.value.measureElement(el);
+  }
+}
+
+function handleScroll(): void {
+  const el = scrollContainerRef.value;
+  if (!el) return;
+  const distToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+  isAtBottom.value = distToBottom <= 100;
+  if (isAtBottom.value) {
+    pendingBelowCount.value = 0;
+  }
+}
+
+async function scrollToBottom(smooth = false): Promise<void> {
+  await nextTick();
+  const count = rows.value.length;
+  if (count > 0) {
+    virtualizer.value.scrollToIndex(count - 1, {
+      align: 'end',
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+  }
+  const el = scrollContainerRef.value;
+  if (el) {
+    el.scrollTop = el.scrollHeight;
+  }
+  pendingBelowCount.value = 0;
+  isAtBottom.value = true;
+}
+
+async function handleLoadOlder(): Promise<void> {
+  if (!props.onLoadOlder) return;
+  const el = scrollContainerRef.value;
+  const prevScrollHeight = el?.scrollHeight ?? 0;
+  const prevScrollTop = el?.scrollTop ?? 0;
+  const added = await props.onLoadOlder();
+  if (added > 0 && el) {
+    await nextTick();
+    const diff = el.scrollHeight - prevScrollHeight;
+    if (diff > 0) {
+      el.scrollTop = prevScrollTop + diff;
+    }
+  }
+}
+
+watch(
+  () => [props.conversationKey, props.messages.length, props.messages.at(-1)?.id ?? 0] as const,
+  async ([convKey, count, lastId]) => {
+    const switched = convKey !== prevConvKey;
+    const isInitialFill = prevCount === 0 && count > 0;
+    const appendedNew = !switched && lastId > prevLastId && count > prevCount;
+
+    if (switched || isInitialFill) {
+      prevConvKey = convKey;
+      prevCount = count;
+      prevLastId = lastId;
+      pendingBelowCount.value = 0;
+      await scrollToBottom(false);
+      return;
+    }
+
+    if (appendedNew) {
+      const added = count - prevCount;
+      const newestMsg = props.messages.at(-1);
+      if (isAtBottom.value || newestMsg?.mine) {
+        await scrollToBottom(true);
+      } else {
+        pendingBelowCount.value += added;
+      }
+    }
+
+    prevConvKey = convKey;
+    prevCount = count;
+    prevLastId = lastId;
+  },
+  { flush: 'post' }
+);
+
+defineExpose({
+  scrollToBottom,
+});
+</script>
+
+<template>
+  <div class="relative flex min-h-0 flex-1 flex-col">
+    <div
+      ref="scrollContainerRef"
+      class="min-h-0 flex-1 overflow-y-auto px-[var(--space-2)] py-[var(--space-2)]"
+      data-testid="virtual-message-scroller"
+      @scroll="handleScroll"
+    >
+      <!-- 顶部加载更多历史按钮 -->
+      <div v-if="hasMoreOlder" class="mb-[var(--space-2)] flex justify-center">
+        <AppButton
+          variant="ghost"
+          size="sm"
+          :loading="loadingOlder"
+          @click="handleLoadOlder"
+        >
+          <Loader2 v-if="loadingOlder" class="size-3.5 animate-spin" />
+          <span>{{ loadingOlder ? '加载中...' : '加载更早消息' }}</span>
+        </AppButton>
+      </div>
+
+      <p
+        v-if="loading && !messages.length"
+        class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
+      >
+        正在加载真实消息...
+      </p>
+      <p
+        v-else-if="!messages.length"
+        class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
+      >
+        暂无消息记录，发一条打个招呼吧。
+      </p>
+
+      <!-- @tanstack/vue-virtual 虚拟列表容器 -->
+      <div
+        v-else
+        class="relative w-full"
+        :style="{ height: `${totalSize}px` }"
+        data-testid="virtual-message-list"
+      >
+        <div
+          v-for="vItem in virtualItems"
+          :key="String(vItem.key)"
+          :ref="measureEl"
+          :data-index="vItem.index"
+          class="absolute top-0 left-0 w-full pb-[var(--space-2)]"
+          :style="{ transform: `translateY(${vItem.start}px)` }"
+        >
+          <template v-if="rows[vItem.index]?.kind === 'divider'">
+            <div class="flex justify-center py-[var(--space-half)]">
+              <span class="rounded-[var(--radius-sm)] bg-subtle px-[var(--space-2)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3">
+                {{ (rows[vItem.index] as Extract<VirtualRow, { kind: 'divider' }>).label }}
+              </span>
+            </div>
+          </template>
+          <template v-else-if="rows[vItem.index]?.kind === 'message'">
+            <AppBubble
+              :sender="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
+              :body="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.body"
+              :time="formatClock((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.posted)"
+              :mine="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mine"
+              :level="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.level"
+              :recalled="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.recalled"
+              :can-recall="canRecall((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+              :mentions-me="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mentionsMe"
+              :receipt-label="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.receiptLabel"
+              :read-by-names="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.readByNames"
+              @recall="emit('recall', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
+              @mention="emit('mention', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+            >
+              <template #avatar>
+                <AppAvatar
+                  size="sm"
+                  :src="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.avatarPath"
+                  :has-image="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.hasAvatar"
+                  :name="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
+                />
+              </template>
+            </AppBubble>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- 回到底部悬浮按钮 -->
+    <button
+      v-if="!isAtBottom && messages.length > 0"
+      type="button"
+      class="absolute right-[var(--space-2)] bottom-[var(--space-2)] inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium text-ink-1 shadow-md hover:bg-subtle cursor-pointer"
+      @click="scrollToBottom(true)"
+    >
+      <ArrowDown class="size-3.5 text-accent" />
+      <span>{{ pendingBelowCount > 0 ? `${pendingBelowCount} 条新消息` : '回到底部' }}</span>
+    </button>
+  </div>
+</template>

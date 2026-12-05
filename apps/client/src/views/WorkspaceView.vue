@@ -1,26 +1,39 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
+  Bell,
+  BellOff,
+  Check,
   Compass,
   LogOut,
   MessageSquare,
   Moon,
+  Pin,
+  Plus,
   RefreshCw,
   Search,
-  Send,
+  Settings2,
   Sun,
   User,
   Users,
+  X,
 } from 'lucide-vue-next';
+import ChatComposer from '@/components/chat/ChatComposer.vue';
+import CreateGroupDialog from '@/components/chat/CreateGroupDialog.vue';
+import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
+import VirtualMessageList from '@/components/chat/VirtualMessageList.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
-import AppBubble from '@/components/ui/AppBubble.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppListItem from '@/components/ui/AppListItem.vue';
 import { useAuthStore } from '@/stores/auth';
-import { useConversationsStore } from '@/stores/conversations';
+import {
+  useConversationsStore,
+  type ChatBubbleMessage,
+  type ConversationItem,
+} from '@/stores/conversations';
 import { useThemeStore } from '@/stores/theme';
 
 type NavTab = 'messages' | 'plaza' | 'contacts' | 'me';
@@ -32,8 +45,10 @@ const theme = useThemeStore();
 
 const activeTab = ref<NavTab>('messages');
 const searchQuery = ref('');
-const draftText = ref('');
 const mobileDetailOpen = ref(false);
+const createGroupOpen = ref(false);
+const groupDrawerOpen = ref(false);
+const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 
 const navItems: Array<{ key: NavTab; label: string }> = [
   { key: 'messages', label: '消息' },
@@ -46,7 +61,7 @@ const filteredConversations = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   if (!q) return store.conversations;
   return store.conversations.filter(
-    item => item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q)
+    (item) => item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q)
   );
 });
 
@@ -54,12 +69,19 @@ const userAvatarSrc = computed(() =>
   auth.user?.hasAvatar && auth.user?.uid ? `/api/platform/avatar/${auth.user.uid}` : null
 );
 
+const isComposerDisabled = computed(() => {
+  const conv = store.activeConversation;
+  if (!conv) return true;
+  return conv.type === 'group' && Boolean(conv.muteAll) && !conv.isOwner;
+});
+
 function formatClock(ts?: number | null): string {
   if (!ts) return '';
   return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
 
 async function openConversation(key: string): Promise<void> {
+  groupDrawerOpen.value = false;
   await store.selectConversation(key);
   mobileDetailOpen.value = true;
 }
@@ -69,15 +91,37 @@ function switchTab(tab: NavTab): void {
   mobileDetailOpen.value = false;
 }
 
-async function handleSend(): Promise<void> {
-  const text = draftText.value.trim();
-  if (!text) return;
+async function handleSend(payload: { text: string; mentionUids: number[] }): Promise<void> {
   try {
-    await store.sendToActive(text);
-    draftText.value = '';
+    await store.sendToActive(payload.text, payload.mentionUids);
   } catch {
-    // 错误已在 store.messageError 呈现
+    // 错误状态由 store.messageError 统一展示
   }
+}
+
+async function handleRecall(msgId: number): Promise<void> {
+  try {
+    await store.recallMessage(msgId);
+  } catch {
+    // 错误状态由 store.messageError 统一展示
+  }
+}
+
+function handleBubbleMention(msg: ChatBubbleMessage): void {
+  if (!msg.uid || store.activeConversation?.type === 'dm') return;
+  composerRef.value?.insertMention({
+    uid: msg.uid,
+    nickname: msg.sender,
+    hasAvatar: msg.hasAvatar,
+  });
+}
+
+async function handleTogglePin(conv: ConversationItem): Promise<void> {
+  await store.togglePin(conv);
+}
+
+async function handleToggleMute(conv: ConversationItem): Promise<void> {
+  await store.toggleMute(conv);
 }
 
 async function handleLogout(): Promise<void> {
@@ -88,11 +132,15 @@ async function handleLogout(): Promise<void> {
 
 onMounted(async () => {
   await store.loadConversations();
-  // 默认选中第一条真实会话方便桌面首屏直览
   const first = store.conversations[0];
   if (first && !store.activeKey) {
     await store.selectConversation(first.key);
   }
+  store.startPolling(4000);
+});
+
+onUnmounted(() => {
+  store.stopPolling();
 });
 </script>
 
@@ -170,13 +218,13 @@ onMounted(async () => {
           </button>
         </nav>
         <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3">
-          v0.1
+          v0.2
         </div>
       </aside>
 
       <!-- 中间列表栏（在移动端打开右侧详情时自动隐藏） -->
       <section
-        class="flex w-full md:w-80 shrink-0 flex-col border-r border-line bg-surface"
+        class="flex min-h-0 w-full md:w-80 shrink-0 flex-col border-r border-line bg-surface"
         :class="mobileDetailOpen && activeTab === 'messages' ? 'hidden md:flex' : 'flex'"
       >
         <div class="flex items-center gap-[var(--space-1)] border-b border-line p-[var(--space-2)]">
@@ -189,13 +237,48 @@ onMounted(async () => {
               class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas pl-9 pr-3 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
             />
           </div>
+          <AppButton
+            variant="secondary"
+            size="sm"
+            aria-label="发起群聊"
+            title="发起群聊"
+            data-testid="open-create-group-btn"
+            @click="createGroupOpen = true"
+          >
+            <Plus class="size-4" />
+          </AppButton>
           <AppButton variant="ghost" size="sm" aria-label="刷新会话" :loading="store.loadingList" @click="store.loadConversations()">
             <RefreshCw class="size-4" />
           </AppButton>
         </div>
 
-        <!-- 消息 Tab 真实会话列表 -->
-        <div v-if="activeTab === 'messages'" class="flex-1 overflow-y-auto p-[var(--space-1)] space-y-[var(--space-half)]">
+        <!-- 消息 Tab 真实会话列表与群邀请提示 -->
+        <div v-if="activeTab === 'messages'" class="min-h-0 flex-1 overflow-y-auto p-[var(--space-1)] space-y-[var(--space-half)]">
+          <!-- 待处理入群邀请卡片 -->
+          <div
+            v-for="inv in store.invitations"
+            :key="`inv:${inv.id}`"
+            class="mb-[var(--space-1)] rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] space-y-[var(--space-1)]"
+          >
+            <div class="flex items-center justify-between gap-2 text-[length:var(--text-xs)]">
+              <span class="font-semibold text-accent">入群邀请</span>
+              <span v-if="inv.groupNo" class="text-ink-3">#{{ inv.groupNo }}</span>
+            </div>
+            <p class="m-0 text-[length:var(--text-sm)] text-ink-1">
+              {{ inv.inviter }} 邀请你加入「{{ inv.name }}」
+            </p>
+            <div class="flex gap-[var(--space-1)]">
+              <AppButton size="sm" @click="store.respondGroupInvitation(inv.id, 'accept')">
+                <Check class="size-3.5" />
+                <span>接受</span>
+              </AppButton>
+              <AppButton variant="secondary" size="sm" @click="store.respondGroupInvitation(inv.id, 'decline')">
+                <X class="size-3.5" />
+                <span>忽略</span>
+              </AppButton>
+            </div>
+          </div>
+
           <p
             v-if="store.listError"
             class="m-[var(--space-1)] rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
@@ -208,6 +291,7 @@ onMounted(async () => {
           <p v-else-if="!filteredConversations.length" class="p-[var(--space-3)] text-center text-[length:var(--text-sm)] text-ink-3">
             暂无匹配会话
           </p>
+
           <AppListItem
             v-for="conv in filteredConversations"
             :key="conv.key"
@@ -216,7 +300,9 @@ onMounted(async () => {
             :time="formatClock(conv.lastPosted)"
             :active="store.activeKey === conv.key"
             :pinned="conv.pinned"
+            :muted="conv.muted"
             :unread="conv.unread"
+            :mention-count="conv.unreadMentions"
             :tag="conv.tag"
             @select="openConversation(conv.key)"
           >
@@ -227,6 +313,17 @@ onMounted(async () => {
                 :has-image="conv.hasAvatar"
                 :name="conv.title"
               />
+            </template>
+            <template v-if="conv.type !== 'public'" #actions>
+              <button
+                type="button"
+                class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-canvas hover:text-accent cursor-pointer"
+                :title="conv.pinned ? '取消置顶' : '置顶会话'"
+                :aria-label="conv.pinned ? '取消置顶' : '置顶会话'"
+                @click.stop="handleTogglePin(conv)"
+              >
+                <Pin class="size-3.5" />
+              </button>
             </template>
           </AppListItem>
         </div>
@@ -255,7 +352,7 @@ onMounted(async () => {
 
       <!-- 右侧内容区 -->
       <main
-        class="flex min-w-0 flex-1 flex-col bg-canvas"
+        class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
         :class="mobileDetailOpen && activeTab === 'messages' ? 'flex' : 'hidden md:flex'"
       >
         <template v-if="activeTab === 'messages' && store.activeConversation">
@@ -278,68 +375,126 @@ onMounted(async () => {
                 :name="store.activeConversation.title"
               />
               <div class="min-w-0">
-                <h2 class="m-0 truncate text-[length:var(--text-md)] leading-[var(--leading-md)] font-semibold">
-                  {{ store.activeConversation.title }}
-                </h2>
-                <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
-                  {{ store.activeConversation.tag }} · 实时接口数据
+                <div class="flex items-center gap-1.5">
+                  <h2 class="m-0 truncate text-[length:var(--text-md)] leading-[var(--leading-md)] font-semibold">
+                    {{ store.activeConversation.title }}
+                  </h2>
+                  <AppBadge
+                    v-if="store.activeConversation.type === 'group' && store.activeConversation.muteAll"
+                    variant="accent"
+                    label="全员禁言"
+                  />
+                </div>
+                <p class="m-0 truncate text-[length:var(--text-xs)] text-ink-3">
+                  <template v-if="store.activeConversation.type === 'group'">
+                    {{ store.activeConversation.memberCount }} 人 · 群号 #{{ store.activeConversation.groupNo ?? store.activeConversation.id }}
+                  </template>
+                  <template v-else-if="store.activeConversation.type === 'dm'">
+                    好友私聊 · UID #{{ store.activeConversation.id }}
+                  </template>
+                  <template v-else>
+                    全站公开大厅 · 实时同步
+                  </template>
                 </p>
               </div>
             </div>
-            <AppButton variant="ghost" size="sm" :loading="store.loadingMessages" @click="store.loadActiveMessages()">
-              <RefreshCw class="size-4" />
-              <span class="hidden sm:inline">刷新消息</span>
-            </AppButton>
-          </div>
 
-          <!-- 真实消息流 -->
-          <div class="flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-2)]">
-            <p
-              v-if="store.messageError"
-              class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
-            >
-              {{ store.messageError }}
-            </p>
-            <p v-else-if="store.loadingMessages && !store.messages.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-              正在加载真实消息...
-            </p>
-            <p v-else-if="!store.messages.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-              暂无消息记录，发一条打个招呼吧。
-            </p>
-            <AppBubble
-              v-for="msg in store.messages"
-              :key="msg.id"
-              :sender="msg.sender"
-              :body="msg.body"
-              :time="formatClock(msg.posted)"
-              :mine="msg.mine"
-              :level="msg.level"
-            >
-              <template #avatar>
-                <AppAvatar
+            <div class="flex items-center gap-[var(--space-half)]">
+              <template v-if="store.activeConversation.type !== 'public'">
+                <AppButton
+                  variant="ghost"
                   size="sm"
-                  :src="msg.avatarPath"
-                  :has-image="msg.hasAvatar"
-                  :name="msg.sender"
-                />
+                  :title="store.activeConversation.pinned ? '取消置顶' : '置顶会话'"
+                  :aria-label="store.activeConversation.pinned ? '取消置顶' : '置顶会话'"
+                  @click="handleTogglePin(store.activeConversation)"
+                >
+                  <Pin class="size-4" :class="store.activeConversation.pinned ? 'text-accent' : ''" />
+                </AppButton>
+                <AppButton
+                  variant="ghost"
+                  size="sm"
+                  :title="store.activeConversation.muted ? '关闭免打扰' : '开启免打扰'"
+                  :aria-label="store.activeConversation.muted ? '关闭免打扰' : '开启免打扰'"
+                  @click="handleToggleMute(store.activeConversation)"
+                >
+                  <BellOff v-if="store.activeConversation.muted" class="size-4 text-accent" />
+                  <Bell v-else class="size-4" />
+                </AppButton>
               </template>
-            </AppBubble>
+              <AppButton
+                v-if="store.activeConversation.type === 'group'"
+                variant="ghost"
+                size="sm"
+                title="群设置与成员"
+                aria-label="群设置与成员"
+                data-testid="open-group-drawer-btn"
+                @click="
+                  store.loadGroupDetail(store.activeConversation.id);
+                  groupDrawerOpen = true;
+                "
+              >
+                <Settings2 class="size-4" />
+                <span class="hidden sm:inline">群详情</span>
+              </AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                :loading="store.loadingMessages"
+                aria-label="刷新消息"
+                @click="store.loadActiveMessages({ markRead: true })"
+              >
+                <RefreshCw class="size-4" />
+              </AppButton>
+            </div>
           </div>
 
-          <!-- 输入栏（支持发送真实消息到当前会话） -->
-          <form class="flex shrink-0 items-center gap-[var(--space-1)] border-t border-line bg-surface p-[var(--space-2)]" @submit.prevent="handleSend">
-            <input
-              v-model="draftText"
-              type="text"
-              maxlength="500"
-              placeholder="输入消息发送到真实服务器..."
-              class="h-10 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-2)] text-[length:var(--text-base)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
-            />
-            <AppButton type="submit" :loading="store.sending" :disabled="!draftText.trim()">
-              <Send class="size-4" />
-              <span>发送</span>
-            </AppButton>
-          </form>
+          <!-- 群公告条（若群内存在公告） -->
+          <div
+            v-if="store.activeConversation.type === 'group' && store.activeConversation.announcement"
+            class="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-accent-soft px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-1"
+          >
+            <span class="truncate">
+              <strong class="text-accent">群公告：</strong>{{ store.activeConversation.announcement }}
+            </span>
+          </div>
+
+          <!-- 错误提示横幅 -->
+          <p
+            v-if="store.messageError"
+            class="mx-[var(--space-2)] mt-[var(--space-2)] mb-0 shrink-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
+          >
+            {{ store.messageError }}
+          </p>
+
+          <!-- 虚拟滚动消息流 -->
+          <VirtualMessageList
+            :messages="store.messages"
+            :conversation-key="store.activeConversation.key"
+            :has-more-older="store.hasMoreOlder"
+            :loading-older="store.loadingOlder"
+            :loading="store.loadingMessages"
+            :can-recall="store.canRecallMessage"
+            :on-load-older="store.loadOlderMessages"
+            @recall="handleRecall"
+            @mention="handleBubbleMention"
+          />
+
+          <!-- 消息输入区（支持 @ 自动补全、表情、Enter/Ctrl+Enter 切换） -->
+          <ChatComposer
+            ref="composerRef"
+            :disabled="isComposerDisabled"
+            disabled-reason="本群已开启全员禁言，仅群主可发言"
+            :sending="store.sending"
+            :allow-mentions="store.activeConversation.type !== 'dm'"
+            :candidates="store.mentionCandidates"
+            :maxlength="store.activeConversation.type === 'public' ? 500 : 1000"
+            :placeholder="
+              store.activeConversation.type === 'dm'
+                ? `发消息给 ${store.activeConversation.title}...`
+                : '输入消息，@ 可提醒成员...'
+            "
+            @send="handleSend"
+          />
         </template>
 
         <!-- 空态 / 阶段占位视图 -->
@@ -348,10 +503,10 @@ onMounted(async () => {
             墨
           </span>
           <h2 class="m-0 text-[length:var(--text-lg)] font-semibold text-ink-1">
-            {{ activeTab === 'messages' ? '选择左侧会话开始聊天' : '阶段 1 外壳与登录已就绪' }}
+            {{ activeTab === 'messages' ? '选择左侧会话开始聊天' : '阶段 2 消息模块已就绪' }}
           </h2>
           <p class="m-0 max-w-md text-[length:var(--text-sm)] text-ink-2">
-            当前登录账号 {{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），所有会话数据均来自真实 SQLite 后端接口。
+            当前登录账号 {{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），所有会话与消息增强状态均来自真实 SQLite 后端接口。
           </p>
         </div>
       </main>
@@ -382,5 +537,21 @@ onMounted(async () => {
         />
       </button>
     </nav>
+
+    <!-- 发起群聊弹窗 & 群详情抽屉 -->
+    <CreateGroupDialog
+      v-model:open="createGroupOpen"
+      :friends="store.acceptedFriends"
+      :on-create-group="store.createGroup"
+    />
+    <GroupDetailDrawer
+      v-model:open="groupDrawerOpen"
+      :detail="store.activeGroupDetail"
+      :members="store.activeGroupMembers"
+      :friends="store.acceptedFriends"
+      :on-save-settings="store.saveGroupSettings"
+      :on-invite="store.inviteToGroup"
+      :on-leave-or-kick="store.leaveOrKickGroup"
+    />
   </div>
 </template>

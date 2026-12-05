@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const boolFlagSchema = z.union([z.boolean(), z.number()]).transform(Boolean);
+
 /** 平台用户档案 */
 export const userSchema = z.object({
   qq: z.string(),
@@ -40,7 +42,7 @@ export const sessionResponseSchema = z.object({
   user: userSchema.nullable(),
 });
 
-/** 退出登录返回 */
+/** 通用成功返回 */
 export const okResponseSchema = z.object({
   ok: z.boolean().optional(),
 });
@@ -52,7 +54,7 @@ export const publicMessageSchema = z.object({
   posted: z.number(),
   nickname: z.string(),
   uid: z.number(),
-  hasAvatar: z.union([z.boolean(), z.number()]).transform(Boolean),
+  hasAvatar: boolFlagSchema,
   level: z.number(),
 });
 export type PublicMessage = z.infer<typeof publicMessageSchema>;
@@ -66,15 +68,15 @@ export const groupItemSchema = z.object({
   id: z.number(),
   name: z.string(),
   groupNo: z.number().nullable().optional(),
-  hasAvatar: z.union([z.boolean(), z.number()]).transform(Boolean),
+  hasAvatar: boolFlagSchema,
   announcement: z.string().default(''),
-  muteAll: z.union([z.boolean(), z.number()]).transform(Boolean).optional(),
-  isOwner: z.union([z.boolean(), z.number()]).transform(Boolean),
+  muteAll: boolFlagSchema.optional(),
+  isOwner: boolFlagSchema,
   createdAt: z.number(),
   alias: z.string().default(''),
   remark: z.string().default(''),
-  pinned: z.union([z.boolean(), z.number()]).transform(Boolean),
-  muted: z.union([z.boolean(), z.number()]).transform(Boolean),
+  pinned: boolFlagSchema,
+  muted: boolFlagSchema,
   ownerUid: z.number(),
   ownerNickname: z.string(),
   unread: z.number().default(0),
@@ -88,15 +90,76 @@ export const groupsResponseSchema = z.object({
   groups: z.array(groupItemSchema),
 });
 
+/** 群聊邀请 */
+export const groupInvitationSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  groupNo: z.number().nullable().optional(),
+  hasAvatar: boolFlagSchema,
+  inviter: z.string(),
+});
+export type GroupInvitation = z.infer<typeof groupInvitationSchema>;
+
+export const groupInvitationsResponseSchema = z.object({
+  invitations: z.array(groupInvitationSchema),
+});
+
+/** 群成员与详情 */
+export const groupMemberSchema = z.object({
+  uid: z.number(),
+  nickname: z.string(),
+  hasAvatar: boolFlagSchema,
+  level: z.number(),
+  isOwner: boolFlagSchema,
+  joinedAt: z.number(),
+  alias: z.string().default(''),
+});
+export type GroupMember = z.infer<typeof groupMemberSchema>;
+
+export const groupDetailSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  groupNo: z.number().nullable().optional(),
+  hasAvatar: boolFlagSchema,
+  announcement: z.string().default(''),
+  muteAll: boolFlagSchema,
+  isOwner: boolFlagSchema,
+  createdAt: z.number(),
+  ownerUid: z.number(),
+  myAlias: z.string().default(''),
+  myRemark: z.string().default(''),
+  myPinned: boolFlagSchema,
+  myMuted: boolFlagSchema,
+});
+export type GroupDetail = z.infer<typeof groupDetailSchema>;
+
+export const groupDetailResponseSchema = z.object({
+  group: groupDetailSchema,
+  members: z.array(groupMemberSchema),
+});
+
+export const createGroupResponseSchema = z.object({
+  id: z.number(),
+  groupNo: z.number().optional(),
+});
+
+export const sendGroupMessageResponseSchema = z.object({
+  id: z.number(),
+});
+
+export const leaveGroupResponseSchema = z.object({
+  dissolved: z.boolean(),
+});
+
 /** 群消息 */
 export const groupMessageSchema = z.object({
   id: z.number(),
   body: z.string(),
   posted: z.number(),
-  mine: z.union([z.boolean(), z.number()]).transform(Boolean),
+  mine: boolFlagSchema,
   uid: z.number(),
   nickname: z.string(),
-  hasAvatar: z.union([z.boolean(), z.number()]).transform(Boolean),
+  hasAvatar: boolFlagSchema,
   level: z.number(),
   senderAlias: z.string().default(''),
 });
@@ -112,7 +175,7 @@ export const friendItemSchema = z.object({
   uid: z.number(),
   nickname: z.string(),
   level: z.number(),
-  hasAvatar: z.union([z.boolean(), z.number()]).transform(Boolean),
+  hasAvatar: boolFlagSchema,
   accepted: z.boolean(),
   outgoing: z.boolean(),
   unread: z.number().default(0),
@@ -138,7 +201,7 @@ export const directMessageSchema = z.object({
   id: z.number(),
   body: z.string(),
   posted: z.number(),
-  mine: z.union([z.boolean(), z.number()]).transform(Boolean),
+  mine: boolFlagSchema,
 });
 export type DirectMessage = z.infer<typeof directMessageSchema>;
 
@@ -156,3 +219,72 @@ export const notificationCountSchema = z.object({
   direct: z.number().default(0),
 });
 export type NotificationCounts = z.infer<typeof notificationCountSchema>;
+
+/** 阶段 2 消息增强：元数据 / 状态 / 撤回 / 已读 / @提及 */
+export const dmMetaItemSchema = z.object({
+  lastMsgId: z.number().default(0),
+  lastBody: z.string().default(''),
+  lastPosted: z.number().nullable().optional(),
+  lastRecalled: z.boolean().default(false),
+  pinned: z.boolean().default(false),
+  muted: z.boolean().default(false),
+  myLastReadId: z.number().default(0),
+  peerLastReadId: z.number().default(0),
+});
+export type DmMetaItem = z.infer<typeof dmMetaItemSchema>;
+
+export const groupMetaItemSchema = z.object({
+  lastRecalled: z.boolean().default(false),
+  unreadMentions: z.number().default(0),
+});
+
+export const chatMetaResponseSchema = z.object({
+  dmMeta: z.record(dmMetaItemSchema),
+  groupMeta: z.record(groupMetaItemSchema),
+  publicMeta: z.object({
+    lastRecalled: z.boolean().default(false),
+    unreadMentions: z.number().default(0),
+  }),
+});
+export type ChatMetaResponse = z.infer<typeof chatMetaResponseSchema>;
+
+export const groupReaderSchema = z.object({
+  uid: z.number(),
+  nickname: z.string(),
+  lastReadId: z.number(),
+});
+export type GroupReader = z.infer<typeof groupReaderSchema>;
+
+export const chatStateResponseSchema = z.object({
+  recalledIds: z.array(z.number()),
+  receipts: z.object({
+    myLastReadId: z.number().optional(),
+    peerLastReadId: z.number().optional(),
+    readers: z.array(groupReaderSchema).optional(),
+  }),
+  unreadMentionIds: z.array(z.number()),
+});
+export type ChatStateResponse = z.infer<typeof chatStateResponseSchema>;
+
+export const recallResponseSchema = z.object({
+  ok: z.boolean(),
+  scope: z.enum(['public', 'group', 'dm']),
+  id: z.number(),
+});
+
+export const readResponseSchema = z.object({
+  ok: z.boolean(),
+  lastReadId: z.number(),
+});
+
+export const dmSettingsResponseSchema = z.object({
+  ok: z.boolean(),
+  pinned: z.boolean(),
+  muted: z.boolean(),
+});
+
+export const mentionsResponseSchema = z.object({
+  ok: z.boolean(),
+  count: z.number(),
+  msgId: z.number().optional(),
+});

@@ -150,3 +150,14 @@
     --ink-3: light-dark(var(--ink-3-light), var(--ink-3-dark));
   }
 }
+
+/* 原生模态框滚动锁定与遮罩（严格使用 Token 色值） */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: color-mix(in oklab, var(--ink-1) 42%, transparent);
+}

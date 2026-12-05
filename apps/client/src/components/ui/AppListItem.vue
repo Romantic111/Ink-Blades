@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Pin } from 'lucide-vue-next';
+import { BellOff, Pin } from 'lucide-vue-next';
 import AppBadge from './AppBadge.vue';
 
 withDefaults(
@@ -9,7 +9,9 @@ withDefaults(
     time?: string;
     active?: boolean;
     pinned?: boolean;
+    muted?: boolean;
     unread?: number;
+    mentionCount?: number;
     tag?: string;
   }>(),
   {
@@ -17,7 +19,9 @@ withDefaults(
     time: '',
     active: false,
     pinned: false,
+    muted: false,
     unread: 0,
+    mentionCount: 0,
     tag: '',
   }
 );
@@ -28,32 +32,42 @@ defineEmits<{
 </script>
 
 <template>
-  <button
-    type="button"
-    class="flex w-full items-center gap-[var(--space-2)] rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left transition-colors cursor-pointer"
+  <div
+    class="group relative flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] transition-colors"
     :class="active ? 'bg-accent-soft text-ink-1' : 'bg-transparent text-ink-1 hover:bg-subtle'"
-    @click="$emit('select')"
   >
-    <slot name="leading" />
-    <div class="min-w-0 flex-1">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex min-w-0 items-center gap-1.5">
-          <span class="truncate text-[length:var(--text-base)] leading-[var(--leading-base)] font-semibold">
-            {{ title }}
+    <button
+      type="button"
+      class="flex min-w-0 flex-1 items-center gap-[var(--space-2)] px-[var(--space-2)] py-[var(--space-1)] text-left cursor-pointer"
+      @click="$emit('select')"
+    >
+      <slot name="leading" />
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span class="truncate text-[length:var(--text-base)] leading-[var(--leading-base)] font-semibold">
+              {{ title }}
+            </span>
+            <AppBadge v-if="tag" variant="neutral" :label="tag" />
+            <Pin v-if="pinned" class="size-3.5 shrink-0 text-accent" aria-label="置顶" />
+            <BellOff v-if="muted" class="size-3.5 shrink-0 text-ink-3" aria-label="免打扰" />
+          </div>
+          <span v-if="time" class="shrink-0 text-[length:var(--text-xs)] leading-[var(--leading-xs)] text-ink-3">
+            {{ time }}
           </span>
-          <AppBadge v-if="tag" variant="neutral" :label="tag" />
-          <Pin v-if="pinned" class="size-3.5 shrink-0 text-accent" aria-label="置顶" />
         </div>
-        <span v-if="time" class="shrink-0 text-[length:var(--text-xs)] leading-[var(--leading-xs)] text-ink-3">
-          {{ time }}
-        </span>
+        <div class="mt-[var(--space-half)] flex items-center justify-between gap-2">
+          <span class="flex min-w-0 flex-1 items-center gap-1.5 truncate text-[length:var(--text-sm)] leading-[var(--leading-sm)] text-ink-2">
+            <AppBadge v-if="mentionCount > 0" variant="accent" label="[有人@我]" />
+            <span class="truncate">{{ subtitle || '暂无消息' }}</span>
+          </span>
+          <AppBadge v-if="muted && unread > 0" variant="dot" />
+          <AppBadge v-else-if="unread > 0" :count="unread" />
+        </div>
       </div>
-      <div class="mt-[var(--space-half)] flex items-center justify-between gap-2">
-        <span class="truncate text-[length:var(--text-sm)] leading-[var(--leading-sm)] text-ink-2">
-          {{ subtitle || '暂无消息' }}
-        </span>
-        <AppBadge :count="unread" />
-      </div>
+    </button>
+    <div v-if="$slots.actions" class="shrink-0 pr-[var(--space-1)]">
+      <slot name="actions" />
     </div>
-  </button>
+  </div>
 </template>

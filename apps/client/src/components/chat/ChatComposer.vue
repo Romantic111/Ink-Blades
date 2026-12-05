@@ -1,0 +1,318 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue';
+import { AtSign, Lock, Send, Smile } from 'lucide-vue-next';
+import AppAvatar from '@/components/ui/AppAvatar.vue';
+import AppButton from '@/components/ui/AppButton.vue';
+import type { MentionCandidate } from '@/stores/conversations';
+
+const props = withDefaults(
+  defineProps<{
+    disabled?: boolean;
+    disabledReason?: string;
+    sending?: boolean;
+    allowMentions?: boolean;
+    candidates?: MentionCandidate[];
+    placeholder?: string;
+    maxlength?: number;
+  }>(),
+  {
+    disabled: false,
+    disabledReason: '',
+    sending: false,
+    allowMentions: true,
+    candidates: () => [],
+    placeholder: '输入消息，支持 @ 提醒成员...',
+    maxlength: 1000,
+  }
+);
+
+const emit = defineEmits<{
+  send: [payload: { text: string; mentionUids: number[] }];
+}>();
+
+const emojis = ['👍', '🔥', '👏', '😂', '🤔', '❤️', '⚔️', '🛡️', '🐎', '🎴', '🎉', '🙏'];
+
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const draft = ref('');
+const enterToSend = ref(true);
+const showEmojiPicker = ref(false);
+const selectedMentions = ref<Array<{ uid: number; label: string }>>([]);
+
+// @ 自动补全状态
+const mentionOpen = ref(false);
+const mentionQuery = ref('');
+const mentionAnchorPos = ref(-1);
+const mentionActiveIndex = ref(0);
+
+const filteredCandidates = computed(() => {
+  if (!props.allowMentions || !props.candidates.length) return [];
+  const q = mentionQuery.value.trim().toLowerCase();
+  if (!q) return props.candidates.slice(0, 8);
+  return props.candidates
+    .filter(
+      (c) =>
+        c.nickname.toLowerCase().includes(q) ||
+        (c.alias && c.alias.toLowerCase().includes(q)) ||
+        String(c.uid).includes(q)
+    )
+    .slice(0, 8);
+});
+
+function resizeTextarea(): void {
+  const el = textareaRef.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 136)}px`;
+}
+
+function updateMentionTrigger(): void {
+  if (!props.allowMentions || !props.candidates.length) {
+    mentionOpen.value = false;
+    return;
+  }
+  const el = textareaRef.value;
+  if (!el) return;
+  const cursor = el.selectionStart ?? draft.value.length;
+  const before = draft.value.slice(0, cursor);
+  const match = before.match(/(?:^|\s)@([^\s@]{0,20})$/);
+  if (match) {
+    mentionOpen.value = true;
+    mentionQuery.value = match[1] ?? '';
+    mentionAnchorPos.value = cursor - mentionQuery.value.length - 1;
+    mentionActiveIndex.value = 0;
+  } else {
+    mentionOpen.value = false;
+  }
+}
+
+function handleInput(): void {
+  resizeTextarea();
+  updateMentionTrigger();
+}
+
+function selectCandidate(candidate: MentionCandidate): void {
+  const label = candidate.alias || candidate.nickname;
+  const el = textareaRef.value;
+  const cursor = el?.selectionStart ?? draft.value.length;
+
+  if (mentionOpen.value && mentionAnchorPos.value >= 0) {
+    const prefix = draft.value.slice(0, mentionAnchorPos.value);
+    const suffix = draft.value.slice(cursor);
+    const insertion = `@${label} `;
+    draft.value = `${prefix}${insertion}${suffix}`;
+    mentionOpen.value = false;
+    void nextTick(() => {
+      if (el) {
+        const nextPos = prefix.length + insertion.length;
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+        resizeTextarea();
+      }
+    });
+  } else {
+    draft.value = `${draft.value}${draft.value && !draft.value.endsWith(' ') ? ' ' : ''}@${label} `;
+    void nextTick(() => {
+      el?.focus();
+      resizeTextarea();
+    });
+  }
+
+  if (!selectedMentions.value.some((m) => m.uid === candidate.uid)) {
+    selectedMentions.value.push({ uid: candidate.uid, label });
+  }
+}
+
+function appendEmoji(emoji: string): void {
+  const el = textareaRef.value;
+  const start = el?.selectionStart ?? draft.value.length;
+  const end = el?.selectionEnd ?? start;
+  draft.value = `${draft.value.slice(0, start)}${emoji}${draft.value.slice(end)}`;
+  showEmojiPicker.value = false;
+  void nextTick(() => {
+    if (el) {
+      const nextPos = start + emoji.length;
+      el.focus();
+      el.setSelectionRange(nextPos, nextPos);
+      resizeTextarea();
+    }
+  });
+}
+
+function submitMessage(): void {
+  const text = draft.value.trim();
+  if (!text || props.disabled || props.sending) return;
+  const activeUids = selectedMentions.value
+    .filter((m) => text.includes(`@${m.label}`))
+    .map((m) => m.uid);
+  emit('send', { text, mentionUids: activeUids });
+  draft.value = '';
+  selectedMentions.value = [];
+  mentionOpen.value = false;
+  showEmojiPicker.value = false;
+  void nextTick(() => resizeTextarea());
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (mentionOpen.value && filteredCandidates.value.length > 0) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      mentionActiveIndex.value = (mentionActiveIndex.value + 1) % filteredCandidates.value.length;
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      mentionActiveIndex.value =
+        (mentionActiveIndex.value - 1 + filteredCandidates.value.length) % filteredCandidates.value.length;
+      return;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      event.preventDefault();
+      const chosen = filteredCandidates.value[mentionActiveIndex.value];
+      if (chosen) selectCandidate(chosen);
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      mentionOpen.value = false;
+      return;
+    }
+  }
+
+  if (event.key === 'Enter') {
+    const shouldSend = enterToSend.value ? !event.shiftKey : event.ctrlKey || event.metaKey;
+    if (shouldSend) {
+      event.preventDefault();
+      submitMessage();
+    }
+  }
+}
+
+function insertMention(candidate: MentionCandidate): void {
+  if (props.disabled) return;
+  mentionOpen.value = false;
+  selectCandidate(candidate);
+}
+
+defineExpose({ insertMention });
+</script>
+
+<template>
+  <div class="relative shrink-0 border-t border-line bg-surface p-[var(--space-2)]">
+    <!-- @成员自动补全浮层 -->
+    <div
+      v-if="mentionOpen && filteredCandidates.length > 0"
+      role="listbox"
+      aria-label="选择要提醒的成员"
+      class="absolute bottom-full left-[var(--space-2)] z-20 mb-[var(--space-1)] w-64 max-h-56 overflow-y-auto rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-half)] shadow-lg"
+    >
+      <button
+        v-for="(c, idx) in filteredCandidates"
+        :key="c.uid"
+        type="button"
+        role="option"
+        :aria-selected="idx === mentionActiveIndex"
+        class="flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] transition-colors cursor-pointer"
+        :class="idx === mentionActiveIndex ? 'bg-accent-soft text-accent' : 'text-ink-1 hover:bg-subtle'"
+        @mousedown.prevent="selectCandidate(c)"
+      >
+        <AppAvatar
+          size="sm"
+          :src="c.hasAvatar ? `/api/platform/avatar/${c.uid}` : null"
+          :has-image="c.hasAvatar"
+          :name="c.alias || c.nickname"
+        />
+        <span class="truncate font-medium">{{ c.alias || c.nickname }}</span>
+        <span class="ml-auto shrink-0 text-[length:var(--text-xs)] text-ink-3">#{{ c.uid }}</span>
+      </button>
+    </div>
+
+    <!-- 表情选择浮层 -->
+    <div
+      v-if="showEmojiPicker"
+      class="absolute bottom-full left-[var(--space-2)] z-20 mb-[var(--space-1)] grid grid-cols-6 gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-1)] shadow-lg"
+    >
+      <button
+        v-for="emoji in emojis"
+        :key="emoji"
+        type="button"
+        class="flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-[length:var(--text-md)] hover:bg-subtle cursor-pointer"
+        @click="appendEmoji(emoji)"
+      >
+        {{ emoji }}
+      </button>
+    </div>
+
+    <!-- 禁言遮罩提示 -->
+    <div
+      v-if="disabled"
+      class="flex items-center justify-center gap-[var(--space-1)] rounded-[var(--radius-sm)] border border-line bg-subtle px-[var(--space-2)] py-[var(--space-2)] text-[length:var(--text-sm)] text-ink-2"
+    >
+      <Lock class="size-4 text-ink-3" />
+      <span>{{ disabledReason || '当前会话已开启全员禁言' }}</span>
+    </div>
+
+    <div v-else class="flex flex-col gap-[var(--space-1)]">
+      <!-- 工具栏 -->
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-[var(--space-half)]">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+            aria-label="插入表情"
+            @click="showEmojiPicker = !showEmojiPicker"
+          >
+            <Smile class="size-4" />
+            <span>表情</span>
+          </button>
+          <button
+            v-if="allowMentions && candidates.length > 0"
+            type="button"
+            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+            aria-label="提及成员"
+            @click="
+              draft += '@';
+              textareaRef?.focus();
+              updateMentionTrigger();
+            "
+          >
+            <AtSign class="size-4" />
+            <span>提及</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+          @click="enterToSend = !enterToSend"
+        >
+          {{ enterToSend ? 'Enter 发送 · Shift+Enter 换行' : 'Ctrl+Enter 发送' }}
+        </button>
+      </div>
+
+      <!-- 输入与发送按钮 -->
+      <div class="flex items-end gap-[var(--space-1)]">
+        <textarea
+          ref="textareaRef"
+          v-model="draft"
+          rows="1"
+          :maxlength="maxlength"
+          :placeholder="placeholder"
+          data-testid="chat-composer-input"
+          class="max-h-36 min-h-10 flex-1 resize-none rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+          @input="handleInput"
+          @keydown="handleKeydown"
+        />
+        <AppButton
+          type="button"
+          :loading="sending"
+          :disabled="!draft.trim()"
+          data-testid="chat-send-button"
+          @click="submitMessage"
+        >
+          <Send class="size-4" />
+          <span>发送</span>
+        </AppButton>
+      </div>
+    </div>
+  </div>
+</template>

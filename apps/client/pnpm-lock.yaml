@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@tanstack/vue-virtual':
+        specifier: ^3.13.58
+        version: 3.13.58(vue@3.5.47(typescript@5.9.3))
       '@tauri-apps/api':
         specifier: ^2.5.0
         version: 2.13.0

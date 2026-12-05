@@ -2,6 +2,7 @@
 import { computed, ref, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { Moon, Server, Sun } from 'lucide-vue-next';
+import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppInput from '@/components/ui/AppInput.vue';
 import { loginInputSchema, registerInputSchema } from '@/api/schemas';
@@ -108,9 +109,7 @@ async function onSubmit(): Promise<void> {
       <!-- 顶部品牌与主题切换 -->
       <header class="flex items-center justify-between gap-[var(--space-2)] pb-[var(--space-3)] border-b border-line">
         <div class="flex items-center gap-[var(--space-1)]">
-          <span class="inline-flex size-9 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-accent-ink font-bold text-[length:var(--text-md)]">
-            墨
-          </span>
+          <AppBrandLogo size="md" />
           <div>
             <h1 class="m-0 text-[length:var(--text-lg)] leading-[var(--leading-lg)] font-bold text-ink-1">
               Ink &amp; Blades

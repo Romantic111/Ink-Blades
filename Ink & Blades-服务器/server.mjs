@@ -8,6 +8,7 @@ import { backfillProfiles } from './platform.mjs';
 import { backfillGroupNumbers } from './group-chat.mjs';
 import { chatEnhancementsApi } from './chat-enhancements.mjs';
 import { plazaEnhancementsApi } from './plaza-enhancements.mjs';
+import { momentsApi } from './moments-api.mjs';
 import { startDaqiaoBot } from './ai-bot.mjs';
 
 const directory = process.env.TRID_DATA || './data';
@@ -182,7 +183,9 @@ const server=createServer(async(incoming,outgoing)=>{
       ? await chatEnhancementsApi(session, request, environment, url)
       : url.pathname.startsWith('/api/plaza/')
         ? await plazaEnhancementsApi(session, request, environment, url)
-        : await site.fetch(request, environment);
+        : url.pathname.startsWith('/api/moments/')
+          ? await momentsApi(session, request, environment, url)
+          : await site.fetch(request, environment);
     writeResponseHeaders(outgoing, response.headers, corsHeaders);
     outgoing.statusCode = response.status;
     if(response.body)Readable.fromWeb(response.body).pipe(outgoing);

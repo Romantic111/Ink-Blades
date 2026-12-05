@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  Camera,
   Check,
   Compass,
   LogOut,
@@ -24,10 +25,13 @@ import ChatComposer from '@/components/chat/ChatComposer.vue';
 import CreateGroupDialog from '@/components/chat/CreateGroupDialog.vue';
 import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
 import VirtualMessageList from '@/components/chat/VirtualMessageList.vue';
+import MomentsMain from '@/components/moments/MomentsMain.vue';
+import MomentsSidebar from '@/components/moments/MomentsSidebar.vue';
 import PlazaMain from '@/components/plaza/PlazaMain.vue';
 import PlazaSidebar from '@/components/plaza/PlazaSidebar.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
+import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppListItem from '@/components/ui/AppListItem.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -36,14 +40,16 @@ import {
   type ChatBubbleMessage,
   type ConversationItem,
 } from '@/stores/conversations';
+import { useMomentsStore } from '@/stores/moments';
 import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
 
-type NavTab = 'messages' | 'plaza' | 'contacts' | 'me';
+type NavTab = 'messages' | 'plaza' | 'moments' | 'contacts' | 'me';
 
 const router = useRouter();
 const auth = useAuthStore();
 const store = useConversationsStore();
+const momentsStore = useMomentsStore();
 const plazaStore = usePlazaStore();
 const theme = useThemeStore();
 
@@ -54,10 +60,12 @@ const createGroupOpen = ref(false);
 const groupDrawerOpen = ref(false);
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 const plazaMainRef = ref<InstanceType<typeof PlazaMain> | null>(null);
+const momentsMainRef = ref<InstanceType<typeof MomentsMain> | null>(null);
 
 const navItems: Array<{ key: NavTab; label: string }> = [
   { key: 'messages', label: '消息' },
   { key: 'plaza', label: '广场' },
+  { key: 'moments', label: '朋友圈' },
   { key: 'contacts', label: '通讯录' },
   { key: 'me', label: '我的' },
 ];
@@ -131,6 +139,7 @@ async function handleToggleMute(conv: ConversationItem): Promise<void> {
 
 async function handleLogout(): Promise<void> {
   store.reset();
+  momentsStore.reset();
   plazaStore.reset();
   await auth.logout();
   await router.replace({ name: 'login' });
@@ -156,9 +165,7 @@ onUnmounted(() => {
     <header class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <div class="flex min-w-0 items-center gap-[var(--space-2)]">
         <div class="flex items-center gap-[var(--space-1)]">
-          <span class="inline-flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-accent-ink font-bold text-[length:var(--text-base)]">
-            墨
-          </span>
+          <AppBrandLogo size="sm" />
           <span class="hidden sm:inline font-bold text-[length:var(--text-md)] tracking-tight">
             Ink &amp; Blades
           </span>
@@ -213,6 +220,7 @@ onUnmounted(() => {
           >
             <MessageSquare v-if="item.key === 'messages'" class="size-5" />
             <Compass v-else-if="item.key === 'plaza'" class="size-5" />
+            <Camera v-else-if="item.key === 'moments'" class="size-5" />
             <Users v-else-if="item.key === 'contacts'" class="size-5" />
             <User v-else class="size-5" />
             <span>{{ item.label }}</span>
@@ -224,15 +232,15 @@ onUnmounted(() => {
           </button>
         </nav>
         <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3">
-          v0.3
+          v0.4
         </div>
       </aside>
 
-      <!-- 中间列表栏（广场 Tab 在移动端直达主动态流，消息 Tab 在推入详情后隐藏） -->
+      <!-- 中间列表栏（广场与朋友圈 Tab 在移动端直达主时间线，消息 Tab 在推入详情后隐藏） -->
       <section
         class="flex min-h-0 w-full md:w-80 shrink-0 flex-col border-r border-line bg-surface"
         :class="
-          activeTab === 'plaza' || (mobileDetailOpen && activeTab === 'messages')
+          activeTab === 'plaza' || activeTab === 'moments' || (mobileDetailOpen && activeTab === 'messages')
             ? 'hidden md:flex'
             : 'flex'
         "
@@ -343,7 +351,10 @@ onUnmounted(() => {
         <!-- 广场 Tab 频道、热门话题与搜索栏 -->
         <PlazaSidebar v-else-if="activeTab === 'plaza'" @open-composer="plazaMainRef?.openComposer()" />
 
-        <!-- 通讯录 / 我的 Tab 概览（阶段 4/5 将填充对应完整内容） -->
+        <!-- 朋友圈 Tab 好友筛选与隐私提示 -->
+        <MomentsSidebar v-else-if="activeTab === 'moments'" @open-composer="momentsMainRef?.openComposer()" />
+
+        <!-- 通讯录 / 我的 Tab 概览（阶段 5 将填充对应完整内容） -->
         <div v-else class="flex flex-1 flex-col gap-[var(--space-2)] p-[var(--space-2)]">
           <div class="rounded-[var(--radius-md)] border border-line bg-canvas p-[var(--space-2)]">
             <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
@@ -351,7 +362,7 @@ onUnmounted(() => {
             </h2>
             <p class="mt-[var(--space-1)] mb-0 text-[length:var(--text-sm)] text-ink-2">
               <template v-if="activeTab === 'contacts'">
-                好友分组管理、好友申请、独立朋友圈与群聊目录将在阶段 4–5 完整展开。
+                好友分组管理、好友申请与群聊目录将在阶段 5 完整展开。
               </template>
               <template v-else>
                 当前已登录：{{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），完整个人中心与通知将在阶段 5 接入。
@@ -365,7 +376,11 @@ onUnmounted(() => {
       <!-- 右侧内容区 -->
       <main
         class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
-        :class="activeTab === 'plaza' || (mobileDetailOpen && activeTab === 'messages') ? 'flex' : 'hidden md:flex'"
+        :class="
+          activeTab === 'plaza' || activeTab === 'moments' || (mobileDetailOpen && activeTab === 'messages')
+            ? 'flex'
+            : 'hidden md:flex'
+        "
       >
         <template v-if="activeTab === 'messages' && store.activeConversation">
           <!-- 会话头部 -->
@@ -512,16 +527,17 @@ onUnmounted(() => {
         <!-- 公开广场主内容流（动态、话题、专栏、互动） -->
         <PlazaMain v-else-if="activeTab === 'plaza'" ref="plazaMainRef" />
 
+        <!-- 独立朋友圈时间线（仅双向好友可见，与广场严格隔离） -->
+        <MomentsMain v-else-if="activeTab === 'moments'" ref="momentsMainRef" />
+
         <!-- 空态 / 阶段占位视图 -->
         <div v-else class="flex flex-1 flex-col items-center justify-center gap-[var(--space-2)] p-[var(--space-4)] text-center">
-          <span class="inline-flex size-14 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-accent text-[length:var(--text-xl)] font-bold shadow-sm">
-            墨
-          </span>
+          <AppBrandLogo size="lg" />
           <h2 class="m-0 text-[length:var(--text-lg)] font-semibold text-ink-1">
-            {{ activeTab === 'messages' ? '选择左侧会话开始聊天' : '阶段 2 消息模块已就绪' }}
+            {{ activeTab === 'messages' ? '选择左侧会话开始聊天' : '阶段 4 朋友圈已就绪' }}
           </h2>
           <p class="m-0 max-w-md text-[length:var(--text-sm)] text-ink-2">
-            当前登录账号 {{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），所有会话与消息增强状态均来自真实 SQLite 后端接口。
+            当前登录账号 {{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），所有会话与朋友圈数据均来自真实 SQLite 后端接口。
           </p>
         </div>
       </main>
@@ -542,6 +558,7 @@ onUnmounted(() => {
       >
         <MessageSquare v-if="item.key === 'messages'" class="size-5" />
         <Compass v-else-if="item.key === 'plaza'" class="size-5" />
+        <Camera v-else-if="item.key === 'moments'" class="size-5" />
         <Users v-else-if="item.key === 'contacts'" class="size-5" />
         <User v-else class="size-5" />
         <span>{{ item.label }}</span>

@@ -454,3 +454,20 @@ export const reportResponseSchema = z.object({
   ok: z.boolean(),
   id: z.number(),
 });
+
+/** 阶段 4 独立朋友圈（基于 scope='friends' 与双向好友） */
+export const momentsFriendSummarySchema = z.object({
+  uid: z.number(),
+  nickname: z.string(),
+  hasAvatar: boolFlagSchema,
+  level: z.number(),
+  postCount: z.number().default(0),
+  latestPosted: z.number().nullable().optional(),
+});
+export type MomentsFriendSummary = z.infer<typeof momentsFriendSummarySchema>;
+
+export const momentsSummaryResponseSchema = z.object({
+  friendCount: z.number().default(0),
+  myMomentsCount: z.number().default(0),
+  friends: z.array(momentsFriendSummarySchema),
+});

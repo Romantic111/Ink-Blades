@@ -24,6 +24,7 @@ import {
   leaveGroupResponseSchema,
   likeFeedResponseSchema,
   mentionsResponseSchema,
+  momentsSummaryResponseSchema,
   notificationCountSchema,
   okResponseSchema,
   plazaMetaResponseSchema,
@@ -515,6 +516,27 @@ export const platformApi = {
       method: 'POST',
       body: payload,
       schema: reportResponseSchema,
+    });
+  },
+
+  /** 获取独立朋友圈双向好友摘要与统计 */
+  getMomentsSummary() {
+    return apiRequest('/api/moments/summary', {
+      method: 'GET',
+      schema: momentsSummaryResponseSchema,
+    });
+  },
+
+  /** 获取独立朋友圈时间线（严格仅好友可见 scope='friends'） */
+  getMomentsTimeline(options: { author?: number; q?: string; before?: number } = {}) {
+    const query = new URLSearchParams();
+    if (options.author !== undefined) query.set('author', String(options.author));
+    if (options.q) query.set('q', options.q);
+    if (options.before !== undefined) query.set('before', String(options.before));
+    const qs = query.toString();
+    return apiRequest(`/api/moments/timeline${qs ? '?' + qs : ''}`, {
+      method: 'GET',
+      schema: feedResponseSchema,
     });
   },
 };

@@ -60,27 +60,133 @@ const session = {
   },
 };
 const environment={DB:{withSession:()=>session}};
+
+// CORS 白名单（支持 Tauri 桌面/移动端与本地开发调试）
+const extraOrigins = (process.env.TRID_CORS_ORIGINS || '')
+  .split(',')
+  .map(v => v.trim())
+  .filter(Boolean);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  if (
+    origin === 'tauri://localhost' ||
+    origin === 'http://tauri.localhost' ||
+    origin === 'https://tauri.localhost' ||
+    origin === 'https://sjd-action.top' ||
+    origin === 'https://8.137.193.142' ||
+    extraOrigins.includes(origin)
+  ) {
+    return true;
+  }
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin);
+}
+
+function buildCorsHeaders(origin) {
+  if (!isAllowedOrigin(origin)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Vary': 'Origin',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-SJD-Request',
+    'Access-Control-Max-Age': '86400',
+  };
+}
+
+// 接口基础速率限制中间件（滑动窗口，防止异常刷接口）
+const rateBuckets = new Map();
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT = Math.max(60, Number(process.env.TRID_RATE_LIMIT || 600));
+
+function checkRateLimit(incoming, pathname) {
+  if (!pathname.startsWith('/api/') && !pathname.startsWith('/review/api/')) return true;
+  const now = Date.now();
+  if (rateBuckets.size > 4096) {
+    for (const [key, item] of rateBuckets) {
+      if (item.resetAt <= now) rateBuckets.delete(key);
+    }
+  }
+  const forwarded = incoming.headers['x-forwarded-for'];
+  const clientIp = (typeof forwarded === 'string' ? forwarded.split(',').at(-1)?.trim() : '') || incoming.socket?.remoteAddress || 'local';
+  const bucket = rateBuckets.get(clientIp);
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(clientIp, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return true;
+  }
+  if (bucket.count >= RATE_LIMIT) return false;
+  bucket.count += 1;
+  return true;
+}
+
+function writeResponseHeaders(outgoing, responseHeaders, corsHeaders) {
+  for (const [key, value] of responseHeaders.entries()) {
+    if (key.toLowerCase() === 'set-cookie') continue;
+    outgoing.setHeader(key, value);
+  }
+  const cookies = typeof responseHeaders.getSetCookie === 'function'
+    ? responseHeaders.getSetCookie()
+    : (responseHeaders.get('set-cookie') ? [responseHeaders.get('set-cookie')] : []);
+  if (cookies.length) {
+    outgoing.setHeader('Set-Cookie', cookies);
+  }
+  for (const [key, value] of Object.entries(corsHeaders)) {
+    if (key === 'Vary') {
+      const existing = outgoing.getHeader('Vary');
+      if (existing) {
+        const list = String(existing).split(',').map(s => s.trim()).filter(Boolean);
+        if (!list.includes('Origin')) outgoing.setHeader('Vary', [...list, 'Origin'].join(', '));
+      } else {
+        outgoing.setHeader('Vary', 'Origin');
+      }
+      continue;
+    }
+    outgoing.setHeader(key, value);
+  }
+}
+
+const enableAccessLog = process.env.TRID_LOG === '1';
+
 const server=createServer(async(incoming,outgoing)=>{
+  const startedAt = Date.now();
+  const origin = typeof incoming.headers.origin === 'string' ? incoming.headers.origin : '';
+  const corsHeaders = buildCorsHeaders(origin);
   try {
-    const method=incoming.method;
+    const method=incoming.method || 'GET';
     const url=new URL(incoming.url,'https://sjd-action.top');
     if(url.origin!=='https://sjd-action.top'){outgoing.writeHead(400).end();return;}
+
+    if (method === 'OPTIONS') {
+      outgoing.writeHead(204, corsHeaders).end();
+      if (enableAccessLog) console.log(`[OPTIONS] ${url.pathname} 204 ${Date.now() - startedAt}ms`);
+      return;
+    }
+
+    if (!checkRateLimit(incoming, url.pathname)) {
+      const payload = JSON.stringify({ error: '请求过于频繁，请稍后重试。' });
+      outgoing.writeHead(429, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Retry-After': '60',
+        ...corsHeaders,
+      }).end(payload);
+      if (enableAccessLog) console.log(`[${method}] ${url.pathname} 429 ${Date.now() - startedAt}ms`);
+      return;
+    }
+
     const request=new Request(url,{
       method,headers:incoming.headers,
       ...(['GET','HEAD'].includes(method)?{}:{body:Readable.toWeb(incoming),duplex:'half'}),
     });
     const response=await site.fetch(request,environment);
-    outgoing.writeHead(response.status,Object.fromEntries(response.headers));
+    writeResponseHeaders(outgoing, response.headers, corsHeaders);
+    outgoing.statusCode = response.status;
     if(response.body)Readable.fromWeb(response.body).pipe(outgoing);
     else outgoing.end();
+    if (enableAccessLog) console.log(`[${method}] ${url.pathname} ${response.status} ${Date.now() - startedAt}ms`);
   } catch(error) {
     console.error(error.message);
-    if(!outgoing.headersSent)outgoing.writeHead(500);
+    if(!outgoing.headersSent)outgoing.writeHead(500, corsHeaders);
     outgoing.end();
   }
 });
-server.listen(Number(process.env.TRID_PORT || 8765),'127.0.0.1',()=>console.log('Local origin ready',server.address().port));
-
-
-
-
+const listenHost = process.env.TRID_HOST || '127.0.0.1';
+server.listen(Number(process.env.TRID_PORT || 8765), listenHost, () => console.log('Local origin ready', listenHost, server.address().port));

@@ -1,0 +1,152 @@
+/*
+ * Ink & Blades 视觉设计 Token（墨刃·宣纸与玄墨）
+ * 严格约束：
+ * - 1 个强调色：朱砂印红（--accent）
+ * - 3 档中性灰：--neutral-1（画布层）、--neutral-2（容器/次表面层）、--neutral-3（边框/分割线）
+ * - 2 档圆角：--radius-sm (8px)、--radius-md (12px)（头像专用正圆 --radius-full）
+ * - 8pt 间距栅格：--space-* 严格按 8px 基准阶梯（含半步 4px 微调）
+ * - 字号阶梯：--text-xs ~ --text-xl
+ * - 阴影档位：--shadow-none ~ --shadow-lg
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* 1 个强调色（Light / Dark 自适应） */
+  --accent-light: #c83e37;
+  --accent-dark: #e25b50;
+  --accent: var(--accent-light);
+  --accent-hover: color-mix(in oklab, var(--accent) 88%, black);
+  --accent-soft: color-mix(in oklab, var(--accent) 12%, transparent);
+  --accent-ink: #ffffff;
+
+  /* 3 档中性灰 + 纸墨文字阶梯 */
+  --neutral-1-light: #f6f5f1;
+  --neutral-2-light: #eceae3;
+  --neutral-3-light: #d8d4ca;
+  --surface-light: #ffffff;
+  --ink-1-light: #1c1b19;
+  --ink-2-light: #5a5751;
+  --ink-3-light: #8c877e;
+
+  --neutral-1-dark: #121214;
+  --neutral-2-dark: #1c1c20;
+  --neutral-3-dark: #2c2c32;
+  --surface-dark: #17171a;
+  --ink-1-dark: #f2f0ec;
+  --ink-2-dark: #a8a59e;
+  --ink-3-dark: #75726b;
+
+  --neutral-1: var(--neutral-1-light);
+  --neutral-2: var(--neutral-2-light);
+  --neutral-3: var(--neutral-3-light);
+  --surface: var(--surface-light);
+  --ink-1: var(--ink-1-light);
+  --ink-2: var(--ink-2-light);
+  --ink-3: var(--ink-3-light);
+
+  /* 8 / 12 两档圆角（以及头像/圆点正圆） */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-full: 9999px;
+
+  /* 8pt 间距栅格 */
+  --space-0: 0px;
+  --space-half: 4px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+  --space-8: 64px;
+
+  /* 字号阶梯（字号 / 行高） */
+  --text-xs: 12px;
+  --leading-xs: 16px;
+  --text-sm: 13px;
+  --leading-sm: 20px;
+  --text-base: 14px;
+  --leading-base: 22px;
+  --text-md: 16px;
+  --leading-md: 24px;
+  --text-lg: 20px;
+  --leading-lg: 28px;
+  --text-xl: 24px;
+  --leading-xl: 32px;
+
+  /* 阴影档位 */
+  --shadow-none: none;
+  --shadow-sm: 0 1px 2px color-mix(in oklab, var(--ink-1) 8%, transparent);
+  --shadow-md: 0 4px 12px color-mix(in oklab, var(--ink-1) 10%, transparent);
+  --shadow-lg: 0 12px 28px color-mix(in oklab, var(--ink-1) 14%, transparent);
+
+  /* 字体与原生表单强调色 */
+  --font-sans: 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+
+  accent-color: var(--accent);
+  scrollbar-color: var(--neutral-3) transparent;
+}
+
+/* 跟随系统暗色偏好（无手动覆盖时生效） */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --accent: var(--accent-dark);
+    --neutral-1: var(--neutral-1-dark);
+    --neutral-2: var(--neutral-2-dark);
+    --neutral-3: var(--neutral-3-dark);
+    --surface: var(--surface-dark);
+    --ink-1: var(--ink-1-dark);
+    --ink-2: var(--ink-2-dark);
+    --ink-3: var(--ink-3-dark);
+    --shadow-sm: 0 1px 2px color-mix(in oklab, black 35%, transparent);
+    --shadow-md: 0 6px 16px color-mix(in oklab, black 42%, transparent);
+    --shadow-lg: 0 14px 32px color-mix(in oklab, black 52%, transparent);
+  }
+}
+
+/* 手动切换为暗色模式（同步 <meta name="color-scheme"> 与 data-theme） */
+:root[data-theme='dark'],
+:root:has(> head > meta[name='color-scheme'][content='dark']) {
+  color-scheme: dark;
+  --accent: var(--accent-dark);
+  --neutral-1: var(--neutral-1-dark);
+  --neutral-2: var(--neutral-2-dark);
+  --neutral-3: var(--neutral-3-dark);
+  --surface: var(--surface-dark);
+  --ink-1: var(--ink-1-dark);
+  --ink-2: var(--ink-2-dark);
+  --ink-3: var(--ink-3-dark);
+  --shadow-sm: 0 1px 2px color-mix(in oklab, black 35%, transparent);
+  --shadow-md: 0 6px 16px color-mix(in oklab, black 42%, transparent);
+  --shadow-lg: 0 14px 32px color-mix(in oklab, black 52%, transparent);
+}
+
+/* 手动锁定为浅色模式 */
+:root[data-theme='light'],
+:root:has(> head > meta[name='color-scheme'][content='light']) {
+  color-scheme: light;
+  --accent: var(--accent-light);
+  --neutral-1: var(--neutral-1-light);
+  --neutral-2: var(--neutral-2-light);
+  --neutral-3: var(--neutral-3-light);
+  --surface: var(--surface-light);
+  --ink-1: var(--ink-1-light);
+  --ink-2: var(--ink-2-light);
+  --ink-3: var(--ink-3-light);
+}
+
+/* 现代 light-dark() 渐进增强（覆盖动态子树切换场景） */
+@supports (color: light-dark(white, black)) {
+  :root {
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --neutral-1: light-dark(var(--neutral-1-light), var(--neutral-1-dark));
+    --neutral-2: light-dark(var(--neutral-2-light), var(--neutral-2-dark));
+    --neutral-3: light-dark(var(--neutral-3-light), var(--neutral-3-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --ink-1: light-dark(var(--ink-1-light), var(--ink-1-dark));
+    --ink-2: light-dark(var(--ink-2-light), var(--ink-2-dark));
+    --ink-3: light-dark(var(--ink-3-light), var(--ink-3-dark));
+  }
+}

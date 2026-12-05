@@ -1,0 +1,176 @@
+import { defineStore } from 'pinia';
+import { ref } from 'vue';
+import { getApiBaseUrl, onUnauthorized, setApiBaseUrl, setAuthToken } from '@/adapters/http';
+import { clearMediaCache } from '@/adapters/media';
+import { getStoredItem, removeStoredItem, setStoredItem } from '@/adapters/storage';
+import { platformApi } from '@/api/client';
+import type { PlatformUser } from '@/api/schemas';
+
+const TOKEN_KEY = 'ink-blades-auth-token';
+const SERVER_URL_KEY = 'ink-blades-server-url';
+const REMEMBERED_QQ_KEY = 'ink-blades-remembered-qq';
+
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref<PlatformUser | null>(null);
+  const token = ref<string | null>(null);
+  const serverUrl = ref<string>(getApiBaseUrl());
+  const rememberedQq = ref<string>('');
+  const initialized = ref(false);
+  const loading = ref(false);
+
+  onUnauthorized(() => {
+    void clearLocalAuth();
+  });
+
+  async function clearLocalAuth(): Promise<void> {
+    token.value = null;
+    user.value = null;
+    setAuthToken(null);
+    clearMediaCache();
+    await removeStoredItem(TOKEN_KEY);
+  }
+
+  async function updateServerUrl(url: string): Promise<void> {
+    const clean = url.trim().replace(/\/+$/, '');
+    if (!clean) return;
+    serverUrl.value = clean;
+    setApiBaseUrl(clean);
+    await setStoredItem(SERVER_URL_KEY, clean);
+  }
+
+  /** 启动时恢复本地存储的服务器地址、Token 并向服务端校验会话 */
+  async function restoreSession(): Promise<boolean> {
+    loading.value = true;
+    try {
+      const savedUrl = await getStoredItem(SERVER_URL_KEY);
+      if (savedUrl) {
+        serverUrl.value = savedUrl;
+        setApiBaseUrl(savedUrl);
+      }
+      const savedQq = await getStoredItem(REMEMBERED_QQ_KEY);
+      if (savedQq) {
+        rememberedQq.value = savedQq;
+      }
+      const savedToken = await getStoredItem(TOKEN_KEY);
+      if (!savedToken) {
+        user.value = null;
+        return false;
+      }
+      token.value = savedToken;
+      setAuthToken(savedToken);
+      const res = await platformApi.getSession();
+      if (!res.user) {
+        await clearLocalAuth();
+        return false;
+      }
+      user.value = res.user;
+      return true;
+    } catch {
+      // 网络暂不可达时先保留本地 token 供用户重试，但不伪造 user
+      return false;
+    } finally {
+      initialized.value = true;
+      loading.value = false;
+    }
+  }
+
+  async function login(payload: { qq: string; password: string; remember: boolean; serverUrl?: string }): Promise<void> {
+    loading.value = true;
+    try {
+      if (payload.serverUrl) {
+        await updateServerUrl(payload.serverUrl);
+      }
+      const auth = await platformApi.login({
+        qq: payload.qq,
+        password: payload.password,
+        remember: payload.remember,
+      });
+      if (!auth.token) {
+        throw new Error('服务端未返回 Bearer 令牌，请确认服务端已升级至阶段 1 版本。');
+      }
+      token.value = auth.token;
+      setAuthToken(auth.token);
+      await setStoredItem(TOKEN_KEY, auth.token);
+      if (payload.remember) {
+        rememberedQq.value = payload.qq;
+        await setStoredItem(REMEMBERED_QQ_KEY, payload.qq);
+      } else {
+        rememberedQq.value = '';
+        await removeStoredItem(REMEMBERED_QQ_KEY);
+      }
+      const session = await platformApi.getSession();
+      if (!session.user) {
+        await clearLocalAuth();
+        throw new Error('登录状态校验失败，请重试。');
+      }
+      user.value = session.user;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function register(payload: {
+    qq: string;
+    password: string;
+    nickname: string;
+    remember: boolean;
+    serverUrl?: string;
+  }): Promise<void> {
+    loading.value = true;
+    try {
+      if (payload.serverUrl) {
+        await updateServerUrl(payload.serverUrl);
+      }
+      const auth = await platformApi.register({
+        qq: payload.qq,
+        password: payload.password,
+        nickname: payload.nickname,
+        remember: payload.remember,
+      });
+      if (!auth.token) {
+        throw new Error('服务端未返回 Bearer 令牌，请确认服务端已升级至阶段 1 版本。');
+      }
+      token.value = auth.token;
+      setAuthToken(auth.token);
+      await setStoredItem(TOKEN_KEY, auth.token);
+      if (payload.remember) {
+        rememberedQq.value = payload.qq;
+        await setStoredItem(REMEMBERED_QQ_KEY, payload.qq);
+      }
+      const session = await platformApi.getSession();
+      if (!session.user) {
+        await clearLocalAuth();
+        throw new Error('注册后会话校验失败，请重试。');
+      }
+      user.value = session.user;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function logout(): Promise<void> {
+    loading.value = true;
+    try {
+      await platformApi.logout();
+    } catch {
+      // 即便服务端已失效也清理本地状态
+    } finally {
+      await clearLocalAuth();
+      loading.value = false;
+    }
+  }
+
+  return {
+    user,
+    token,
+    serverUrl,
+    rememberedQq,
+    initialized,
+    loading,
+    updateServerUrl,
+    restoreSession,
+    login,
+    register,
+    logout,
+  };
+});

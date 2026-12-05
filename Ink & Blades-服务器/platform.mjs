@@ -47,6 +47,9 @@ function sql(env, query, ...values) {
 }
 
 function sessionId(request) {
+  // 优先解析 Authorization: Bearer 令牌（Tauri 客户端通道），回退兼容同源 Cookie
+  const bearer = request.headers.get('authorization')?.match(/^Bearer\s+([0-9a-f]{64})$/i)?.[1];
+  if (bearer) return bearer.toLowerCase();
   return request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-sjd-session=([0-9a-f]{64})(?:;|$)/)?.[1];
 }
 
@@ -71,8 +74,9 @@ async function newSession(request, env, id, remember) {
   if(current) await sql(env,'DELETE FROM platform_session WHERE digest=?',digest(current)).run();
   await sql(env,'DELETE FROM platform_session WHERE expires<=?',Date.now()).run();
   const age = remember ? 30 * day : day;
-  await sql(env,'INSERT INTO platform_session VALUES (?,?,?)',digest(secret),id,Date.now()+age).run();
-  return Response.json({ok:true}, {headers:{'Set-Cookie':cookie(secret,remember?age/1000:undefined),'Cache-Control':'no-store'}});
+  const expiresAt = Date.now() + age;
+  await sql(env,'INSERT INTO platform_session VALUES (?,?,?)',digest(secret),id,expiresAt).run();
+  return Response.json({ok:true, token:secret, expiresAt}, {headers:{'Set-Cookie':cookie(secret,remember?age/1000:undefined),'Cache-Control':'no-store'}});
 }
 
 export async function platformApi(request, env, route, readBody) {

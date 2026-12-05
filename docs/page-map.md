@@ -13,7 +13,7 @@
 | `groups.html`（独立群聊页） | 消息页 `/messages/group/:id` + 群资料/设置抽屉 | `group-chat.mjs` (`groupChatApi`) |
 | `friends.html`（独立好友与私聊页） | 消息页 `/messages/dm/:uid`（私聊）+ 通讯录页 `/contacts`（好友分组、申请与管理） | `teams-social.mjs` (`socialApi`: `friends` / `messages`) |
 | `feed.html`（博客/朋友圈/收藏/关注综合流） | 广场页 `/plaza`（公开博客流、关注流、收藏夹、全站搜索） | `community-feed.mjs` (`feedApi`) |
-| `compose.html`（发布动态页） | 广场发帖弹窗/页 `/plaza/compose`（公开动态）+ 朋友圈发帖入口 `/moments/compose`（阶段 4） | `community-feed.mjs` (`POST /api/feed`)；阶段 4 新增 `moments.mjs` |
+| `compose.html`（发布动态页） | 广场发帖弹窗/页 `/plaza/compose`（公开动态）+ 朋友圈发帖入口 `/moments/compose`（阶段 4） | `community-feed.mjs` (`POST /api/feed`, `scope='blog' \| 'friends'`) |
 | `post.html`（单帖详情与楼中楼） | 广场详情页 `/plaza/post/:id`（侧边抽屉或二级页） | `community-feed.mjs` (`GET /api/feed/post`, `comments`, `like`, `bookmark`, `follow`, `remove`) |
 | `columns.html`（专栏广场与管理） | 广场 → 专栏子视图 `/plaza/columns` | `columns.mjs` (`columnsApi`: `GET/POST /api/columns`, `update`, `cover`) |
 | `column.html`（专栏详情与文章目录） | 广场 → 专栏详情页 `/plaza/columns/:id` | `columns.mjs` (`columnsApi`: `detail`, `items`, `remove`)、`community-feed.mjs` (`follow`) |
@@ -30,7 +30,7 @@
 | `people.html`（赛事人员） | 赛事中心 → 赛事人员 `/events/people` | 静态内容迁入客户端 |
 | `results.html`（赛事成绩） | 赛事中心 → 赛事成绩 `/events/results` | `complete-rules.mjs` (`rankings`: `GET /api/rankings`) |
 | `review/index.html`（赛事工作台） | 独立工作台入口 `/events/review`（或保留独立原生/Web 入口，按角色展示） | `site.mjs` (`/review/api/*`)、`field-actions.mjs`、`complete-rules.mjs`、`platform.mjs` (`grant-judge`) |
-| *（新增独立页面）* | **私人空间 / 朋友圈 `/moments`**（仅双向关注好友可见，绝不与广场混流） | **阶段 4 新增 `moments.mjs` + 复用现有 `platform_follow`（`0014_social_community.sql`）** |
+| *（独立空间入口）* | **私人空间 / 朋友圈 `/moments`**（仅双向好友可见，与公开广场完全分流） | **阶段 4 直接复用现有 `feed_post(scope='friends')` + `platform_friend(accepted=1)`（`community-feed.mjs`）** |
 
 ---
 
@@ -70,9 +70,8 @@
 
 | 能力项 | 现状结论 | 现有表与服务端依据 / 缺失补齐说明 |
 |---|---|---|
-| 关注关系底层表（用于判定双向互关） | **已有可直接复用** | `platform_follow(follower, followee, created_at)`（`0014_social_community.sql`），**禁止新建重复的关注或好友表** |
-| 旧版基于好友关系的 `feed_post(scope='friends')` | **已有（迁移期兼容保留）** | 供旧前端 `feed.html?scope=friends` 继续使用，不得破坏或修改其字段语义 |
-| 独立朋友圈（`moments` 表 + 双向关注互关可见性 + 独立时间线/点赞/评论接口） | **缺失需新建（阶段 4）** | 新客户端需求要求“仅双向关注的好友可见”且“独立入口不与广场混流”，阶段 4 需新增 `moments` 系列表与 `/api/moments/*` 接口 |
+| 双向好友关系表与朋友圈数据表 | **已有可直接复用** | 独立朋友圈与原版朋友圈为同一数据模型，直接复用 `feed_post(scope='friends')`（`0013_community_feed.sql`）、`platform_friend(accepted=1)`（`0011_teams_social.sql`）及 `community-feed.mjs` 接口，禁止重复建表 |
+| 朋友圈独立 UI 入口与互动体验（不与公开广场混流） | **前端新建（阶段 4）** | 客户端新增独立 `/moments` 入口调用 `GET/POST /api/feed?scope=friends`，视觉与流展示同公开广场彻底隔离 |
 
 ### 2.4 通讯录 / 我的 / 通知中心 / 基建
 

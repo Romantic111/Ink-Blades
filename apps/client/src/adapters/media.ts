@@ -1,0 +1,67 @@
+import { getApiBaseUrl, getAuthToken, getPlatformFetch } from './http';
+
+const MAX_CACHE_ITEMS = 120;
+const objectUrlCache = new Map<string, string>();
+const inflightRequests = new Map<string, Promise<string | null>>();
+
+function touchCache(key: string, url: string): void {
+  if (objectUrlCache.has(key)) {
+    objectUrlCache.delete(key);
+  }
+  objectUrlCache.set(key, url);
+  while (objectUrlCache.size > MAX_CACHE_ITEMS) {
+    const oldest = objectUrlCache.keys().next().value;
+    if (!oldest) break;
+    const oldUrl = objectUrlCache.get(oldest);
+    objectUrlCache.delete(oldest);
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+  }
+}
+
+/** 带 Bearer 鉴权拉取受保护的图片（头像、群头像、动态图片）并转为可复用的 Blob URL */
+export async function fetchAuthorizedMedia(relativePath: string): Promise<string | null> {
+  const token = getAuthToken();
+  const base = getApiBaseUrl();
+  const fullUrl = relativePath.startsWith('http://') || relativePath.startsWith('https://')
+    ? relativePath
+    : `${base}${relativePath}`;
+  const cacheKey = `${token ?? 'guest'}::${fullUrl}`;
+
+  const cached = objectUrlCache.get(cacheKey);
+  if (cached) {
+    touchCache(cacheKey, cached);
+    return cached;
+  }
+
+  const pending = inflightRequests.get(cacheKey);
+  if (pending) return pending;
+
+  const task = (async () => {
+    try {
+      const fetcher = await getPlatformFetch();
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetcher(fullUrl, { headers, cache: 'no-store' });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      touchCache(cacheKey, blobUrl);
+      return blobUrl;
+    } catch {
+      return null;
+    } finally {
+      inflightRequests.delete(cacheKey);
+    }
+  })();
+
+  inflightRequests.set(cacheKey, task);
+  return task;
+}
+
+/** 退出登录或切换服务器时清空图片对象缓存，释放内存 */
+export function clearMediaCache(): void {
+  for (const url of objectUrlCache.values()) {
+    URL.revokeObjectURL(url);
+  }
+  objectUrlCache.clear();
+}

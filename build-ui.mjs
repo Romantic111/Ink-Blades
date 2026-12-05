@@ -1,30 +1,22 @@
-// 将「Ink & Blades-前端源码/public」中的前端文件写入部署包 site.mjs 的内嵌资源。
-// 用法：node build-ui.mjs            （写入并备份）
-//       node build-ui.mjs --dry-run  （只列出将要替换的资源）
+// Ink & Blades 前端构建脚本（前后端解耦版本）
+// 默认行为：执行独立 Vite 客户端构建（apps/client），不再把新客户端塞进 site.mjs。
+// 可选参数：
+//   node build-ui.mjs --legacy-sync   （迁移期显式把 public/ 旧前端同步回 site.mjs）
+//   node build-ui.mjs --minimal-site  （将 site.mjs 精简为最小静态兜底页面）
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const clientDir = path.join(root, 'apps', 'client');
 const sourceDir = path.join(root, 'Ink & Blades-前端源码', 'public');
 const target = path.join(root, 'Ink & Blades-服务器', 'site.mjs');
 const backup = target + '.before-ui';
+
+const legacySync = process.argv.includes('--legacy-sync');
+const minimalSite = process.argv.includes('--minimal-site');
 const dryRun = process.argv.includes('--dry-run');
-
-const types = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.png': 'image/png',
-};
-
-let source = fs.readFileSync(target, 'utf8');
-const newline = source.indexOf('\n');
-const header = source.slice(0, newline).replace(/\r$/, '');
-if (!header.startsWith('const assets = ') || !header.endsWith(';')) throw Error('site.mjs 第一行不是 assets 定义，已停止。');
-const assets = JSON.parse(header.slice(15, -1));
-const rest = source.slice(newline + 1);
 
 function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -33,26 +25,101 @@ function walk(dir) {
   });
 }
 
-const changes = [];
-for (const file of walk(sourceDir)) {
-  const type = types[path.extname(file)];
-  if (!type) continue;
-  let key = '/' + path.relative(sourceDir, file).split(path.sep).join('/');
-  if (key === '/review/index.html') key = '/review/';
-  const body = type.endsWith('charset=utf-8')
-    ? Buffer.from(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'))
-    : fs.readFileSync(file);
-  const encoded = body.toString('base64');
-  const before = assets[key];
-  if (before && before[1] === encoded && before[0] === type) continue;
-  changes.push([key, before ? '更新' : '新增', Buffer.byteLength(body)]);
-  assets[key] = [type, encoded];
+function runClientBuild() {
+  if (!fs.existsSync(path.join(clientDir, 'package.json'))) {
+    throw new Error('未找到 apps/client/package.json，请先初始化前端工程。');
+  }
+  if (dryRun) {
+    console.log('（dry-run）将执行独立客户端 Vite 构建：pnpm --dir apps/client build');
+    return;
+  }
+  if (process.platform === 'win32') {
+    execFileSync('cmd.exe', ['/d', '/c', 'pnpm', 'build'], {
+      cwd: clientDir,
+      stdio: 'inherit',
+    });
+  } else {
+    execFileSync('pnpm', ['build'], { cwd: clientDir, stdio: 'inherit' });
+  }
+  console.log('独立前端构建完成：apps/client/dist（site.mjs 保持纯服务端，未注入新前端）。');
 }
 
-for (const [key, kind, size] of changes) console.log(kind.padEnd(4), key.padEnd(28), size + ' B');
-if (!changes.length) { console.log('没有需要更新的资源。'); process.exit(0); }
-if (dryRun) { console.log('（dry-run，未写入）'); process.exit(0); }
+function runLegacySync() {
+  const types = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.png': 'image/png',
+  };
 
-if (!fs.existsSync(backup)) fs.copyFileSync(target, backup);
-fs.writeFileSync(target, 'const assets = ' + JSON.stringify(assets) + ';\n' + rest);
-console.log('已写入 ' + path.relative(root, target) + '（首次构建的原文件备份为 ' + path.basename(backup) + '）。');
+  const source = fs.readFileSync(target, 'utf8');
+  const newline = source.indexOf('\n');
+  const header = source.slice(0, newline).replace(/\r$/, '');
+  if (!header.startsWith('const assets = ') || !header.endsWith(';')) {
+    throw Error('site.mjs 第一行不是 assets 定义，已停止。');
+  }
+  const assets = JSON.parse(header.slice(15, -1));
+  const rest = source.slice(newline + 1);
+
+  const changes = [];
+  for (const file of walk(sourceDir)) {
+    const type = types[path.extname(file)];
+    if (!type) continue;
+    let key = '/' + path.relative(sourceDir, file).split(path.sep).join('/');
+    if (key === '/review/index.html') key = '/review/';
+    const body = type.endsWith('charset=utf-8')
+      ? Buffer.from(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'))
+      : fs.readFileSync(file);
+    const encoded = body.toString('base64');
+    const before = assets[key];
+    if (before && before[1] === encoded && before[0] === type) continue;
+    changes.push([key, before ? '更新' : '新增', Buffer.byteLength(body)]);
+    assets[key] = [type, encoded];
+  }
+
+  for (const [key, kind, size] of changes) console.log(kind.padEnd(4), key.padEnd(28), size + ' B');
+  if (!changes.length) { console.log('没有需要更新的资源。'); return; }
+  if (dryRun) { console.log('（dry-run，未写入）'); return; }
+
+  if (!fs.existsSync(backup)) fs.copyFileSync(target, backup);
+  fs.writeFileSync(target, 'const assets = ' + JSON.stringify(assets) + ';\n' + rest);
+  console.log('已写入 ' + path.relative(root, target) + '（首次构建的原文件备份为 ' + path.basename(backup) + '）。');
+}
+
+function runMinimalSite() {
+  const source = fs.readFileSync(target, 'utf8');
+  const newline = source.indexOf('\n');
+  const header = source.slice(0, newline).replace(/\r$/, '');
+  if (!header.startsWith('const assets = ') || !header.endsWith(';')) {
+    throw Error('site.mjs 第一行不是 assets 定义，已停止。');
+  }
+  const rest = source.slice(newline + 1);
+  const fallbackHtml = [
+    '<!doctype html>',
+    '<html lang="zh-CN">',
+    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ink &amp; Blades API</title></head>',
+    '<body style="font-family:system-ui,sans-serif;max-width:560px;margin:64px auto;padding:0 16px;line-height:1.6">',
+    '<h1>Ink &amp; Blades 服务端运行中</h1>',
+    '<p>本节点仅提供 API 服务，请使用 Ink &amp; Blades 桌面端或 Android 客户端访问。</p>',
+    '</body></html>',
+  ].join('');
+  const minimalAssets = {
+    '/index.html': ['text/html; charset=utf-8', Buffer.from(fallbackHtml, 'utf8').toString('base64')],
+  };
+  if (dryRun) {
+    console.log('（dry-run）将把 site.mjs 精简为最小静态兜底资源。');
+    return;
+  }
+  if (!fs.existsSync(backup)) fs.copyFileSync(target, backup);
+  fs.writeFileSync(target, 'const assets = ' + JSON.stringify(minimalAssets) + ';\n' + rest);
+  console.log('已将 site.mjs 精简为纯服务端 + 最小静态兜底。');
+}
+
+if (legacySync) {
+  runLegacySync();
+} else if (minimalSite) {
+  runMinimalSite();
+} else {
+  runClientBuild();
+}

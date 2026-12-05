@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Ink & Blades")]
-[assembly: System.Reflection.AssemblyVersion("0.2.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.2.5.0")]
 
 internal sealed class MainWindow : Form
 {
@@ -33,6 +33,7 @@ internal sealed class MainWindow : Form
 
     private MainWindow()
     {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         api = new HttpClient(new HttpClientHandler { CookieContainer = cookies, AllowAutoRedirect = false });
         api.Timeout = TimeSpan.FromSeconds(15);
         Text = "Ink & Blades";
@@ -207,7 +208,9 @@ internal sealed class MainWindow : Form
         }
         catch (Exception error)
         {
-            if (!IsDisposed) status.Text = error is ServiceError ? error.Message : "无法完成请求，请检查网络后重试。";
+            if (!IsDisposed) status.Text = error is ServiceError ? error.Message :
+                error is TaskCanceledException ? "连接服务器超时，请稍后重试。" :
+                "连接服务器失败：" + error.GetBaseException().Message;
         }
         finally { busy = false; }
     }

@@ -40,6 +40,6 @@ if ($LASTEXITCODE -ne 0) { throw "C# compiler failed with exit code $LASTEXITCOD
 
 $version = [Reflection.AssemblyName]::GetAssemblyName($client).Version.ToString(3)
 $output = Join-Path $dist "Ink-Blades-Native-Setup-$version-x64.exe"
-& $nsis "/DOUTPUT=$output" "/DCLIENT=$client" "/DICON=$icon" "/DVERSION=$version" (Join-Path $source 'installer.nsi')
+& $nsis /INPUTCHARSET UTF8 "/DOUTPUT=$output" "/DCLIENT=$client" "/DICON=$icon" "/DVERSION=$version" (Join-Path $source 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw "NSIS failed with exit code $LASTEXITCODE." }
 Write-Output $output

@@ -1,13 +1,24 @@
-// 客户端热更新清单与静态包分发模块（服务 /api/client/update 与 /client-hot/*）
+// 客户端热更新清单与静态包分发模块（服务 /api/client/update、/client-hot/* 与 /downloads/*）
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
 const hotRoot = resolve(serverDir, 'client-hot');
 const manifestPath = join(hotRoot, 'manifest.json');
 const releasesPath = join(serverDir, 'client-releases.json');
+
+function getDownloadsRoot() {
+  return resolve(process.env.TRID_DOWNLOADS_DIR || join(serverDir, 'downloads'));
+}
+
+const DOWNLOAD_MIME_MAP = {
+  '.exe': 'application/octet-stream',
+  '.msi': 'application/x-msi',
+  '.apk': 'application/vnd.android.package-archive',
+};
 
 const MIME_MAP = {
   '.html': 'text/html; charset=utf-8',
@@ -48,9 +59,37 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
+function detectLocalDownloads() {
+  const result = { windowsExe: '', windowsMsi: '', androidApk: '' };
+  const downloadsRoot = getDownloadsRoot();
+  if (!existsSync(downloadsRoot)) return result;
+  try {
+    const entries = readdirSync(downloadsRoot, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const ext = extname(entry.name).toLowerCase();
+        const mtimeMs = statSync(join(downloadsRoot, entry.name)).mtimeMs;
+        return { name: entry.name, ext, mtimeMs };
+      })
+      .filter((item) => Boolean(DOWNLOAD_MIME_MAP[item.ext]))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+    for (const item of entries) {
+      const urlPath = `/downloads/${encodeURIComponent(item.name)}`;
+      if (item.ext === '.exe' && !result.windowsExe) result.windowsExe = urlPath;
+      else if (item.ext === '.msi' && !result.windowsMsi) result.windowsMsi = urlPath;
+      else if (item.ext === '.apk' && !result.androidApk) result.androidApk = urlPath;
+    }
+  } catch {
+    return result;
+  }
+  return result;
+}
+
 function buildUpdatePayload() {
   const manifest = readJsonSafe(manifestPath);
   const releases = readJsonSafe(releasesPath);
+  const localDownloads = detectLocalDownloads();
   const hotIndexExists = existsSync(join(hotRoot, 'index.html'));
   const enabled = Boolean(manifest && hotIndexExists && typeof manifest.uiVersion === 'string');
 
@@ -71,9 +110,9 @@ function buildUpdatePayload() {
       hash: manifest?.hash || '',
     },
     downloads: {
-      windowsExe: releases?.downloads?.windowsExe || '',
-      windowsMsi: releases?.downloads?.windowsMsi || '',
-      androidApk: releases?.downloads?.androidApk || '',
+      windowsExe: localDownloads.windowsExe || releases?.downloads?.windowsExe || '',
+      windowsMsi: localDownloads.windowsMsi || releases?.downloads?.windowsMsi || '',
+      androidApk: localDownloads.androidApk || releases?.downloads?.androidApk || '',
     },
   };
 }
@@ -150,6 +189,50 @@ export async function clientUpdaterApi(request, url) {
       headers: {
         'Content-Type': contentType,
         'Cache-Control': cacheControl,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  // 分发 /downloads/<filename> 本地安装包文件，严格校验单级文件名与扩展名
+  if (url.pathname === '/downloads' || url.pathname.startsWith('/downloads/')) {
+    let rawName = url.pathname.slice('/downloads'.length).replace(/^\/+/, '');
+    if (!rawName) {
+      return jsonResponse({ error: '缺少安装包文件名。', code: 'NOT_FOUND' }, 404);
+    }
+    try {
+      rawName = decodeURIComponent(rawName);
+    } catch {
+      return jsonResponse({ error: '文件名编码无效。', code: 'INVALID_PATH' }, 400);
+    }
+    if (rawName.includes('\0') || rawName.includes('/') || rawName.includes('\\') || rawName.includes('..')) {
+      return jsonResponse({ error: '非法下载路径。', code: 'FORBIDDEN_PATH' }, 403);
+    }
+    const ext = extname(rawName).toLowerCase();
+    const contentType = DOWNLOAD_MIME_MAP[ext];
+    if (!contentType) {
+      return jsonResponse({ error: '不支持的安装包文件类型。', code: 'FORBIDDEN_FILE_TYPE' }, 403);
+    }
+
+    const downloadsRoot = getDownloadsRoot();
+    const candidate = resolve(downloadsRoot, rawName);
+    if (!candidate.startsWith(downloadsRoot + sep)) {
+      return jsonResponse({ error: '禁止越权访问下载目录。', code: 'FORBIDDEN_PATH' }, 403);
+    }
+    if (!existsSync(candidate) || !statSync(candidate).isFile()) {
+      return jsonResponse({ error: '安装包文件不存在。', code: 'NOT_FOUND' }, 404);
+    }
+
+    const stat = statSync(candidate);
+    const asciiName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_') || `inkblades${ext}`;
+    const body = method === 'HEAD' ? null : Readable.toWeb(createReadStream(candidate));
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(stat.size),
+        'Content-Disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(rawName)}`,
+        'Cache-Control': 'public, max-age=300',
         'X-Content-Type-Options': 'nosniff',
       },
     });

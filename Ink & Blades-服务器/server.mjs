@@ -197,7 +197,8 @@ const server=createServer(async(incoming,outgoing)=>{
       disableLegacyUi &&
       !url.pathname.startsWith('/api/') &&
       !url.pathname.startsWith('/review/api/') &&
-      !url.pathname.startsWith('/client-hot')
+      !url.pathname.startsWith('/client-hot') &&
+      !url.pathname.startsWith('/downloads/')
     ) {
       const acceptsJson = String(incoming.headers.accept || '').includes('application/json');
       if (acceptsJson) {
@@ -239,11 +240,17 @@ const server=createServer(async(incoming,outgoing)=>{
       url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/review') ||
       url.pathname === '/client-hot' ||
-      url.pathname.startsWith('/client-hot/');
+      url.pathname.startsWith('/client-hot/') ||
+      url.pathname === '/downloads' ||
+      url.pathname.startsWith('/downloads/');
     const unifiedWebRes = isSpecialRoute ? null : await serveUnifiedWebUi(request, url);
     const response = unifiedWebRes
       ? unifiedWebRes
-      : url.pathname === '/api/client/update' || url.pathname === '/client-hot' || url.pathname.startsWith('/client-hot/')
+      : url.pathname === '/api/client/update' ||
+          url.pathname === '/client-hot' ||
+          url.pathname.startsWith('/client-hot/') ||
+          url.pathname === '/downloads' ||
+          url.pathname.startsWith('/downloads/')
         ? await clientUpdaterApi(request, url)
         : url.pathname.startsWith('/api/chat/')
           ? await chatEnhancementsApi(session, request, environment, url)

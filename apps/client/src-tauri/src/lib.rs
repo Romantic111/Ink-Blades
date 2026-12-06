@@ -1,7 +1,9 @@
 mod hot_ui;
+#[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
 
+#[cfg(desktop)]
 static QUITTING: AtomicBool = AtomicBool::new(false);
 
 #[cfg(desktop)]

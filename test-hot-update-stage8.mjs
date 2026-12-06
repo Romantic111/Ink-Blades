@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -38,6 +38,8 @@ try {
   assert.equal(meta.hotUpdate.enabled, true);
   assert.equal(meta.hotUpdate.entryUrl, '/client-hot/index.html');
   assert.ok(meta.hotUpdate.hash && meta.hotUpdate.hash.length >= 8);
+  assert.ok(meta.downloads?.windowsExe && meta.downloads.windowsExe.length > 0);
+  assert.ok(meta.downloads?.androidApk && meta.downloads.androidApk.length > 0);
 
   const htmlRes = await fetch(`${base}${meta.hotUpdate.entryUrl}`);
   assert.equal(htmlRes.status, 200);
@@ -55,9 +57,65 @@ try {
     assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256);
   }
 
-  // 2. 路径穿越拦截校验
+  // 2. 路径穿越拦截校验（热更新与安装包下载）
   const travRes = await fetch(`${base}/client-hot/..%2Fserver.mjs`);
   assert.equal(travRes.status, 403);
+  const travDlRes = await fetch(`${base}/downloads/..%2Fserver.mjs`);
+  assert.equal(travDlRes.status, 403);
+  const badExtDlRes = await fetch(`${base}/downloads/test.txt`);
+  assert.equal(badExtDlRes.status, 403);
+
+  // 3. 验证 TRID_DOWNLOADS_DIR 本地安装包自动探测与分流下载
+  const dlDir = mkdtempSync(join(tmpdir(), 'sjd-stage8-dl-'));
+  const dlPort = '18790';
+  const dlBase = `http://127.0.0.1:${dlPort}`;
+  writeFileSync(join(dlDir, 'InkBlades_test.exe'), 'exe-dummy-bytes');
+  writeFileSync(join(dlDir, 'InkBlades_test.apk'), 'apk-dummy-bytes');
+  const dlChild = spawn(process.execPath, ['Ink & Blades-服务器/server.mjs'], {
+    env: {
+      ...process.env,
+      TRID_DATA: dataDir,
+      TRID_PORT: dlPort,
+      TRID_DISABLE_LEGACY_UI: '1',
+      TRID_DOWNLOADS_DIR: dlDir,
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  try {
+    await new Promise((ok, err) => {
+      const timer = setTimeout(() => err(Error('dl server startup timeout')), 8000);
+      dlChild.once('exit', (code) => {
+        clearTimeout(timer);
+        err(Error(`dl server exited ${code}`));
+      });
+      dlChild.stdout.on('data', (chunk) => {
+        if (String(chunk).includes('Local origin ready')) {
+          clearTimeout(timer);
+          ok();
+        }
+      });
+    });
+
+    const dlMeta = await (await fetch(`${dlBase}/api/client/update`)).json();
+    assert.equal(dlMeta.downloads.windowsExe, '/downloads/InkBlades_test.exe');
+    assert.equal(dlMeta.downloads.androidApk, '/downloads/InkBlades_test.apk');
+
+    const apkRes = await fetch(`${dlBase}${dlMeta.downloads.androidApk}`);
+    assert.equal(apkRes.status, 200);
+    assert.ok((apkRes.headers.get('content-disposition') || '').includes('InkBlades_test.apk'));
+    assert.equal(await apkRes.text(), 'apk-dummy-bytes');
+  } finally {
+    if (!dlChild.killed && dlChild.exitCode === null) {
+      const done = new Promise((r) => dlChild.once('exit', r));
+      dlChild.kill();
+      await Promise.race([done, new Promise((r) => setTimeout(r, 2000))]);
+    }
+    try {
+      rmSync(dlDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch {
+      // 忽略清理异常
+    }
+  }
 
   console.log('Stage 8 hot-update server distribution tests PASS');
 } finally {

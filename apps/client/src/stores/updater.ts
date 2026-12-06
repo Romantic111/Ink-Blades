@@ -16,6 +16,17 @@ const HOT_UI_VERSION_KEY = 'ink-blades-hot-ui-version';
 const HOT_UI_HASH_KEY = 'ink-blades-hot-ui-hash';
 const HOT_AUTO_ATTEMPTED_KEY = 'ink-blades-hot-auto-attempted-hash';
 const attemptedAutoHashes = new Set<string>();
+export const CLIENT_RELEASES_URL = 'https://github.com/Romantic111/Ink-Blades/releases';
+
+function resolveClientDownloadUrl(rawUrl?: string): string {
+  const cleaned = (rawUrl || '').trim();
+  if (!cleaned) return '';
+  if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+    return cleaned;
+  }
+  const base = getApiBaseUrl();
+  return `${base}${cleaned.startsWith('/') ? '' : '/'}${cleaned}`;
+}
 
 /** 比较形如 1.0.1 的三段式版本号，a > b 返回 1，a < b 返回 -1，相等返回 0 */
 export function compareSemver(a: string, b: string): number {
@@ -52,6 +63,17 @@ export const useUpdaterStore = defineStore('updater', () => {
   const currentUiVersion = computed(() =>
     uiVersion
   );
+
+  const resolvedDownloads = computed(() => {
+    const raw = remoteInfo.value?.downloads;
+    return {
+      windowsExe: resolveClientDownloadUrl(raw?.windowsExe) || CLIENT_RELEASES_URL,
+      windowsMsi: resolveClientDownloadUrl(raw?.windowsMsi),
+      androidApk: resolveClientDownloadUrl(raw?.androidApk) || CLIENT_RELEASES_URL,
+      nativeVersion: remoteInfo.value?.nativeVersion || nativeVersion.value || '1.0.3',
+      releasesUrl: CLIENT_RELEASES_URL,
+    };
+  });
 
   async function loadStoredHotState(): Promise<void> {
     const [savedVer, savedHash] = await Promise.all([
@@ -225,6 +247,7 @@ export const useUpdaterStore = defineStore('updater', () => {
     applying,
     dismissedBanner,
     remoteInfo,
+    resolvedDownloads,
     available,
     statusMessage,
     checkForUpdate,

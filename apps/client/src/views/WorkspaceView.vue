@@ -6,6 +6,7 @@ import {
   Bell,
   BellOff,
   Check,
+  Download,
   ExternalLink,
   LogOut,
   Pin,
@@ -18,6 +19,8 @@ import {
   X,
 } from 'lucide-vue-next';
 import { openPopoutChatWindow, setDesktopWindowMode } from '@/adapters/desktop';
+import { isTauri } from '@/adapters/runtime';
+import ClientDownloadModal from '@/components/ui/ClientDownloadModal.vue';
 import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-tooltip/FluidTooltipNav.vue';
 import GlassTabMenuNav from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
@@ -77,6 +80,8 @@ const groupDrawerOpen = ref(false);
 const groupMemberFilter = ref('');
 const chatDragActive = ref(false);
 const previewLightbox = ref<{ src: string; filename: string } | null>(null);
+const downloadModalOpen = ref(false);
+const isWebBrowser = !isTauri();
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 const plazaMainRef = ref<InstanceType<typeof PlazaMain> | null>(null);
 const momentsMainRef = ref<InstanceType<typeof MomentsMain> | null>(null);
@@ -379,6 +384,16 @@ onUnmounted(() => {
       </div>
 
       <div class="flex items-center gap-[var(--space-1)]">
+        <AppButton
+          v-if="isWebBrowser"
+          variant="secondary"
+          size="sm"
+          data-testid="web-download-client-btn"
+          @click="downloadModalOpen = true"
+        >
+          <Download class="size-4" />
+          <span class="hidden sm:inline">下载客户端</span>
+        </AppButton>
         <div
           class="w-[60px] shrink-0"
           :title="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
@@ -910,5 +925,8 @@ onUnmounted(() => {
         class="max-h-[80vh] max-w-full rounded-[var(--radius-md)] object-contain shadow-lg"
       />
     </div>
+
+    <!-- 网页端客户端下载弹窗 -->
+    <ClientDownloadModal :open="downloadModalOpen" @close="downloadModalOpen = false" />
   </div>
 </template>

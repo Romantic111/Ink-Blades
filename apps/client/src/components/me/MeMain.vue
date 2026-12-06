@@ -15,11 +15,13 @@ import {
   RefreshCw,
   RotateCcw,
   Server,
+  Smartphone,
   Sparkles,
   Sun,
   Trash2,
 } from 'lucide-vue-next';
 import { sendDesktopNotification } from '@/adapters/desktop';
+import { isTauri } from '@/adapters/runtime';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -47,6 +49,7 @@ const desktop = useDesktopStore();
 const theme = useThemeStore();
 const updater = useUpdaterStore();
 const desktopNoticeStatus = ref('');
+const isWebBrowser = !isTauri();
 
 async function handleToggleAutostart(): Promise<void> {
   if (!desktop.isDesktop()) {
@@ -530,6 +533,38 @@ onMounted(() => {
               >
                 {{ updater.statusMessage }}
               </p>
+
+              <div
+                v-if="isWebBrowser"
+                class="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-[var(--space-1)]"
+                data-testid="me-web-downloads"
+              >
+                <span class="text-[length:var(--text-xs)] text-ink-3">
+                  下载本地安装包以启用自动静默热更新与桌面/手机原生体验：
+                </span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <a
+                    :href="updater.resolvedDownloads.windowsExe"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2 py-1 text-[length:var(--text-xs)] font-medium text-ink-1 no-underline hover:border-accent hover:text-accent"
+                    data-testid="me-download-pc"
+                  >
+                    <Monitor class="size-3.5 text-accent" />
+                    <span>Windows PC (.exe)</span>
+                  </a>
+                  <a
+                    :href="updater.resolvedDownloads.androidApk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2 py-1 text-[length:var(--text-xs)] font-medium text-ink-1 no-underline hover:border-accent hover:text-accent"
+                    data-testid="me-download-android"
+                  >
+                    <Smartphone class="size-3.5 text-accent" />
+                    <span>Android (.apk)</span>
+                  </a>
+                </div>
+              </div>
             </div>
 
             <div class="flex justify-end pt-[var(--space-1)]">

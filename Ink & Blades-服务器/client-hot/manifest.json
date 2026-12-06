@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.5",
+  "uiVersion": "1.0.6",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "13af6816c905d20a",
-  "notes": "移除我的页面重复队伍入口，并统一网页版 UI 与交互为 PC 客户端架构（v1.0.5）",
-  "publishedAt": 1796582860194
+  "hash": "acc6c7c13ffeeac9",
+  "notes": "更新 Android 客户端（含自动静默热更新），并在网页端新增 PC / Android 客户端下载入口（v1.0.6）",
+  "publishedAt": 1796583441581
 }

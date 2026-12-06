@@ -1,6 +1,6 @@
 ﻿param(
     [ValidateSet('msi', 'nsis', 'all')]
-    [string] $Bundles = 'msi'
+    [string] $Bundles = 'all'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -62,10 +62,18 @@ if ($LASTEXITCODE -ne 0) {
     throw "pnpm tauri build failed with exit code $LASTEXITCODE."
 }
 
-$msiSource = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\msi') -Filter '*.msi' -ErrorAction SilentlyContinue | Select-Object -First 1
+$msiSource = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\msi') -Filter '*.msi' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($msiSource) {
     $outMsiDir = Join-Path $clientDir 'src-tauri\target\release\bundle\msi'
     New-Item -ItemType Directory -Force $outMsiDir | Out-Null
     Copy-Item $msiSource.FullName (Join-Path $outMsiDir $msiSource.Name) -Force
     Write-Output "MSI_READY: $(Join-Path $outMsiDir $msiSource.Name)"
+}
+
+$exeSource = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\nsis') -Filter '*.exe' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($exeSource) {
+    $outExeDir = Join-Path $clientDir 'src-tauri\target\release\bundle\nsis'
+    New-Item -ItemType Directory -Force $outExeDir | Out-Null
+    Copy-Item $exeSource.FullName (Join-Path $outExeDir $exeSource.Name) -Force
+    Write-Output "EXE_READY: $(Join-Path $outExeDir $exeSource.Name)"
 }

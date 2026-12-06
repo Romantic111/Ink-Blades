@@ -1,0 +1,124 @@
+# Ink & Blades（三国杀 DIY 社区）
+
+基于 **Node.js + SQLite** 原生服务端内核与 **Tauri 2 + Vue 3 + TypeScript** 双端客户端重构的社区与即时通讯平台。服务端业务模块原样保留，Windows 桌面端与 Android 移动端共用同一套前端界面，通过 `src/adapters/*` 隔离平台差异。
+
+---
+
+## 目录结构
+
+```text
+Ink-Blades/
+├── Ink & Blades-服务器/        # Node HTTP + node:sqlite 服务端与 SQL 迁移 (0000~0021)
+│   ├── server.mjs              # 入口服务（CORS、限流、Bearer 双通道兼容、/health、旧前端下线开关）
+│   ├── site.mjs                # 服务端静态资源与接口内核（默认不打包新客户端）
+│   ├── chat-enhancements.mjs   # 阶段 2/6：撤回、已读回执、@提醒、私聊偏好、聊天图片与文件附件
+│   ├── plaza-enhancements.mjs  # 阶段 3：广场话题、引用转发、举报、元信息聚合
+│   └── moments-api.mjs         # 阶段 4：独立好友朋友圈时间线与摘要（scope='friends'）
+├── apps/client/                # Tauri 2 + Vue 3 + Vite + Pinia + Tailwind v4 + shadcn-vue
+│   ├── src/styles/design-tokens.css  # 全局唯一设计 Token（强调色、中性灰、圆角、8pt 栅格、阴影）
+│   ├── src/adapters/           # http / storage / media / runtime / desktop 平台适配层
+│   ├── src-tauri/              # Rust 桌面托盘、任务栏角标、系统通知、开机自启、多窗口 + Android/iOS 配置
+│   └── scripts/                # build-win.ps1（msi + exe）与 build-android.ps1（签名 apk）
+├── Ink & Blades-前端源码/      # 旧版静态 HTML 页面源码（迁移期兼容）
+├── docs/                       # 阶段 0 接口盘点、页面映射、Tauri 阻塞项排查文档
+├── build-ui.mjs                # 构建解耦脚本（默认仅编译 apps/client）
+└── test-*.mjs                  # 7 套端到端接口与回归测试脚本
+```
+
+---
+
+## 核心功能
+
+1. **消息（QQ 式即时通讯）**
+   - 公共聊天室、群聊、双向好友私聊，列表置顶 / 免打扰 / 未读与 `@` 提醒。
+   - `@tanstack/vue-virtual` 虚拟滚动、2 分钟消息撤回（群主可撤成员消息）、已读回执、群详情与右侧群公告/成员栏。
+   - `Ctrl+V` 截图自动压缩（长边 `<= 1920px`，JPEG `0.85`）、拖拽发送 `<= 2 MB` 文件卡片、独立会话弹出窗口。
+2. **公开广场（贴吧式双栏）**
+   - 全站动态、关注流、收藏、作者专栏、`#话题#` 标签、引用转发、举报、热门话题榜与精选专栏榜。
+3. **私人空间（微信式朋友圈）**
+   - 严格按 `scope='friends'` 与双向好友关系鉴权隔离，不可转发至公开广场；无等级与 UID 噪音，支持图集、点赞与楼中楼图文评论。
+4. **通讯录与个人中心**
+   - 微信式 `A–Z / #` 首字母通讯录与右侧索引栏、好友分组、朋友资料与朋友圈照片预览条；就地红点提醒（无多余通知中心）。
+5. **桌面端原生能力（Windows 10/11）**
+   - `440×520` 紧凑登录小窗（记住头像切换）与 `1280×840` 主窗口动态切换。
+   - 最小化到系统托盘、Windows 任务栏未读角标、桌面通知点击跳转、`Enter` / `Ctrl+Enter` 发送切换、开机自启。
+
+---
+
+## 快速启动
+
+### 1. 环境要求
+- **服务端**：Node.js 22+（内置 `node:sqlite`，`TRID_DATA` 存储数据库）
+- **客户端开发**：Node.js 22+、`pnpm`、Rust 工具链
+- **Windows 安装包**：WiX Tools / NSIS（以及 MSVC 或 `D:\toolchains\xwin` + `llvm`）
+- **Android APK**：JDK 17、Android SDK + NDK、Rust targets `aarch64-linux-android` 与 `armv7-linux-androideabi`
+- **iOS（仅 macOS 可用）**：已预留 `tauri.conf.json` 与 `capabilities` 跨平台配置，可在 macOS 上执行 `pnpm --dir apps/client tauri ios init && pnpm --dir apps/client tauri ios build`
+
+### 2. 启动服务端与客户端开发模式
+
+```powershell
+# 启动服务端（默认监听 127.0.0.1:8765）
+node "Ink & Blades-服务器/server.mjs"
+
+# 启动客户端开发预览（默认 http://127.0.0.1:1420）
+pnpm --dir apps/client dev
+
+# 启动桌面 Tauri 开发窗口
+pnpm --dir apps/client tauri dev
+```
+
+#### 服务端环境变量
+
+| 变量名 | 默认值 | 说明 |
+| --- | --- | --- |
+| `TRID_DATA` | `./data` | SQLite 数据文件目录 |
+| `TRID_HOST` | `127.0.0.1` | 监听地址（真机联调可设为 `0.0.0.0`） |
+| `TRID_PORT` | `8765` | HTTP 监听端口 |
+| `TRID_RATE_LIMIT` | `600` | 单 IP 每分钟 `/api/` 请求上限 |
+| `TRID_LOG` | `0` | 设为 `1` 开启访问日志 |
+| `TRID_DISABLE_LEGACY_UI` | `0` | **旧前端下线开关**：设为 `1` 后所有旧版 HTML 页面返回 `410`，仅保留 `/api/*` 与 `/health` |
+
+### 3. 旧版网页前端下线
+
+确认全部用户已切换至桌面 / 移动客户端后，可通过以下两步彻底下线旧前端：
+
+1. **运行期开关**（推荐先开启灰度观察）：设置 `TRID_DISABLE_LEGACY_UI=1` 重启服务端；访问 `GET /health` 将返回 `legacyUiEnabled: false`，访问旧网页返回 `410`。
+2. **静态资源精简**（不可逆清理 `site.mjs` 内的旧网页静态资源，保留全部后端接口）：
+   ```powershell
+   node build-ui.mjs --minimal-site
+   ```
+
+---
+
+## 打包命令
+
+```powershell
+# 1. 前端独立构建（仅输出 apps/client/dist）
+node build-ui.mjs
+
+# 2. Windows 桌面安装包（同时产出 .msi 与 .exe 安装程序）
+powershell -ExecutionPolicy Bypass -File apps/client/scripts/build-win.ps1 -Bundles all
+
+# 3. Android 通用 APK（aarch64 + armv7，自动对齐并签名）
+powershell -ExecutionPolicy Bypass -File apps/client/scripts/build-android.ps1
+```
+
+Windows 构建产物位于 `apps/client/src-tauri/target/release/bundle/msi/*.msi` 与 `.../nsis/*.exe`；Android 签名产物位于 `apps/client/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-signed.apk`。
+
+---
+
+## 自动化验证
+
+```powershell
+# 类型检查与色值 Token 审计
+pnpm --dir apps/client typecheck
+
+# 运行全套后端回归测试（共 7 套）
+node test-platform.mjs
+node test-bearer.mjs
+node test-chat-stage2.mjs
+node test-plaza-stage3.mjs
+node test-moments-stage4.mjs
+node test-attachments-stage6.mjs
+node test-legacy-switch-stage7.mjs
+```

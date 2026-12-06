@@ -148,6 +148,18 @@ function writeResponseHeaders(outgoing, responseHeaders, corsHeaders) {
 }
 
 const enableAccessLog = process.env.TRID_LOG === '1';
+const disableLegacyUi = process.env.TRID_DISABLE_LEGACY_UI === '1' || process.env.TRID_DISABLE_LEGACY_UI === 'true';
+
+const legacyRetiredHtml = [
+  '<!doctype html>',
+  '<html lang="zh-CN">',
+  '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+  '<title>Ink & Blades</title></head>',
+  '<body style="font-family:system-ui,sans-serif;max-width:560px;margin:48px auto;padding:0 16px;line-height:1.6;">',
+  '<h2>Ink &amp; Blades 旧版网页前端已下线</h2>',
+  '<p>服务端已切换为纯 API 模式，请使用 Ink &amp; Blades Windows / Android 客户端访问。</p>',
+  '</body></html>',
+].join('');
 
 const server=createServer(async(incoming,outgoing)=>{
   const startedAt = Date.now();
@@ -161,6 +173,48 @@ const server=createServer(async(incoming,outgoing)=>{
     if (method === 'OPTIONS') {
       outgoing.writeHead(204, corsHeaders).end();
       if (enableAccessLog) console.log(`[OPTIONS] ${url.pathname} 204 ${Date.now() - startedAt}ms`);
+      return;
+    }
+
+    if (url.pathname === '/health' && (method === 'GET' || method === 'HEAD')) {
+      const payload = JSON.stringify({
+        ok: true,
+        service: 'ink-blades',
+        version: '1.0.0',
+        legacyUiEnabled: !disableLegacyUi,
+      });
+      outgoing.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        ...corsHeaders,
+      });
+      outgoing.end(method === 'HEAD' ? undefined : payload);
+      return;
+    }
+
+    if (
+      disableLegacyUi &&
+      !url.pathname.startsWith('/api/') &&
+      !url.pathname.startsWith('/review/api/')
+    ) {
+      const acceptsJson = String(incoming.headers.accept || '').includes('application/json');
+      if (acceptsJson) {
+        outgoing.writeHead(410, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          ...corsHeaders,
+        }).end(JSON.stringify({
+          error: '旧版网页前端已下线，请使用 Ink & Blades 客户端访问。',
+          code: 'LEGACY_UI_DISABLED',
+        }));
+      } else {
+        outgoing.writeHead(410, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          ...corsHeaders,
+        }).end(legacyRetiredHtml);
+      }
+      if (enableAccessLog) console.log(`[${method}] ${url.pathname} 410 ${Date.now() - startedAt}ms`);
       return;
     }
 

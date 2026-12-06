@@ -409,7 +409,7 @@ onUnmounted(() => {
           </button>
         </nav>
         <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3">
-          v0.6
+          v1.0
         </div>
       </aside>
 

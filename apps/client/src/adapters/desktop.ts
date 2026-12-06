@@ -11,6 +11,17 @@ export function isDesktopTauri(): boolean {
   return true;
 }
 
+/** 切换桌面端主窗口尺寸（P9 登录小窗 440×520 / 主工作区 1280×840） */
+export async function setDesktopWindowMode(mode: 'login' | 'workspace'): Promise<void> {
+  if (!isDesktopTauri()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_window_mode', { mode });
+  } catch {
+    // 忽略窗口调整异常
+  }
+}
+
 /** 更新 Windows 任务栏图标上的未读角标 */
 export async function setTaskbarUnreadBadge(count: number): Promise<void> {
   if (!isDesktopTauri()) return;

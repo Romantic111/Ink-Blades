@@ -11,6 +11,7 @@ const props = withDefaults(
   defineProps<{
     messages: ChatBubbleMessage[];
     conversationKey: string;
+    conversationType?: 'public' | 'group' | 'dm';
     hasMoreOlder?: boolean;
     loadingOlder?: boolean;
     loading?: boolean;
@@ -18,6 +19,7 @@ const props = withDefaults(
     onLoadOlder?: () => Promise<number>;
   }>(),
   {
+    conversationType: 'public',
     hasMoreOlder: false,
     loadingOlder: false,
     loading: false,
@@ -42,19 +44,20 @@ let prevCount = 0;
 let prevLastId = 0;
 let prevConvKey = '';
 
-function formatDateLabel(ts: number): string {
+function formatTimeDivider(ts: number): string {
   const date = new Date(ts);
   const now = new Date();
+  const clock = date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
   const sameDay = (a: Date, b: Date) =>
     a.getFullYear() === b.getFullYear() &&
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate();
 
-  if (sameDay(date, now)) return '今天';
+  if (sameDay(date, now)) return clock;
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameDay(date, yesterday)) return '昨天';
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  if (sameDay(date, yesterday)) return `昨天 ${clock}`;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${clock}`;
 }
 
 function formatClock(ts: number): string {
@@ -63,17 +66,21 @@ function formatClock(ts: number): string {
 
 const rows = computed<VirtualRow[]>(() => {
   const list: VirtualRow[] = [];
-  let lastDay = '';
+  let lastDayKey = '';
+  let lastMsgTs = 0;
   for (const msg of props.messages) {
-    const dayLabel = formatDateLabel(msg.posted);
-    if (dayLabel !== lastDay) {
-      lastDay = dayLabel;
+    const d = new Date(msg.posted);
+    const dayKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const gapExceeded = lastMsgTs > 0 && msg.posted - lastMsgTs > 5 * 60 * 1000;
+    if (dayKey !== lastDayKey || gapExceeded) {
+      lastDayKey = dayKey;
       list.push({
         kind: 'divider',
-        key: `div:${dayLabel}:${msg.id}`,
-        label: dayLabel,
+        key: `div:${msg.id}`,
+        label: formatTimeDivider(msg.posted),
       });
     }
+    lastMsgTs = msg.posted;
     list.push({
       kind: 'message',
       key: `msg:${msg.id}`,
@@ -243,7 +250,7 @@ defineExpose({
               :body="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.body"
               :time="formatClock((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.posted)"
               :mine="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mine"
-              :level="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.level"
+              :show-header="conversationType !== 'dm'"
               :recalled="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.recalled"
               :can-recall="canRecall((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
               :mentions-me="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mentionsMe"

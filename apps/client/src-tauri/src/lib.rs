@@ -149,6 +149,30 @@ fn open_chat_window(
     Ok(())
 }
 
+#[tauri::command]
+fn set_window_mode(app: tauri::AppHandle, mode: String) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        if let Some(window) = app.get_webview_window("main") {
+            if mode == "login" {
+                let _ = window.set_resizable(true);
+                let _ = window.set_min_size(Some(tauri::LogicalSize::new(400.0, 480.0)));
+                let _ = window.set_size(tauri::LogicalSize::new(440.0, 520.0));
+                let _ = window.set_resizable(false);
+                let _ = window.center();
+            } else {
+                let _ = window.set_resizable(true);
+                let _ = window.set_min_size(Some(tauri::LogicalSize::new(360.0, 640.0)));
+                let _ = window.set_size(tauri::LogicalSize::new(1280.0, 840.0));
+                let _ = window.center();
+            }
+        }
+    }
+    #[cfg(not(desktop))]
+    let _ = (app, mode);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -208,7 +232,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_taskbar_badge,
             focus_main_window,
-            open_chat_window
+            open_chat_window,
+            set_window_mode
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ink & Blades application");

@@ -145,12 +145,14 @@ defineExpose({ openComposer });
         </div>
 
         <template v-else>
-          <MomentsPostCard
-            v-for="post in store.posts"
-            :key="post.id"
-            :post="post"
-            @preview-image="openLightbox"
-          />
+          <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
+            <MomentsPostCard
+              v-for="post in store.posts"
+              :key="post.id"
+              :post="post"
+              @preview-image="openLightbox"
+            />
+          </div>
 
           <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">
             <AppButton variant="secondary" :loading="store.loadingMore" @click="store.loadMore()">

@@ -12,7 +12,6 @@ import {
   UserPlus,
 } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
-import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import PostCommentsPanel from './PostCommentsPanel.vue';
@@ -109,11 +108,8 @@ async function handleDeletePost(): Promise<void> {
             <span class="truncate text-[length:var(--text-base)] font-semibold text-ink-1">
               {{ post.nickname }}
             </span>
-            <AppBadge variant="neutral" :label="'Lv' + post.level" />
           </div>
           <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-3">
-            <span>#{{ post.uid }}</span>
-            <span>·</span>
             <time>{{ formatPosted(post.posted) }}</time>
           </div>
         </div>
@@ -260,17 +256,16 @@ async function handleDeletePost(): Promise<void> {
       </button>
     </div>
 
-    <!-- 底部互动栏：点赞 / 评论 / 转发 / 收藏 -->
+    <!-- 底部互动栏：转发 / 评论 / 点赞 / 收藏 -->
     <div class="flex items-center justify-between border-t border-line pt-[var(--space-1)]">
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
-        :class="post.liked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
-        :data-testid="`like-post-btn-${post.id}`"
-        @click="store.toggleLike(post)"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+        :data-testid="`repost-btn-${post.id}`"
+        @click="emit('repost', post)"
       >
-        <Heart class="size-4" :class="post.liked ? 'fill-current' : ''" />
-        <span>{{ post.likes > 0 ? post.likes : '点赞' }}</span>
+        <Repeat2 class="size-4" />
+        <span>{{ repostCount && repostCount > 0 ? repostCount : '转发' }}</span>
       </button>
 
       <button
@@ -286,12 +281,13 @@ async function handleDeletePost(): Promise<void> {
 
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
-        :data-testid="`repost-btn-${post.id}`"
-        @click="emit('repost', post)"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
+        :class="post.liked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
+        :data-testid="`like-post-btn-${post.id}`"
+        @click="store.toggleLike(post)"
       >
-        <Repeat2 class="size-4" />
-        <span>{{ repostCount && repostCount > 0 ? repostCount : '转发' }}</span>
+        <Heart class="size-4" :class="post.liked ? 'fill-current' : ''" />
+        <span>{{ post.likes > 0 ? post.likes : '点赞' }}</span>
       </button>
 
       <button

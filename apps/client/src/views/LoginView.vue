@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { Moon, Server, Sun } from 'lucide-vue-next';
+import { Check, Moon, Plus, Server, Sun, X } from 'lucide-vue-next';
+import { setDesktopWindowMode } from '@/adapters/desktop';
+import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppInput from '@/components/ui/AppInput.vue';
@@ -14,6 +16,8 @@ const auth = useAuthStore();
 const theme = useThemeStore();
 
 const mode = ref<'login' | 'register'>('login');
+const manualAccountMode = ref(false);
+const manageAccountsMode = ref(false);
 const qq = ref('');
 const nickname = ref('');
 const password = ref('');
@@ -23,13 +27,31 @@ const showServerConfig = ref(false);
 const submitError = ref('');
 const fieldErrors = ref<{ qq?: string; nickname?: string; password?: string }>({});
 
+const isRegister = computed(() => mode.value === 'register');
+const showAccountPicker = computed(
+  () => !isRegister.value && !manualAccountMode.value && auth.savedAccounts.length > 0
+);
+
 watchEffect(() => {
-  if (!qq.value && auth.rememberedQq) {
-    qq.value = auth.rememberedQq;
+  if (!qq.value) {
+    qq.value = auth.rememberedQq || auth.savedAccounts[0]?.qq || '';
   }
 });
 
-const isRegister = computed(() => mode.value === 'register');
+function selectSavedAccount(accQq: string): void {
+  qq.value = accQq;
+  manualAccountMode.value = false;
+  submitError.value = '';
+  delete fieldErrors.value.qq;
+}
+
+function enterManualAccountMode(): void {
+  manualAccountMode.value = true;
+  manageAccountsMode.value = false;
+  qq.value = '';
+  password.value = '';
+  submitError.value = '';
+}
 
 function validateField(field: 'qq' | 'nickname' | 'password'): void {
   const schema = isRegister.value ? registerInputSchema : loginInputSchema;
@@ -43,7 +65,7 @@ function validateField(field: 'qq' | 'nickname' | 'password'): void {
     delete fieldErrors.value[field];
     return;
   }
-  const issue = parsed.error.issues.find(i => i.path[0] === field);
+  const issue = parsed.error.issues.find((i) => i.path[0] === field);
   if (issue) {
     fieldErrors.value[field] = issue.message;
   } else {
@@ -53,6 +75,7 @@ function validateField(field: 'qq' | 'nickname' | 'password'): void {
 
 function toggleMode(): void {
   mode.value = isRegister.value ? 'login' : 'register';
+  manageAccountsMode.value = false;
   submitError.value = '';
   fieldErrors.value = {};
 }
@@ -101,32 +124,41 @@ async function onSubmit(): Promise<void> {
     submitError.value = error instanceof Error ? error.message : '操作失败，请稍后重试。';
   }
 }
+
+onMounted(async () => {
+  await Promise.all([setDesktopWindowMode('login'), auth.loadSavedAccounts()]);
+});
 </script>
 
 <template>
-  <div class="flex min-h-full flex-col justify-center bg-canvas px-[var(--space-2)] py-[var(--space-4)]">
-    <div class="mx-auto w-full max-w-[420px] rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-md">
-      <!-- 顶部品牌与主题切换 -->
-      <header class="flex items-center justify-between gap-[var(--space-2)] pb-[var(--space-3)] border-b border-line">
-        <div class="flex items-center gap-[var(--space-1)]">
-          <AppBrandLogo size="md" />
-          <div>
-            <h1 class="m-0 text-[length:var(--text-lg)] leading-[var(--leading-lg)] font-bold text-ink-1">
-              Ink &amp; Blades
-            </h1>
-            <p class="m-0 text-[length:var(--text-xs)] leading-[var(--leading-xs)] text-ink-3">
-              三国杀 DIY 社区 · 双端客户端
-            </p>
-          </div>
+  <!-- P9 QQ 式紧凑登录小窗：居中小窗卡片、极简顶部操作、记住头像选号 + 自动登录 -->
+  <div class="flex min-h-full items-center justify-center bg-canvas px-[var(--space-2)] py-[var(--space-2)]">
+    <div
+      class="flex w-full max-w-[400px] flex-col rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-md"
+      data-testid="login-compact-window"
+    >
+      <!-- 顶部栏（左品牌标，右：注册账号 / 服务器设置 / 主题） -->
+      <header class="flex items-center justify-between gap-[var(--space-1)]">
+        <div class="flex items-center gap-1.5">
+          <AppBrandLogo size="sm" />
+          <span class="text-[length:var(--text-sm)] font-semibold text-ink-2">Ink &amp; Blades</span>
         </div>
         <div class="flex items-center gap-[var(--space-1)]">
+          <button
+            type="button"
+            class="px-1.5 py-1 text-[length:var(--text-xs)] font-medium text-ink-2 hover:text-accent cursor-pointer"
+            data-testid="login-toggle-mode-btn"
+            @click="toggleMode"
+          >
+            {{ isRegister ? '返回登录' : '注册账号' }}
+          </button>
           <AppButton
             variant="ghost"
             size="sm"
             aria-label="配置服务器地址"
             @click="showServerConfig = !showServerConfig"
           >
-            <Server class="size-4" />
+            <Server class="size-3.5" />
           </AppButton>
           <AppButton
             variant="ghost"
@@ -134,41 +166,99 @@ async function onSubmit(): Promise<void> {
             :aria-label="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
             @click="theme.toggleQuickTheme()"
           >
-            <Sun v-if="theme.resolvedTheme === 'dark'" class="size-4" />
-            <Moon v-else class="size-4" />
+            <Sun v-if="theme.resolvedTheme === 'dark'" class="size-3.5" />
+            <Moon v-else class="size-3.5" />
           </AppButton>
         </div>
       </header>
 
-      <!-- 模式切换标题 -->
-      <div class="mt-[var(--space-3)] flex items-baseline justify-between">
-        <h2 class="m-0 text-[length:var(--text-md)] leading-[var(--leading-md)] font-semibold text-ink-1">
-          {{ isRegister ? '注册新账号' : '账号登录' }}
-        </h2>
+      <!-- P9 居中标题 -->
+      <h1 class="mt-[var(--space-3)] mb-0 text-center text-[length:var(--text-lg)] font-bold text-ink-1">
+        <template v-if="isRegister">注册新账号</template>
+        <template v-else-if="showAccountPicker">选择账号登录</template>
+        <template v-else>账号登录</template>
+      </h1>
+
+      <!-- P9 已记住账号圆形头像切换区 -->
+      <div
+        v-if="showAccountPicker"
+        class="mt-[var(--space-3)] flex flex-wrap items-start justify-center gap-[var(--space-3)]"
+        data-testid="login-saved-accounts"
+      >
+        <div
+          v-for="acc in auth.savedAccounts.slice(0, 3)"
+          :key="acc.qq"
+          class="relative flex w-20 flex-col items-center gap-1 text-center"
+        >
+          <button
+            v-if="manageAccountsMode"
+            type="button"
+            class="absolute -top-1 right-2 z-10 flex size-5 items-center justify-center rounded-[var(--radius-full)] border border-line bg-surface text-ink-2 hover:text-accent cursor-pointer"
+            :aria-label="`移除记住账号 ${acc.nickname}`"
+            @click="auth.removeSavedAccount(acc.qq)"
+          >
+            <X class="size-3" />
+          </button>
+
+          <button
+            type="button"
+            class="relative rounded-[var(--radius-full)] p-0.5 transition-transform hover:scale-105 cursor-pointer"
+            :class="qq === acc.qq ? 'ring-2 ring-accent' : ''"
+            :data-testid="`saved-account-${acc.qq}`"
+            @click="selectSavedAccount(acc.qq)"
+          >
+            <AppAvatar
+              size="lg"
+              :src="acc.hasAvatar ? `/api/platform/avatar/${acc.uid}` : null"
+              :has-image="acc.hasAvatar"
+              :name="acc.nickname"
+            />
+            <span
+              v-if="qq === acc.qq"
+              class="absolute -right-0.5 bottom-0 flex size-5 items-center justify-center rounded-[var(--radius-full)] bg-accent text-accent-ink shadow-sm"
+            >
+              <Check class="size-3" />
+            </span>
+          </button>
+
+          <span class="max-w-full truncate text-[length:var(--text-sm)] font-medium text-ink-1">
+            {{ acc.nickname }}
+          </span>
+          <span class="max-w-full truncate text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+            {{ acc.qq }}
+          </span>
+        </div>
+
         <button
           type="button"
-          class="text-[length:var(--text-sm)] font-medium text-accent hover:underline cursor-pointer"
-          @click="toggleMode"
+          class="flex w-20 flex-col items-center gap-1 text-center text-ink-2 hover:text-accent cursor-pointer"
+          data-testid="login-other-account-btn"
+          @click="enterManualAccountMode"
         >
-          {{ isRegister ? '已有账号？去登录' : '注册新账号' }}
+          <span class="flex size-12 items-center justify-center rounded-[var(--radius-full)] border border-line bg-subtle">
+            <Plus class="size-5" />
+          </span>
+          <span class="text-[length:var(--text-xs)]">添加账号</span>
         </button>
       </div>
 
-      <!-- 表单（严格遵循无障碍与自动填充规范） -->
-      <form class="mt-[var(--space-2)] flex flex-col gap-[var(--space-2)]" novalidate @submit.prevent="onSubmit">
-        <AppInput
-          v-model="qq"
-          name="qq"
-          label="QQ 号"
-          type="text"
-          inputmode="numeric"
-          autocomplete="username"
-          enterkeyhint="next"
-          placeholder="请输入 5–20 位 QQ 号"
-          required
-          :error="fieldErrors.qq"
-          @blur="validateField('qq')"
-        />
+      <!-- 表单区 -->
+      <form class="mt-[var(--space-3)] flex flex-col gap-[var(--space-2)]" novalidate @submit.prevent="onSubmit">
+        <div v-show="!showAccountPicker">
+          <AppInput
+            v-model="qq"
+            name="qq"
+            label="QQ 号"
+            type="text"
+            inputmode="numeric"
+            autocomplete="username"
+            enterkeyhint="next"
+            placeholder="请输入 5–20 位 QQ 号"
+            required
+            :error="fieldErrors.qq"
+            @blur="validateField('qq')"
+          />
+        </div>
 
         <AppInput
           v-if="isRegister"
@@ -192,7 +282,7 @@ async function onSubmit(): Promise<void> {
           type="password"
           :autocomplete="isRegister ? 'new-password' : 'current-password'"
           enterkeyhint="done"
-          placeholder="请输入 8–128 位密码"
+          placeholder="请输入密码（8–128 位）"
           required
           :error="fieldErrors.password"
           @blur="validateField('password')"
@@ -213,23 +303,47 @@ async function onSubmit(): Promise<void> {
           </p>
         </div>
 
-        <label class="flex items-center gap-[var(--space-1)] text-[length:var(--text-sm)] text-ink-2 select-none cursor-pointer">
-          <input v-model="remember" type="checkbox" class="size-4 rounded-[var(--radius-sm)]" />
-          <span>记住登录状态（30 天 Bearer 令牌持久化）</span>
+        <label class="flex items-center justify-center gap-1.5 pt-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 select-none cursor-pointer">
+          <input v-model="remember" type="checkbox" class="size-3.5 rounded-[var(--radius-sm)]" />
+          <span>自动登录</span>
         </label>
 
         <p
           v-if="submitError"
           role="alert"
-          class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-sm)] text-accent"
+          class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-[var(--space-2)] py-[var(--space-1)] text-center text-[length:var(--text-xs)] text-accent"
         >
           {{ submitError }}
         </p>
 
         <AppButton type="submit" size="lg" block :loading="auth.loading">
-          {{ isRegister ? '注册并进入 Ink & Blades' : '登录 Ink & Blades' }}
+          {{ isRegister ? '注册并登录' : '登录' }}
         </AppButton>
       </form>
+
+      <!-- P9 底部辅链：其他登录方式 | 账号管理 -->
+      <footer
+        v-if="!isRegister"
+        class="mt-[var(--space-2)] flex items-center justify-center gap-3 text-[length:var(--text-xs)] text-accent"
+      >
+        <button
+          type="button"
+          class="hover:underline cursor-pointer"
+          @click="manualAccountMode ? (manualAccountMode = false) : enterManualAccountMode()"
+        >
+          {{ manualAccountMode && auth.savedAccounts.length ? '返回头像选号' : '其他登录方式' }}
+        </button>
+        <template v-if="auth.savedAccounts.length">
+          <span class="text-line">|</span>
+          <button
+            type="button"
+            class="hover:underline cursor-pointer"
+            @click="manageAccountsMode = !manageAccountsMode"
+          >
+            {{ manageAccountsMode ? '完成管理' : '账号管理' }}
+          </button>
+        </template>
+      </footer>
     </div>
   </div>
 </template>

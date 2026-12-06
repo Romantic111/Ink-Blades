@@ -50,8 +50,8 @@ watch(
   />
   <div
     v-else
-    class="flex size-full min-h-24 items-center justify-center bg-subtle text-[length:var(--text-xs)] text-ink-3"
+    class="flex size-full min-h-12 items-center justify-center bg-subtle text-[length:var(--text-xs)] text-ink-3"
   >
-    {{ loading ? '加载图片...' : '图片不可用' }}
+    {{ loading ? '加载中' : '不可用' }}
   </div>
 </template>

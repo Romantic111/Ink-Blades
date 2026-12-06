@@ -11,6 +11,7 @@ const props = withDefaults(
     time: string;
     mine?: boolean;
     level?: number;
+    showHeader?: boolean;
     recalled?: boolean;
     canRecall?: boolean;
     mentionsMe?: boolean;
@@ -20,6 +21,7 @@ const props = withDefaults(
   {
     mine: false,
     level: undefined,
+    showHeader: true,
     recalled: false,
     canRecall: false,
     mentionsMe: false,
@@ -41,34 +43,35 @@ const imageSrcMap = reactive<Record<number, string>>({});
 const imageFailedMap = reactive<Record<number, boolean>>({});
 const downloadingId = ref<number | null>(null);
 
-type BodyPart =
-  | { kind: 'text'; text: string; isMention: boolean }
+type TextSegment = { text: string; isMention: boolean };
+type AttachmentSegment =
   | { kind: 'image'; id: number; filename: string }
   | { kind: 'file'; id: number; filename: string; size: number };
 
 const TOKEN_RE = /(\[\[img:\d+:[^\]]+\]\]|\[\[file:\d+:[^\]:]+:\d+\]\])/g;
 
-function splitTextMentions(text: string): BodyPart[] {
+function splitTextMentions(text: string): TextSegment[] {
   if (!text) return [];
   return text
     .split(/(@[^\s@]{1,24})/g)
     .filter((p) => p.length > 0)
     .map((p) => ({
-      kind: 'text',
       text: p,
       isMention: p.startsWith('@') && p.length > 1,
     }));
 }
 
-/** 安全切分正文中的 @昵称、图片附件 token 与文件卡片 token，禁止拼接 HTML 字符串 */
-const bodyParts = computed<BodyPart[]>(() => {
-  const parts: BodyPart[] = [];
+/** 拆分正文文本与独立展示的图片/文件附件，附件卡片脱离彩色气泡外框直接显示 */
+const parsedBody = computed<{ textSegments: TextSegment[]; attachments: AttachmentSegment[] }>(() => {
+  const rawTextChunks: string[] = [];
+  const attachments: AttachmentSegment[] = [];
   const chunks = props.body.split(TOKEN_RE);
+
   for (const chunk of chunks) {
     if (!chunk) continue;
     const imgMatch = chunk.match(/^\[\[img:(\d+):([^\]]+)\]\]$/);
     if (imgMatch) {
-      parts.push({
+      attachments.push({
         kind: 'image',
         id: Number(imgMatch[1]),
         filename: imgMatch[2],
@@ -77,7 +80,7 @@ const bodyParts = computed<BodyPart[]>(() => {
     }
     const fileMatch = chunk.match(/^\[\[file:(\d+):([^\]:]+):(\d+)\]\]$/);
     if (fileMatch) {
-      parts.push({
+      attachments.push({
         kind: 'file',
         id: Number(fileMatch[1]),
         filename: fileMatch[2],
@@ -85,15 +88,18 @@ const bodyParts = computed<BodyPart[]>(() => {
       });
       continue;
     }
-    parts.push(...splitTextMentions(chunk));
+    rawTextChunks.push(chunk);
   }
-  return parts;
+
+  const cleanText = rawTextChunks.join('').trim();
+  const textSegments = cleanText ? splitTextMentions(cleanText) : [];
+  return { textSegments, attachments };
 });
 
 watch(
-  bodyParts,
-  (parts) => {
-    for (const part of parts) {
+  () => parsedBody.value.attachments,
+  (attachments) => {
+    for (const part of attachments) {
       if (part.kind !== 'image') continue;
       if (imageSrcMap[part.id] || imageFailedMap[part.id]) continue;
       void fetchAuthorizedMedia(`/api/chat/attachment/${part.id}`).then((url) => {
@@ -144,7 +150,7 @@ function handleCopy(): void {
     </span>
   </div>
 
-  <!-- 正常消息气泡 -->
+  <!-- 正常消息气泡（群聊/大厅仅在对方消息上方展示昵称，私聊不重复展示昵称与等级） -->
   <div
     v-else
     class="group flex items-start gap-[var(--space-1)]"
@@ -153,64 +159,82 @@ function handleCopy(): void {
     <slot name="avatar" />
     <div class="flex max-w-[78%] flex-col gap-[var(--space-half)]" :class="mine ? 'items-end' : 'items-start'">
       <div
+        v-if="showHeader && !mine"
         class="flex items-center gap-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3"
-        :class="mine ? 'flex-row-reverse' : 'flex-row'"
+        data-testid="chat-bubble-sender"
       >
         <span class="font-medium text-ink-2">{{ sender }}</span>
-        <AppBadge v-if="level" variant="neutral" :label="'Lv' + level" />
-        <AppBadge v-if="mentionsMe && !mine" variant="accent" label="@了我" />
-        <time>{{ time }}</time>
+        <AppBadge v-if="mentionsMe" variant="accent" label="@了我" />
       </div>
 
       <div class="flex items-end gap-[var(--space-1)]" :class="mine ? 'flex-row-reverse' : 'flex-row'">
-        <div
-          class="rounded-[var(--radius-md)] px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] whitespace-pre-wrap break-words space-y-[var(--space-1)]"
-          :class="[
-            mine
-              ? 'bg-accent text-accent-ink shadow-sm'
-              : mentionsMe
-                ? 'bg-surface text-ink-1 border border-accent shadow-sm'
-                : 'bg-surface text-ink-1 border border-line shadow-sm',
-          ]"
-        >
-          <template v-for="(part, idx) in bodyParts" :key="idx">
-            <div v-if="part.kind === 'image'" class="pt-[var(--space-half)]" data-testid="chat-bubble-image">
+        <div class="flex flex-col gap-[var(--space-1)]" :class="mine ? 'items-end' : 'items-start'">
+          <!-- 纯文本消息气泡（仅含正文时渲染彩色/白底气泡） -->
+          <div
+            v-if="parsedBody.textSegments.length > 0"
+            class="rounded-[var(--radius-md)] px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] whitespace-pre-wrap break-words"
+            :class="[
+              mine
+                ? 'bg-accent text-accent-ink shadow-sm'
+                : mentionsMe
+                  ? 'bg-surface text-ink-1 border border-accent shadow-sm'
+                  : 'bg-surface text-ink-1 border border-line shadow-sm',
+            ]"
+          >
+            <template v-for="(seg, idx) in parsedBody.textSegments" :key="idx">
+              <span
+                v-if="seg.isMention"
+                :class="
+                  mine
+                    ? 'font-semibold underline underline-offset-2'
+                    : 'rounded-[var(--radius-sm)] bg-accent-soft px-1 font-semibold text-accent'
+                "
+              >{{ seg.text }}</span>
+              <template v-else>{{ seg.text }}</template>
+            </template>
+          </div>
+
+          <!-- 独立图片与文件卡片（不套红色/气泡外框，直接清晰呈现） -->
+          <template v-for="part in parsedBody.attachments" :key="`${part.kind}-${part.id}`">
+            <div v-if="part.kind === 'image'" data-testid="chat-bubble-image">
               <button
                 v-if="imageSrcMap[part.id]"
                 type="button"
-                class="block overflow-hidden rounded-[var(--radius-sm)] border border-line bg-canvas cursor-pointer"
+                class="block overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface shadow-sm cursor-pointer"
                 :title="part.filename"
                 @click="emit('previewImage', { src: imageSrcMap[part.id], filename: part.filename })"
               >
                 <img
                   :src="imageSrcMap[part.id]"
                   :alt="part.filename"
-                  class="max-h-56 max-w-64 object-contain"
+                  class="max-h-60 max-w-64 object-contain"
                 />
               </button>
               <span
                 v-else-if="imageFailedMap[part.id]"
-                class="inline-block rounded-[var(--radius-sm)] bg-subtle px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3"
+                class="inline-block rounded-[var(--radius-sm)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3"
               >
                 [图片加载失败：{{ part.filename }}]
               </span>
               <span
                 v-else
-                class="inline-block rounded-[var(--radius-sm)] bg-subtle px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3"
+                class="inline-block rounded-[var(--radius-sm)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3"
               >
                 正在加载图片...
               </span>
             </div>
 
             <div
-              v-else-if="part.kind === 'file'"
-              class="flex min-w-52 items-center justify-between gap-[var(--space-2)] rounded-[var(--radius-sm)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-1)] text-ink-1"
+              v-else
+              class="flex min-w-56 items-center justify-between gap-[var(--space-2)] rounded-[var(--radius-md)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-2)] text-ink-1 shadow-sm"
               data-testid="chat-bubble-file"
             >
               <div class="flex min-w-0 items-center gap-[var(--space-1)]">
-                <FileText class="size-4 shrink-0 text-accent" />
+                <div class="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-subtle text-accent">
+                  <FileText class="size-5" />
+                </div>
                 <div class="min-w-0">
-                  <div class="truncate text-[length:var(--text-sm)] font-medium">{{ part.filename }}</div>
+                  <div class="truncate text-[length:var(--text-sm)] font-medium text-ink-1">{{ part.filename }}</div>
                   <div class="text-[length:var(--text-xs)] text-ink-3">{{ formatFileSize(part.size) }}</div>
                 </div>
               </div>
@@ -224,16 +248,6 @@ function handleCopy(): void {
                 <span>{{ downloadingId === part.id ? '下载中' : '下载' }}</span>
               </button>
             </div>
-
-            <span
-              v-else-if="part.isMention"
-              :class="
-                mine
-                  ? 'font-semibold underline underline-offset-2'
-                  : 'rounded-[var(--radius-sm)] bg-accent-soft px-1 font-semibold text-accent'
-              "
-            >{{ part.text }}</span>
-            <template v-else>{{ part.text }}</template>
           </template>
         </div>
 

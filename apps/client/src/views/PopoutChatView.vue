@@ -147,6 +147,7 @@ onUnmounted(() => {
       v-if="store.activeConversation"
       :messages="store.messages"
       :conversation-key="store.activeConversation.key"
+      :conversation-type="store.activeConversation.type"
       :has-more-older="store.hasMoreOlder"
       :loading-older="store.loadingOlder"
       :loading="store.loadingMessages"

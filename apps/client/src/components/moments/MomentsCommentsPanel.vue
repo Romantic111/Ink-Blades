@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue';
 import { CornerDownRight, ImagePlus, Send, Trash2, X } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
-import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import type { FeedComment } from '@/api/schemas';
@@ -172,7 +171,6 @@ async function handleSubmit(): Promise<void> {
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
             <span class="font-semibold text-ink-1">{{ c.nickname }}</span>
-            <AppBadge variant="neutral" :label="'Lv' + c.level" />
             <span v-if="c.replyToNickname" class="text-ink-3">
               回复 <strong class="font-medium text-ink-2">@{{ c.replyToNickname }}</strong>
             </span>

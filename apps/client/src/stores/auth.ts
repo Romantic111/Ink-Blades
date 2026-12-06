@@ -9,15 +9,62 @@ import type { PlatformUser } from '@/api/schemas';
 const TOKEN_KEY = 'ink-blades-auth-token';
 const SERVER_URL_KEY = 'ink-blades-server-url';
 const REMEMBERED_QQ_KEY = 'ink-blades-remembered-qq';
+const SAVED_ACCOUNTS_KEY = 'ink-blades-saved-accounts';
+
+export interface SavedAccountItem {
+  qq: string;
+  uid: number;
+  nickname: string;
+  hasAvatar: boolean;
+}
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<PlatformUser | null>(null);
   const token = ref<string | null>(null);
   const serverUrl = ref<string>(getApiBaseUrl());
   const rememberedQq = ref<string>('');
+  const savedAccounts = ref<SavedAccountItem[]>([]);
   const avatarVersion = ref(0);
   const initialized = ref(false);
   const loading = ref(false);
+
+  async function loadSavedAccounts(): Promise<void> {
+    const raw = await getStoredItem(SAVED_ACCOUNTS_KEY);
+    if (!raw) {
+      savedAccounts.value = [];
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        savedAccounts.value = parsed.filter(
+          (item): item is SavedAccountItem =>
+            Boolean(item && typeof item.qq === 'string' && typeof item.uid === 'number' && typeof item.nickname === 'string')
+        );
+      }
+    } catch {
+      savedAccounts.value = [];
+    }
+  }
+
+  async function upsertSavedAccount(account: SavedAccountItem): Promise<void> {
+    const next = [account, ...savedAccounts.value.filter((a) => a.qq !== account.qq)].slice(0, 6);
+    savedAccounts.value = next;
+    await setStoredItem(SAVED_ACCOUNTS_KEY, JSON.stringify(next));
+  }
+
+  async function removeSavedAccount(qq: string): Promise<void> {
+    savedAccounts.value = savedAccounts.value.filter((a) => a.qq !== qq);
+    await setStoredItem(SAVED_ACCOUNTS_KEY, JSON.stringify(savedAccounts.value));
+    if (rememberedQq.value === qq) {
+      rememberedQq.value = savedAccounts.value[0]?.qq ?? '';
+      if (rememberedQq.value) {
+        await setStoredItem(REMEMBERED_QQ_KEY, rememberedQq.value);
+      } else {
+        await removeStoredItem(REMEMBERED_QQ_KEY);
+      }
+    }
+  }
 
   onUnauthorized(() => {
     void clearLocalAuth();
@@ -52,6 +99,7 @@ export const useAuthStore = defineStore('auth', () => {
       if (savedQq) {
         rememberedQq.value = savedQq;
       }
+      await loadSavedAccounts();
       const savedToken = await getStoredItem(TOKEN_KEY);
       if (!savedToken) {
         user.value = null;
@@ -105,6 +153,12 @@ export const useAuthStore = defineStore('auth', () => {
         throw new Error('登录状态校验失败，请重试。');
       }
       user.value = session.user;
+      await upsertSavedAccount({
+        qq: payload.qq,
+        uid: session.user.uid,
+        nickname: session.user.nickname,
+        hasAvatar: Boolean(session.user.hasAvatar),
+      });
     } finally {
       loading.value = false;
     }
@@ -144,6 +198,12 @@ export const useAuthStore = defineStore('auth', () => {
         throw new Error('注册后会话校验失败，请重试。');
       }
       user.value = session.user;
+      await upsertSavedAccount({
+        qq: payload.qq,
+        uid: session.user.uid,
+        nickname: session.user.nickname,
+        hasAvatar: Boolean(session.user.hasAvatar),
+      });
     } finally {
       loading.value = false;
     }
@@ -175,10 +235,13 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     serverUrl,
     rememberedQq,
+    savedAccounts,
     avatarVersion,
     initialized,
     loading,
     updateServerUrl,
+    loadSavedAccounts,
+    removeSavedAccount,
     restoreSession,
     refreshSession,
     login,

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   ArrowLeft,
-  Camera,
   Check,
+  ChevronRight,
   MessageSquare,
   Plus,
   Search,
@@ -13,11 +13,14 @@ import {
   Users,
   X,
 } from 'lucide-vue-next';
+import { platformApi } from '@/api/client';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import { useContactsStore, type ContactsSection } from '@/stores/contacts';
 import { useNotificationsStore } from '@/stores/notifications';
+import { CONTACT_INDEX_LETTERS, groupFriendsAlphabetically } from '@/utils/contactSort';
 
 const emit = defineEmits<{
   openDm: [uid: number];
@@ -32,6 +35,9 @@ const directUidInput = ref('');
 const actionMessage = ref('');
 const confirmRemoveUid = ref<number | null>(null);
 const mobileNewCat = ref('');
+const profileMomentsThumbs = ref<string[]>([]);
+const profileMomentsSnippet = ref('');
+const loadingProfileMoments = ref(false);
 
 const mobileSections: Array<{ key: ContactsSection; label: string }> = [
   { key: 'friends', label: '好友' },
@@ -39,6 +45,16 @@ const mobileSections: Array<{ key: ContactsSection; label: string }> = [
   { key: 'groups', label: '群聊' },
   { key: 'discover', label: '找人' },
 ];
+
+const groupedFriends = computed(() => groupFriendsAlphabetically(store.filteredFriends));
+const presentLetters = computed(() => new Set(groupedFriends.value.map((g) => g.letter)));
+
+function scrollToLetter(letter: string): void {
+  const target = document.getElementById(`contact-letter-${letter}`);
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
 
 async function handleDirectAdd(): Promise<void> {
   const uid = Number(directUidInput.value.trim());
@@ -83,6 +99,36 @@ async function handleFriendCategoryChange(uid: number, event: Event): Promise<vo
 }
 
 watch(
+  () => store.selectedProfile,
+  async (profile) => {
+    confirmRemoveUid.value = null;
+    profileMomentsThumbs.value = [];
+    profileMomentsSnippet.value = '';
+    if (!profile || profile.friendState !== 'friends') return;
+    loadingProfileMoments.value = true;
+    try {
+      const res = await platformApi.getMomentsTimeline({ author: profile.uid });
+      const thumbs: string[] = [];
+      for (const post of res.posts) {
+        for (const img of post.images) {
+          thumbs.push(img);
+          if (thumbs.length >= 4) break;
+        }
+        if (thumbs.length >= 4) break;
+      }
+      profileMomentsThumbs.value = thumbs;
+      const latestText = res.posts.find((p) => p.body.trim())?.body.trim() ?? '';
+      profileMomentsSnippet.value = latestText;
+    } catch {
+      profileMomentsThumbs.value = [];
+    } finally {
+      loadingProfileMoments.value = false;
+    }
+  },
+  { immediate: true }
+);
+
+watch(
   () => store.activeSection,
   (sec) => {
     if (sec === 'requests' && notifications.friendUnread > 0) {
@@ -107,17 +153,17 @@ onMounted(() => {
           v-if="store.selectedProfile"
           variant="ghost"
           size="sm"
+          aria-label="返回通讯录"
           @click="store.closeProfile()"
         >
           <ArrowLeft class="size-4" />
-          <span>返回</span>
         </AppButton>
         <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
-          <template v-if="store.selectedProfile">用户档案</template>
+          <template v-if="store.selectedProfile">朋友资料</template>
           <template v-else-if="store.activeSection === 'requests'">新朋友与群聊邀请</template>
           <template v-else-if="store.activeSection === 'groups'">已加入群聊</template>
           <template v-else-if="store.activeSection === 'discover'">找人 / 添加好友</template>
-          <template v-else>好友通讯录</template>
+          <template v-else>通讯录</template>
         </h2>
       </div>
 
@@ -166,20 +212,20 @@ onMounted(() => {
       </button>
     </div>
 
-    <!-- 主内容区 -->
-    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)]">
-      <div class="mx-auto max-w-3xl space-y-[var(--space-2)]">
+    <!-- 主内容区（P3 右侧字母索引 + 内容滚动区） -->
+    <div class="relative min-h-0 flex-1 overflow-y-auto p-[var(--space-2)]">
+      <div class="mx-auto max-w-2xl space-y-[var(--space-2)]">
         <p v-if="store.error" class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent">
           {{ store.error }}
         </p>
 
-        <!-- 用户档案详情 -->
+        <!-- P2：微信式朋友资料页（顶部头像+昵称、朋友资料/标签、朋友圈照片墙入口、底部居中发消息） -->
         <div
           v-if="store.selectedProfile"
-          class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-sm space-y-[var(--space-3)]"
+          class="space-y-[var(--space-2)]"
           data-testid="contacts-profile-card"
         >
-          <div class="flex flex-wrap items-center justify-between gap-[var(--space-2)]">
+          <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-sm">
             <div class="flex items-center gap-[var(--space-2)]">
               <AppAvatar
                 size="lg"
@@ -187,84 +233,139 @@ onMounted(() => {
                 :has-image="store.selectedProfile.hasAvatar"
                 :name="store.selectedProfile.nickname"
               />
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <h3 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">
-                    {{ store.selectedProfile.nickname }}
-                  </h3>
-                  <AppBadge variant="accent" :label="'Lv' + store.selectedProfile.level" />
-                </div>
-                <p class="mt-0.5 mb-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
-                  UID #{{ store.selectedProfile.uid }}
+              <div class="min-w-0 space-y-0.5">
+                <h3 class="m-0 truncate text-[length:var(--text-lg)] font-bold text-ink-1">
+                  {{ store.selectedProfile.nickname }}
+                </h3>
+                <p class="m-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                  账号 UID：{{ store.selectedProfile.uid }}
                 </p>
               </div>
             </div>
+          </section>
 
-            <div class="flex flex-wrap items-center gap-[var(--space-1)]">
-              <AppButton
-                :variant="store.selectedProfile.following ? 'secondary' : 'ghost'"
-                size="sm"
-                @click="store.toggleFollowProfile(store.selectedProfile.uid, store.selectedProfile.following)"
-              >
-                <UserCheck v-if="store.selectedProfile.following" class="size-4 text-accent" />
-                <UserPlus v-else class="size-4" />
-                <span>{{ store.selectedProfile.following ? '已关注' : '关注' }}</span>
-              </AppButton>
+          <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
+            <!-- 分组标签与关注关系 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-[var(--space-3)] py-[var(--space-2)]">
+              <span class="w-20 shrink-0 text-[length:var(--text-sm)] text-ink-1">朋友分组</span>
+              <div class="flex flex-1 flex-wrap items-center justify-between gap-2">
+                <select
+                  v-if="store.selectedProfile.friendState === 'friends'"
+                  :value="store.acceptedFriends.find((f) => f.uid === store.selectedProfile?.uid)?.categoryId ?? ''"
+                  aria-label="移动好友分组"
+                  :data-testid="`friend-category-select-${store.selectedProfile.uid}`"
+                  class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1"
+                  @change="handleFriendCategoryChange(store.selectedProfile.uid, $event)"
+                >
+                  <option value="">未分组</option>
+                  <option v-for="c in store.categories" :key="c.id" :value="String(c.id)">
+                    {{ c.name }}
+                  </option>
+                </select>
+                <span v-else class="text-[length:var(--text-sm)] text-ink-3">非好友关系</span>
 
-              <template v-if="store.selectedProfile.friendState === 'friends'">
-                <AppButton size="sm" @click="emit('openDm', store.selectedProfile.uid)">
-                  <MessageSquare class="size-4" />
-                  <span>发消息</span>
-                </AppButton>
-                <AppButton variant="secondary" size="sm" @click="emit('openMoments', store.selectedProfile.uid)">
-                  <Camera class="size-4" />
-                  <span>Ta的朋友圈</span>
-                </AppButton>
-              </template>
-              <AppButton
-                v-else-if="store.selectedProfile.friendState === 'incoming'"
-                size="sm"
-                @click="store.acceptFriendRequest(store.selectedProfile.uid)"
-              >
-                <Check class="size-4" />
-                <span>接受好友请求</span>
-              </AppButton>
-              <AppButton
-                v-else-if="store.selectedProfile.friendState === 'outgoing'"
-                variant="secondary"
-                size="sm"
-                disabled
-              >
-                已发送好友申请
-              </AppButton>
-              <AppButton
-                v-else
-                size="sm"
-                @click="store.sendFriendRequest(store.selectedProfile.uid)"
-              >
-                <UserPlus class="size-4" />
-                <span>加为好友</span>
-              </AppButton>
+                <div class="flex items-center gap-1.5">
+                  <AppButton
+                    :variant="store.selectedProfile.following ? 'secondary' : 'ghost'"
+                    size="sm"
+                    @click="store.toggleFollowProfile(store.selectedProfile.uid, store.selectedProfile.following)"
+                  >
+                    <UserCheck v-if="store.selectedProfile.following" class="size-3.5 text-accent" />
+                    <UserPlus v-else class="size-3.5" />
+                    <span>{{ store.selectedProfile.following ? '已关注' : '关注' }}</span>
+                  </AppButton>
+                  <AppButton
+                    v-if="store.selectedProfile.friendState === 'friends'"
+                    :variant="confirmRemoveUid === store.selectedProfile.uid ? 'danger' : 'ghost'"
+                    size="sm"
+                    @click="handleRemoveFriend(store.selectedProfile.uid)"
+                  >
+                    <UserMinus class="size-3.5" />
+                    <span>{{ confirmRemoveUid === store.selectedProfile.uid ? '确认删除' : '删除' }}</span>
+                  </AppButton>
+                </div>
+              </div>
             </div>
-          </div>
 
-          <div class="grid grid-cols-3 gap-[var(--space-2)] border-t border-line pt-[var(--space-2)] text-center">
-            <div class="rounded-[var(--radius-sm)] bg-canvas p-[var(--space-2)]">
-              <div class="text-[length:var(--text-lg)] font-bold text-ink-1">{{ store.selectedProfile.postsCount }}</div>
-              <div class="text-[length:var(--text-xs)] text-ink-3">公开动态</div>
+            <!-- P2 朋友圈照片横排预览入口 -->
+            <button
+              v-if="store.selectedProfile.friendState === 'friends'"
+              type="button"
+              class="flex w-full items-center gap-[var(--space-2)] px-[var(--space-3)] py-[var(--space-2)] text-left hover:bg-subtle transition-colors cursor-pointer"
+              data-testid="profile-moments-row"
+              @click="emit('openMoments', store.selectedProfile.uid)"
+            >
+              <span class="w-20 shrink-0 text-[length:var(--text-sm)] text-ink-1">朋友圈</span>
+              <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                <template v-if="profileMomentsThumbs.length">
+                  <AppMediaImage
+                    v-for="thumb in profileMomentsThumbs"
+                    :key="thumb"
+                    :src="thumb"
+                    alt="朋友圈照片"
+                    img-class="size-12 shrink-0 rounded-[var(--radius-sm)] border border-line object-cover"
+                  />
+                </template>
+                <span v-else-if="loadingProfileMoments" class="text-[length:var(--text-xs)] text-ink-3">
+                  加载中...
+                </span>
+                <span v-else class="truncate text-[length:var(--text-xs)] text-ink-3">
+                  {{ profileMomentsSnippet || '查看 Ta 的私人朋友圈' }}
+                </span>
+              </div>
+              <ChevronRight class="size-4 shrink-0 text-ink-3" />
+            </button>
+
+            <!-- 公开动态统计摘要 -->
+            <div class="flex items-center justify-between px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--text-sm)]">
+              <span class="w-20 shrink-0 text-ink-1">社区资料</span>
+              <span class="flex-1 text-[length:var(--text-xs)] text-ink-2">
+                公开动态 {{ store.selectedProfile.postsCount }} · 粉丝 {{ store.selectedProfile.followersCount }} · 关注 {{ store.selectedProfile.followingCount }}
+              </span>
             </div>
-            <div class="rounded-[var(--radius-sm)] bg-canvas p-[var(--space-2)]">
-              <div class="text-[length:var(--text-lg)] font-bold text-ink-1">{{ store.selectedProfile.followersCount }}</div>
-              <div class="text-[length:var(--text-xs)] text-ink-3">粉丝</div>
+          </section>
+
+          <!-- P2 底部居中操作栏 -->
+          <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
+            <template v-if="store.selectedProfile.friendState === 'friends'">
+              <button
+                type="button"
+                class="flex w-full items-center justify-center gap-2 py-[var(--space-2)] text-[length:var(--text-base)] font-medium text-ink-1 hover:bg-subtle cursor-pointer"
+                :data-testid="`friend-dm-btn-${store.selectedProfile.uid}`"
+                @click="emit('openDm', store.selectedProfile.uid)"
+              >
+                <MessageSquare class="size-4 text-accent" />
+                <span>发消息</span>
+              </button>
+            </template>
+            <button
+              v-else-if="store.selectedProfile.friendState === 'incoming'"
+              type="button"
+              class="flex w-full items-center justify-center gap-2 py-[var(--space-2)] text-[length:var(--text-base)] font-medium text-accent hover:bg-subtle cursor-pointer"
+              @click="store.acceptFriendRequest(store.selectedProfile.uid)"
+            >
+              <Check class="size-4" />
+              <span>通过好友验证</span>
+            </button>
+            <div
+              v-else-if="store.selectedProfile.friendState === 'outgoing'"
+              class="py-[var(--space-2)] text-center text-[length:var(--text-sm)] text-ink-3"
+            >
+              已发送好友申请，等待对方通过
             </div>
-            <div class="rounded-[var(--radius-sm)] bg-canvas p-[var(--space-2)]">
-              <div class="text-[length:var(--text-lg)] font-bold text-ink-1">{{ store.selectedProfile.followingCount }}</div>
-              <div class="text-[length:var(--text-xs)] text-ink-3">关注</div>
-            </div>
-          </div>
+            <button
+              v-else
+              type="button"
+              class="flex w-full items-center justify-center gap-2 py-[var(--space-2)] text-[length:var(--text-base)] font-medium text-accent hover:bg-subtle cursor-pointer"
+              @click="store.sendFriendRequest(store.selectedProfile.uid)"
+            >
+              <UserPlus class="size-4" />
+              <span>添加到通讯录</span>
+            </button>
+          </section>
         </div>
 
-        <!-- 1. 好友列表 -->
+        <!-- P3：微信式 A–Z 字母分组通讯录列表（无等级、无杂乱标签，右侧附字母快跳条） -->
         <template v-else-if="store.activeSection === 'friends'">
           <!-- 移动端分组筛选与快速建组 -->
           <div class="flex md:hidden flex-wrap items-center gap-1.5">
@@ -293,73 +394,66 @@ onMounted(() => {
           </div>
 
           <p
-            v-if="!store.filteredFriends.length"
+            v-if="!groupedFriends.length"
             class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
           >
             当前分组暂无双向好友，点击右上角「加好友」按 UID 或昵称搜索添加。
           </p>
 
-          <div v-else class="space-y-[var(--space-1)]">
-            <div
-              v-for="fr in store.filteredFriends"
-              :key="fr.uid"
-              class="flex flex-wrap items-center justify-between gap-[var(--space-2)] rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm"
-              :data-testid="`friend-row-${fr.uid}`"
+          <div v-else class="pr-6 space-y-[var(--space-2)]" data-testid="contacts-alpha-list">
+            <section
+              v-for="group in groupedFriends"
+              :id="`contact-letter-${group.letter}`"
+              :key="group.letter"
+              class="space-y-1"
             >
-              <button
-                type="button"
-                class="flex min-w-0 flex-1 items-center gap-[var(--space-2)] text-left cursor-pointer"
-                @click="store.loadProfile(fr.uid)"
-              >
-                <AppAvatar
-                  size="md"
-                  :src="fr.hasAvatar ? `/api/platform/avatar/${fr.uid}` : null"
-                  :has-image="fr.hasAvatar"
-                  :name="fr.nickname"
-                />
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span class="truncate font-semibold text-[length:var(--text-base)] text-ink-1">{{ fr.nickname }}</span>
-                    <AppBadge variant="neutral" :label="'Lv' + fr.level" />
-                  </div>
-                  <span class="text-[length:var(--text-xs)] text-ink-3">#{{ fr.uid }}</span>
-                </div>
-              </button>
-
-              <div class="flex flex-wrap items-center gap-[var(--space-1)]">
-                <select
-                  :value="fr.categoryId ?? ''"
-                  aria-label="移动好友分组"
-                  :data-testid="`friend-category-select-${fr.uid}`"
-                  class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1"
-                  @change="handleFriendCategoryChange(fr.uid, $event)"
-                >
-                  <option value="">未分组</option>
-                  <option v-for="c in store.categories" :key="c.id" :value="String(c.id)">
-                    {{ c.name }}
-                  </option>
-                </select>
-
-                <AppButton size="sm" :data-testid="`friend-dm-btn-${fr.uid}`" @click="emit('openDm', fr.uid)">
-                  <MessageSquare class="size-3.5" />
-                  <span>发消息</span>
-                </AppButton>
-
-                <AppButton variant="secondary" size="sm" @click="emit('openMoments', fr.uid)">
-                  <Camera class="size-3.5" />
-                  <span>朋友圈</span>
-                </AppButton>
-
-                <AppButton
-                  :variant="confirmRemoveUid === fr.uid ? 'danger' : 'ghost'"
-                  size="sm"
-                  @click="handleRemoveFriend(fr.uid)"
-                >
-                  <UserMinus class="size-3.5" />
-                  <span>{{ confirmRemoveUid === fr.uid ? '确认删除' : '删除' }}</span>
-                </AppButton>
+              <div class="px-1 text-[length:var(--text-xs)] font-semibold text-ink-3">
+                {{ group.letter }}
               </div>
-            </div>
+              <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
+                <button
+                  v-for="fr in group.items"
+                  :key="fr.uid"
+                  type="button"
+                  class="flex w-full items-center gap-[var(--space-2)] px-[var(--space-2)] py-[var(--space-1)] text-left hover:bg-subtle transition-colors cursor-pointer"
+                  :data-testid="`friend-row-${fr.uid}`"
+                  @click="store.loadProfile(fr.uid)"
+                >
+                  <AppAvatar
+                    size="md"
+                    :src="fr.hasAvatar ? `/api/platform/avatar/${fr.uid}` : null"
+                    :has-image="fr.hasAvatar"
+                    :name="fr.nickname"
+                  />
+                  <span class="truncate text-[length:var(--text-base)] font-medium text-ink-1">
+                    {{ fr.nickname }}
+                  </span>
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <!-- 右侧 A–Z 字母索引条 -->
+          <div
+            v-if="groupedFriends.length"
+            class="fixed right-2 top-1/2 -translate-y-1/2 z-10 flex flex-col items-center gap-0.5 rounded-[var(--radius-full)] bg-surface/85 px-1 py-1.5 border border-line shadow-sm"
+            data-testid="contacts-alpha-index"
+          >
+            <button
+              v-for="letter in CONTACT_INDEX_LETTERS"
+              :key="letter"
+              type="button"
+              :disabled="!presentLetters.has(letter)"
+              class="flex size-4 items-center justify-center rounded-[var(--radius-full)] text-[10px] leading-none transition-colors"
+              :class="
+                presentLetters.has(letter)
+                  ? 'text-ink-1 font-semibold hover:bg-accent hover:text-accent-ink cursor-pointer'
+                  : 'text-ink-3/50 cursor-default'
+              "
+              @click="scrollToLetter(letter)"
+            >
+              {{ letter }}
+            </button>
           </div>
         </template>
 
@@ -387,7 +481,7 @@ onMounted(() => {
                 />
                 <div>
                   <div class="font-semibold text-[length:var(--text-base)]">{{ req.nickname }}</div>
-                  <div class="text-[length:var(--text-xs)] text-ink-3">#{{ req.uid }} · Lv{{ req.level }}</div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3">#{{ req.uid }}</div>
                 </div>
               </div>
               <div class="flex items-center gap-1.5">
@@ -520,10 +614,7 @@ onMounted(() => {
                   :name="u.nickname"
                 />
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span class="truncate font-semibold">{{ u.nickname }}</span>
-                    <AppBadge variant="neutral" :label="'Lv' + u.level" />
-                  </div>
+                  <div class="truncate font-semibold text-[length:var(--text-base)]">{{ u.nickname }}</div>
                   <div class="text-[length:var(--text-xs)] text-ink-3">#{{ u.uid }} · {{ u.followersCount }} 粉丝</div>
                 </div>
               </button>

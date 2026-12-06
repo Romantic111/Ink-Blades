@@ -23,7 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-vue-next';
-import { openPopoutChatWindow } from '@/adapters/desktop';
+import { openPopoutChatWindow, setDesktopWindowMode } from '@/adapters/desktop';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
 import CreateGroupDialog from '@/components/chat/CreateGroupDialog.vue';
 import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
@@ -72,11 +72,23 @@ const searchQuery = ref('');
 const mobileDetailOpen = ref(false);
 const createGroupOpen = ref(false);
 const groupDrawerOpen = ref(false);
+const groupMemberFilter = ref('');
 const chatDragActive = ref(false);
 const previewLightbox = ref<{ src: string; filename: string } | null>(null);
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 const plazaMainRef = ref<InstanceType<typeof PlazaMain> | null>(null);
 const momentsMainRef = ref<InstanceType<typeof MomentsMain> | null>(null);
+
+const filteredGroupMembers = computed(() => {
+  const q = groupMemberFilter.value.trim().toLowerCase();
+  if (!q) return store.activeGroupMembers;
+  return store.activeGroupMembers.filter(
+    (m) =>
+      m.nickname.toLowerCase().includes(q) ||
+      (m.alias && m.alias.toLowerCase().includes(q)) ||
+      String(m.uid).includes(q)
+  );
+});
 
 const navItems: Array<{ key: NavTab; label: string }> = [
   { key: 'messages', label: '消息' },
@@ -275,6 +287,7 @@ watch(
 );
 
 onMounted(async () => {
+  void setDesktopWindowMode('workspace');
   await desktopStore.initDesktopSettings((routeTarget) => {
     void handleDesktopNavigate(routeTarget);
   });
@@ -638,10 +651,10 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- 群公告条（若群内存在公告） -->
+          <!-- 群公告条（窄屏显示，宽屏已在右侧群面板常驻展示） -->
           <div
             v-if="store.activeConversation.type === 'group' && store.activeConversation.announcement"
-            class="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-accent-soft px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-1"
+            class="flex xl:hidden shrink-0 items-center justify-between gap-2 border-b border-line bg-accent-soft px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-1"
           >
             <span class="truncate">
               <strong class="text-accent">群公告：</strong>{{ store.activeConversation.announcement }}
@@ -656,36 +669,110 @@ onUnmounted(() => {
             {{ store.messageError }}
           </p>
 
-          <!-- 虚拟滚动消息流 -->
-          <VirtualMessageList
-            :messages="store.messages"
-            :conversation-key="store.activeConversation.key"
-            :has-more-older="store.hasMoreOlder"
-            :loading-older="store.loadingOlder"
-            :loading="store.loadingMessages"
-            :can-recall="store.canRecallMessage"
-            :on-load-older="store.loadOlderMessages"
-            @recall="handleRecall"
-            @mention="handleBubbleMention"
-            @preview-image="previewLightbox = $event"
-          />
+          <div class="flex min-h-0 flex-1 overflow-hidden">
+            <!-- 左侧消息流 + 输入区 -->
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+              <!-- 虚拟滚动消息流 -->
+              <VirtualMessageList
+                :messages="store.messages"
+                :conversation-key="store.activeConversation.key"
+                :conversation-type="store.activeConversation.type"
+                :has-more-older="store.hasMoreOlder"
+                :loading-older="store.loadingOlder"
+                :loading="store.loadingMessages"
+                :can-recall="store.canRecallMessage"
+                :on-load-older="store.loadOlderMessages"
+                @recall="handleRecall"
+                @mention="handleBubbleMention"
+                @preview-image="previewLightbox = $event"
+              />
 
-          <!-- 消息输入区（支持 @ 自动补全、表情、Enter/Ctrl+Enter 切换） -->
-          <ChatComposer
-            ref="composerRef"
-            :disabled="isComposerDisabled"
-            disabled-reason="本群已开启全员禁言，仅群主可发言"
-            :sending="store.sending"
-            :allow-mentions="store.activeConversation.type !== 'dm'"
-            :candidates="store.mentionCandidates"
-            :maxlength="store.activeConversation.type === 'public' ? 500 : 1000"
-            :placeholder="
-              store.activeConversation.type === 'dm'
-                ? `发消息给 ${store.activeConversation.title}...`
-                : '输入消息，@ 可提醒成员...'
-            "
-            @send="handleSend"
-          />
+              <!-- 消息输入区（支持 @ 自动补全、表情、Enter/Ctrl+Enter 切换） -->
+              <ChatComposer
+                ref="composerRef"
+                :disabled="isComposerDisabled"
+                disabled-reason="本群已开启全员禁言，仅群主可发言"
+                :sending="store.sending"
+                :allow-mentions="store.activeConversation.type !== 'dm'"
+                :candidates="store.mentionCandidates"
+                :maxlength="store.activeConversation.type === 'public' ? 500 : 1000"
+                :placeholder="
+                  store.activeConversation.type === 'dm'
+                    ? `发消息给 ${store.activeConversation.title}...`
+                    : '输入消息，@ 可提醒成员...'
+                "
+                @send="handleSend"
+              />
+            </div>
+
+            <!-- QQ 式群聊右侧栏（群公告 + 群聊成员，宽屏桌面端常驻） -->
+            <aside
+              v-if="store.activeConversation.type === 'group'"
+              class="hidden xl:flex w-64 shrink-0 flex-col border-l border-line bg-surface"
+              data-testid="group-right-sidebar"
+            >
+              <div class="border-b border-line p-[var(--space-2)] space-y-[var(--space-1)]">
+                <div class="flex items-center justify-between">
+                  <span class="text-[length:var(--text-xs)] font-semibold text-ink-2">群公告</span>
+                  <button
+                    type="button"
+                    class="text-[length:var(--text-xs)] text-accent hover:underline cursor-pointer"
+                    @click="
+                      store.loadGroupDetail(store.activeConversation.id);
+                      groupDrawerOpen = true;
+                    "
+                  >
+                    管理
+                  </button>
+                </div>
+                <p class="m-0 line-clamp-3 text-[length:var(--text-xs)] leading-[var(--leading-sm)] text-ink-2">
+                  {{ store.activeConversation.announcement || '暂无群公告，群主可在详情中发布公告。' }}
+                </p>
+              </div>
+
+              <div class="flex min-h-0 flex-1 flex-col p-[var(--space-2)] space-y-[var(--space-1)]">
+                <div class="flex items-center justify-between">
+                  <span class="text-[length:var(--text-xs)] font-semibold text-ink-2">
+                    群聊成员 {{ store.activeGroupMembers.length }}
+                  </span>
+                </div>
+                <input
+                  v-model="groupMemberFilter"
+                  type="search"
+                  placeholder="搜索群成员..."
+                  class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                />
+                <div class="min-h-0 flex-1 overflow-y-auto space-y-0.5">
+                  <button
+                    v-for="m in filteredGroupMembers"
+                    :key="m.uid"
+                    type="button"
+                    class="flex w-full items-center justify-between gap-1.5 rounded-[var(--radius-sm)] px-1.5 py-1 text-left text-[length:var(--text-xs)] text-ink-1 hover:bg-subtle cursor-pointer"
+                    title="点击 @ 该成员"
+                    @click="
+                      composerRef?.insertMention({
+                        uid: m.uid,
+                        nickname: m.nickname,
+                        alias: m.alias || undefined,
+                        hasAvatar: m.hasAvatar,
+                      })
+                    "
+                  >
+                    <span class="flex min-w-0 items-center gap-1.5">
+                      <AppAvatar
+                        size="sm"
+                        :src="m.hasAvatar ? `/api/platform/avatar/${m.uid}` : null"
+                        :has-image="m.hasAvatar"
+                        :name="m.alias || m.nickname"
+                      />
+                      <span class="truncate">{{ m.alias || m.nickname }}</span>
+                    </span>
+                    <AppBadge v-if="m.isOwner" variant="accent" label="群主" />
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
         </template>
 
         <!-- 公开广场主内容流（动态、话题、专栏、互动） -->

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Bell, Flame, Hash, PenSquare, RefreshCw, Sparkles, X } from 'lucide-vue-next';
+import { computed, onMounted, ref } from 'vue';
+import { Bell, BookOpen, Flame, Hash, PenSquare, RefreshCw, Search, Sparkles, X } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
@@ -33,6 +33,16 @@ const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
   { key: 'bookmarks', label: '收藏' },
   { key: 'columns', label: '专栏' },
 ];
+
+const rankedColumns = computed(() =>
+  [...store.columns]
+    .sort((a, b) => b.totalLikes + b.articleCount * 3 - (a.totalLikes + a.articleCount * 3))
+    .slice(0, 6)
+);
+
+function handleSearch(): void {
+  void store.loadFeed();
+}
 
 function openComposer(): void {
   void store.loadMyColumns();
@@ -118,7 +128,7 @@ onMounted(async () => {
     });
   }
 
-  await Promise.all([store.loadFeed(), store.loadTopics(), store.loadMyColumns()]);
+  await Promise.all([store.loadFeed(), store.loadTopics(), store.loadColumns(), store.loadMyColumns()]);
 });
 
 defineExpose({ openComposer });
@@ -126,8 +136,8 @@ defineExpose({ openComposer });
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 顶部栏 -->
-    <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+    <!-- P5/P6 贴吧式顶部栏：频道标题 + 居中搜索框 + 右侧主操作「+ 发帖」 -->
+    <div class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-2)] border-b border-line bg-surface px-[var(--space-2)]">
       <div class="flex min-w-0 items-center gap-[var(--space-1)]">
         <h2 class="m-0 truncate text-[length:var(--text-md)] font-semibold text-ink-1">
           <template v-if="store.activeTopic">
@@ -142,7 +152,7 @@ defineExpose({ openComposer });
         <button
           v-if="store.activeTopic"
           type="button"
-          class="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] bg-accent-soft px-1.5 py-0.5 text-[length:var(--text-xs)] text-accent cursor-pointer"
+          class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-sm)] bg-accent-soft px-1.5 py-0.5 text-[length:var(--text-xs)] text-accent cursor-pointer"
           @click="store.selectTopic(null)"
         >
           <span>退出话题</span>
@@ -150,42 +160,30 @@ defineExpose({ openComposer });
         </button>
       </div>
 
-      <div class="flex items-center gap-[var(--space-1)]">
-        <!-- 最新 / 最热切换（动态频道下显示） -->
-        <div
-          v-if="store.channel !== 'columns'"
-          class="hidden sm:flex items-center rounded-[var(--radius-sm)] border border-line bg-canvas p-0.5"
-        >
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
-            :class="store.sort === 'latest' ? 'bg-surface text-accent shadow-sm' : 'text-ink-2'"
-            @click="store.setSort('latest')"
-          >
-            <Sparkles class="size-3" />
-            <span>最新</span>
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
-            :class="store.sort === 'hot' ? 'bg-surface text-accent shadow-sm' : 'text-ink-2'"
-            @click="store.setSort('hot')"
-          >
-            <Flame class="size-3" />
-            <span>热门</span>
-          </button>
-        </div>
+      <!-- 居中圆角搜索框（桌面端显示） -->
+      <form class="hidden sm:block relative w-full max-w-md" @submit.prevent="handleSearch">
+        <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+        <input
+          v-model="store.searchQuery"
+          type="search"
+          placeholder="搜索话题、帖子或作者..."
+          data-testid="plaza-top-search-input"
+          class="h-9 w-full rounded-[var(--radius-full)] border border-line bg-canvas pl-9 pr-4 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+          @search="handleSearch"
+        />
+      </form>
 
+      <div class="flex shrink-0 items-center gap-[var(--space-1)]">
         <AppButton size="sm" data-testid="open-composer-btn" @click="openComposer">
           <PenSquare class="size-4" />
-          <span>发动态</span>
+          <span>发帖</span>
         </AppButton>
         <AppButton
           variant="ghost"
           size="sm"
           aria-label="刷新动态流"
           :loading="store.loadingFeed"
-          @click="store.loadFeed(); store.loadTopics()"
+          @click="store.loadFeed(); store.loadTopics(); store.loadColumns()"
         >
           <RefreshCw class="size-4" />
         </AppButton>
@@ -239,103 +237,231 @@ defineExpose({ openComposer });
       </div>
     </div>
 
-    <!-- 主内容滚动流 -->
-    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)]">
-      <div class="mx-auto max-w-3xl space-y-[var(--space-2)]">
-        <p
-          v-if="store.feedError"
-          class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
-        >
-          {{ store.feedError }}
-        </p>
-
-        <!-- 微信/QQ 式动态新互动居中气泡（有新赞/评/关注时出现，点击查看后消除广场红点） -->
-        <div v-if="notifications.spaceUnread > 0" class="flex justify-center">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border border-accent bg-accent-soft px-[var(--space-2)] py-1 text-[length:var(--text-xs)] font-medium text-accent shadow-sm hover:opacity-90 cursor-pointer"
-            data-testid="plaza-new-interactions-pill"
-            @click="handleOpenSpaceUpdates"
+    <!-- P5/P6 贴吧双栏主体：中间信息流 + 右侧热门榜单栏 -->
+    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
+      <div class="mx-auto flex max-w-6xl items-start gap-[var(--space-3)]">
+        <!-- 中间信息流 -->
+        <div class="min-w-0 flex-1 space-y-[var(--space-2)]">
+          <!-- 排序条 -->
+          <div
+            v-if="store.channel !== 'columns'"
+            class="flex items-center justify-between rounded-[var(--radius-md)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-1)]"
           >
-            <Bell class="size-3.5" />
-            <span>{{ notifications.spaceUnread }} 条新互动 · 点击查看</span>
-          </button>
-        </div>
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-2)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
+                :class="store.sort === 'latest' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
+                @click="store.setSort('latest')"
+              >
+                <Sparkles class="size-3.5" />
+                <span>最新</span>
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-2)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
+                :class="store.sort === 'hot' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
+                @click="store.setSort('hot')"
+              >
+                <Flame class="size-3.5" />
+                <span>热门</span>
+              </button>
+            </div>
+            <span class="text-[length:var(--text-xs)] text-ink-3">
+              {{ store.posts.length }} 条讨论
+            </span>
+          </div>
 
-        <div
-          v-if="showSpaceUpdates"
-          class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-1)]"
-          data-testid="plaza-interactions-panel"
-        >
-          <div class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
-            <span class="font-semibold text-ink-1">最新广场互动</span>
-            <button type="button" class="text-ink-3 hover:text-ink-1 cursor-pointer" @click="showSpaceUpdates = false">
-              收起
+          <p
+            v-if="store.feedError"
+            class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
+          >
+            {{ store.feedError }}
+          </p>
+
+          <!-- 新互动居中胶囊 -->
+          <div v-if="notifications.spaceUnread > 0" class="flex justify-center">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border border-accent bg-accent-soft px-[var(--space-2)] py-1 text-[length:var(--text-xs)] font-medium text-accent shadow-sm hover:opacity-90 cursor-pointer"
+              data-testid="plaza-new-interactions-pill"
+              @click="handleOpenSpaceUpdates"
+            >
+              <Bell class="size-3.5" />
+              <span>{{ notifications.spaceUnread }} 条新互动 · 点击查看</span>
             </button>
           </div>
-          <p v-if="!spaceUpdateItems.length" class="m-0 text-[length:var(--text-xs)] text-ink-3">
-            已标记所有广场互动为已读
-          </p>
-          <div v-else class="space-y-1">
-            <div
-              v-for="item in spaceUpdateItems"
-              :key="item.id"
-              class="flex items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] bg-canvas px-[var(--space-1)] py-1 text-[length:var(--text-xs)]"
-            >
-              <AppAvatar
-                size="sm"
-                :src="item.actorHasAvatar ? `/api/platform/avatar/${item.actorUid}` : null"
-                :has-image="item.actorHasAvatar"
-                :name="item.actorNickname"
-              />
-              <span class="font-medium text-ink-1">{{ item.actorNickname }}</span>
-              <span class="text-ink-2">{{ spaceKindText(item.kind) }}</span>
-              <span v-if="item.snippet" class="ml-auto max-w-44 truncate text-ink-3">{{ item.snippet }}</span>
+
+          <div
+            v-if="showSpaceUpdates"
+            class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-1)]"
+            data-testid="plaza-interactions-panel"
+          >
+            <div class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
+              <span class="font-semibold text-ink-1">最新广场互动</span>
+              <button type="button" class="text-ink-3 hover:text-ink-1 cursor-pointer" @click="showSpaceUpdates = false">
+                收起
+              </button>
+            </div>
+            <p v-if="!spaceUpdateItems.length" class="m-0 text-[length:var(--text-xs)] text-ink-3">
+              已标记所有广场互动为已读
+            </p>
+            <div v-else class="space-y-1">
+              <div
+                v-for="item in spaceUpdateItems"
+                :key="item.id"
+                class="flex items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] bg-canvas px-[var(--space-1)] py-1 text-[length:var(--text-xs)]"
+              >
+                <AppAvatar
+                  size="sm"
+                  :src="item.actorHasAvatar ? `/api/platform/avatar/${item.actorUid}` : null"
+                  :has-image="item.actorHasAvatar"
+                  :name="item.actorNickname"
+                />
+                <span class="font-medium text-ink-1">{{ item.actorNickname }}</span>
+                <span class="text-ink-2">{{ spaceKindText(item.kind) }}</span>
+                <span v-if="item.snippet" class="ml-auto max-w-44 truncate text-ink-3">{{ item.snippet }}</span>
+              </div>
             </div>
           </div>
+
+          <!-- 作者专栏列表 / 详情 -->
+          <ColumnsView v-if="store.channel === 'columns'" @open-post="handleFocusSinglePost" />
+
+          <!-- 广场动态流 -->
+          <template v-else>
+            <p v-if="store.loadingFeed && !store.posts.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
+              正在加载公开广场动态...
+            </p>
+            <div
+              v-else-if="!store.posts.length"
+              class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
+            >
+              <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
+                当前频道暂无动态，点击右上角「发帖」发布第一条广场内容吧。
+              </p>
+              <AppButton size="sm" @click="openComposer">立即发帖</AppButton>
+            </div>
+
+            <template v-else>
+              <PlazaPostCard
+                v-for="post in store.posts"
+                :key="post.id"
+                :post="post"
+                :topics="store.topicsByPost[String(post.id)]"
+                :repost-count="store.repostCountByPost[String(post.id)]"
+                :repost-source="store.repostSourceByPost[String(post.id)]"
+                :reported="store.reportedSet.has(post.id)"
+                @select-topic="store.selectTopic($event)"
+                @open-column="handleOpenColumn"
+                @repost="handleOpenRepost"
+                @report="handleOpenReport"
+                @preview-image="openLightbox"
+              />
+
+              <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">
+                <AppButton variant="secondary" :loading="store.loadingMore" @click="store.loadMoreFeed()">
+                  加载更多动态
+                </AppButton>
+              </div>
+            </template>
+          </template>
         </div>
 
-        <!-- 作者专栏列表 / 详情 -->
-        <ColumnsView v-if="store.channel === 'columns'" @open-post="handleFocusSinglePost" />
-
-        <!-- 广场动态流 -->
-        <template v-else>
-          <p v-if="store.loadingFeed && !store.posts.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-            正在加载公开广场动态...
-          </p>
-          <div
-            v-else-if="!store.posts.length"
-            class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
-          >
-            <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
-              当前频道暂无动态，点击右上角「发动态」发布第一条广场内容吧。
-            </p>
-            <AppButton size="sm" @click="openComposer">立即发动态</AppButton>
-          </div>
-
-          <template v-else>
-            <PlazaPostCard
-              v-for="post in store.posts"
-              :key="post.id"
-              :post="post"
-              :topics="store.topicsByPost[String(post.id)]"
-              :repost-count="store.repostCountByPost[String(post.id)]"
-              :repost-source="store.repostSourceByPost[String(post.id)]"
-              :reported="store.reportedSet.has(post.id)"
-              @select-topic="store.selectTopic($event)"
-              @open-column="handleOpenColumn"
-              @repost="handleOpenRepost"
-              @report="handleOpenReport"
-              @preview-image="openLightbox"
-            />
-
-            <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">
-              <AppButton variant="secondary" :loading="store.loadingMore" @click="store.loadMoreFeed()">
-                加载更多动态
-              </AppButton>
+        <!-- P5/P6 右侧热门榜（热门话题榜 + 精选专栏榜） -->
+        <aside
+          class="hidden xl:flex w-72 shrink-0 flex-col gap-[var(--space-2)]"
+          data-testid="plaza-right-rail"
+        >
+          <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-1)]">
+            <div class="flex items-center justify-between">
+              <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">热门话题榜</h3>
+              <button
+                v-if="store.activeTopic"
+                type="button"
+                class="text-[length:var(--text-xs)] text-accent hover:underline cursor-pointer"
+                @click="store.selectTopic(null)"
+              >
+                查看全部
+              </button>
             </div>
-          </template>
-        </template>
+            <p v-if="!store.topics.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
+              发帖携带 #话题# 即可上榜
+            </p>
+            <ol v-else class="m-0 list-none p-0 space-y-1">
+              <li v-for="(topic, idx) in store.topics.slice(0, 8)" :key="topic.id">
+                <button
+                  type="button"
+                  class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 text-left text-[length:var(--text-sm)] hover:bg-subtle cursor-pointer"
+                  :class="store.activeTopic === topic.name ? 'bg-accent-soft text-accent font-medium' : 'text-ink-1'"
+                  @click="store.selectTopic(topic.name)"
+                >
+                  <span class="flex min-w-0 items-center gap-2">
+                    <span
+                      class="w-4 shrink-0 text-center text-[length:var(--text-xs)] font-bold"
+                      :class="idx < 3 ? 'text-accent' : 'text-ink-3'"
+                    >
+                      {{ idx + 1 }}
+                    </span>
+                    <span class="truncate">#{{ topic.name }}#</span>
+                  </span>
+                  <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3">
+                    {{ topic.postCount }} 帖
+                  </span>
+                </button>
+              </li>
+            </ol>
+          </section>
+
+          <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-1)]">
+            <div class="flex items-center justify-between">
+              <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">精选专栏榜</h3>
+              <button
+                type="button"
+                class="text-[length:var(--text-xs)] text-accent hover:underline cursor-pointer"
+                @click="store.selectChannel('columns')"
+              >
+                全部专栏
+              </button>
+            </div>
+            <p v-if="!rankedColumns.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
+              暂无作者专栏
+            </p>
+            <ol v-else class="m-0 list-none p-0 space-y-1.5">
+              <li v-for="(col, idx) in rankedColumns" :key="col.id">
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 text-left hover:bg-subtle cursor-pointer"
+                  @click="handleOpenColumn(col.id)"
+                >
+                  <span
+                    class="w-4 shrink-0 text-center text-[length:var(--text-xs)] font-bold"
+                    :class="idx < 3 ? 'text-accent' : 'text-ink-3'"
+                  >
+                    {{ idx + 1 }}
+                  </span>
+                  <div class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] border border-line bg-canvas">
+                    <AppMediaImage
+                      v-if="col.hasCover"
+                      :src="`/api/columns/cover?id=${col.id}`"
+                      :alt="col.title"
+                      img-class="size-full object-cover"
+                    />
+                    <BookOpen v-else class="size-4 text-ink-3" />
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="truncate text-[length:var(--text-xs)] font-semibold text-ink-1">
+                      {{ col.title }}
+                    </div>
+                    <div class="truncate text-[11px] text-ink-3">
+                      {{ col.nickname }} · {{ col.articleCount }} 篇 · {{ col.totalLikes }} 赞
+                    </div>
+                  </div>
+                </button>
+              </li>
+            </ol>
+          </section>
+        </aside>
       </div>
     </div>
 

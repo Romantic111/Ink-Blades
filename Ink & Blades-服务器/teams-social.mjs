@@ -186,6 +186,30 @@ export function teamApi(db,user,phase,data){
       syncTeam(db,invitation);
       return {};
     }
+    if(['leave','disband','transfer'].includes(data.action)){
+      if(!team||team.id!==data.team)fail(409,'队伍已变化，请刷新后重试。');
+      const members=memberList(db,team.id);
+      const captain=members.find(m=>m.id===team.captain);
+      const entry=one(db,'SELECT status,submitted_at FROM registration WHERE token=?',captain.token);
+      if(!entry||!['pending','approved'].includes(entry.status))fail(409,'当前报名状态不能调整队伍，请联系主办。');
+      if(data.action==='transfer'){
+        if(team.captain!==user.id)fail(403,'只有队长可以转让队长。');
+        const next=members.find(m=>m.uid===data.uid&&m.id!==user.id);
+        if(!next)fail(400,'请选择当前队伍中的其他成员。');
+        run(db,`INSERT INTO registration(token,nickname,qq,team,operator,teammate1,teammate2,status,submitted_at)
+          VALUES(?,?,?,?,?,'','',?,?) ON CONFLICT(token) DO UPDATE SET status=excluded.status,submitted_at=excluded.submitted_at`,
+          next.token,next.nickname,next.qq,sizes[team.size-1],next.operator,entry.status,entry.submitted_at);
+        run(db,'UPDATE contest_team SET captain=? WHERE id=?',next.id,team.id);
+      }else{
+        if(data.action==='disband'&&(team.captain!==user.id||members.length!==1))fail(409,'只有最后一名成员可以解散队伍。');
+        if(data.action==='leave'&&team.captain===user.id)fail(409,'请先转让队长，或在仅剩自己时解散队伍。');
+        run(db,"UPDATE registration SET status='cancelled',teammate1='',teammate2='' WHERE token=?",user.token);
+        if(data.action==='disband')run(db,'DELETE FROM contest_team WHERE id=?',team.id);
+        else run(db,'DELETE FROM contest_member WHERE team_id=? AND user_id=?',team.id,user.id);
+      }
+      syncTeam(db,team);
+      return {};
+    }
     if(data.action==='operator'){
       if(!team)fail(409,'请先加入队伍。');
       const role=operator(data.operator);

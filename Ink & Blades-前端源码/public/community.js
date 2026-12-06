@@ -152,6 +152,15 @@ async function renderTeam() {
       if (member.captain) tags.push(['队长', 'ok']);
       memberHeader(item, member, tags);
       if (editable && team.captain && !member.captain) {
+        btn(item, '转让队长', async () => {
+          if (!await window.SJD.confirmAction({
+            title: '转让队长',
+            message: '将「' + team.name + '」的队长转让给 ' + member.nickname + '（UID ' + member.uid + '）？你将作为普通队员留队。',
+            okText: '确认转让',
+          })) return;
+          await teamAction({ action: 'transfer', team: team.id, uid: member.uid });
+          window.SJD.notify('已转让队长。', 'success');
+        });
         btn(item, '移出队伍', async () => {
           const ok = await window.SJD?.confirmAction({
             title: '移出队友',
@@ -167,6 +176,22 @@ async function renderTeam() {
     }
 
     if (editable) {
+      if (!team.captain || team.members.length === 1) {
+        const solo = team.captain;
+        const label = solo ? '解散并退出队伍' : '退出队伍';
+        btn(box, label, async () => {
+          if (!await window.SJD.confirmAction({
+            title: label,
+            message: solo ? '你是最后一名成员。解散「' + team.name + '」将取消本队报名、招募和待处理邀请。'
+              : '确认退出「' + team.name + '」？你将从参赛名单中移除，可在报名期内重新组队。',
+            okText: label, danger: true,
+          })) return;
+          await teamAction({ action: solo ? 'disband' : 'leave', team: team.id });
+          window.SJD.notify('已退出队伍。', 'success');
+        }, { cls: 'btn-sm btn-danger' });
+      } else {
+        add(box, 'p', '队长如需退出，请先将队长转让给一位队友。').className = 'muted';
+      }
       const opPanel = add(box, 'div');
       opPanel.className = 'team-subpanel';
       const inline = add(opPanel, 'div');

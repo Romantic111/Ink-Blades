@@ -108,6 +108,20 @@ if(phase==='open'){
   const teamId=invitations[0].id;
   await request(community+'team',{cookie:friend.cookie,data:{action:'accept',team:teamId,operator:'骇爪'},status:409});
   await request(community+'team',{cookie:friend.cookie,data:{action:'accept',team:teamId,operator:'蜂医'}});
+  const act=(c,action,uid,status=200)=>request(community+'team',{cookie:c,data:{action,team:teamId,uid},status});
+  await act(cookie,'leave',undefined,409);
+  await act(friend.cookie,'transfer',member.uid,403);
+  await act(cookie,'transfer',teammate.uid,400);
+  await act(cookie,'transfer',friend.uid);
+  assert.equal((await list())[0].uid,friend.uid);
+  assert.equal((await request('/api/registration',{cookie:friend.cookie})).json.registration.status,'approved');
+  await act(cookie,'transfer',friend.uid,403);
+  await act(friend.cookie,'transfer',member.uid);
+  await act(friend.cookie,'leave');
+  assert.equal((await request('/api/registration',{cookie:friend.cookie})).json.registration,null);
+  await request(community+'team',{cookie,data:{action:'invite',uids:[friend.uid]}});
+  await request(community+'team',{cookie:friend.cookie,data:{action:'accept',team:teamId,operator:'蜂医'}});
+
   const partial=(await list())[0];
   assert.deepEqual([partial.members,partial.size-partial.members],[2,1]);
   await request(community+'team',{cookie,data:{action:'remove',uid:friend.uid}});

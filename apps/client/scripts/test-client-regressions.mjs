@@ -68,7 +68,7 @@ try {
   } };
   platformApi.getClientUpdate = async () => ({
     minNativeVersion: '1.0.0', nativeVersion: '1.0.3',
-    hotUpdate: { enabled: true, uiVersion: '1.0.4', entryUrl: '/client-hot/index.html', hash: 'auto_hash_104' },
+    hotUpdate: { enabled: true, uiVersion: '9.9.9', entryUrl: '/client-hot/index.html', hash: 'auto_hash_future' },
   });
   const prevFetch = window.fetch;
   window.fetch = async (url, init) => {

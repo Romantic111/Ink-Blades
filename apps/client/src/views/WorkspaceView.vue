@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
-  Briefcase,
   Check,
   ExternalLink,
   LogOut,
@@ -380,15 +379,6 @@ onUnmounted(() => {
       </div>
 
       <div class="flex items-center gap-[var(--space-1)]">
-        <AppButton
-          variant="secondary"
-          size="sm"
-          data-testid="top-workstation-btn"
-          @click="openWorkstationShortcut"
-        >
-          <Briefcase class="size-4" />
-          <span class="hidden sm:inline">工作台</span>
-        </AppButton>
         <div
           class="w-[60px] shrink-0"
           :title="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"

@@ -128,9 +128,12 @@ function syncHotBundle() {
     throw new Error('未找到 apps/client/dist，无法生成热更新包。');
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(clientDir, 'package.json'), 'utf8'));
+  const tauriConfPath = path.join(clientDir, 'src-tauri', 'tauri.conf.json');
+  const tauriConf = fs.existsSync(tauriConfPath) ? JSON.parse(fs.readFileSync(tauriConfPath, 'utf8')) : {};
   const uiVersion = String(pkg.version || '1.0.1');
+  const nativeVersion = String(tauriConf.version || uiVersion);
   if (dryRun) {
-    console.log(`（dry-run）将同步 ${distDir} 至 ${hotOutDir}（uiVersion=${uiVersion}）。`);
+    console.log(`（dry-run）将同步 ${distDir} 至 ${hotOutDir}（uiVersion=${uiVersion}, nativeVersion=${nativeVersion}）。`);
     return;
   }
 
@@ -147,7 +150,7 @@ function syncHotBundle() {
   const hash = hasher.digest('hex').slice(0, 16);
   const manifest = {
     uiVersion,
-    nativeVersion: uiVersion,
+    nativeVersion,
     minNativeVersion: '1.0.0',
     hash,
     notes: releaseNotes,

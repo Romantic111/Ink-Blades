@@ -23,6 +23,7 @@ const MIME_MAP = {
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.txt': 'text/plain; charset=utf-8',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
 
 function readJsonSafe(file) {
@@ -50,8 +51,8 @@ function buildUpdatePayload() {
   const hotIndexExists = existsSync(join(hotRoot, 'index.html'));
   const enabled = Boolean(manifest && hotIndexExists && typeof manifest.uiVersion === 'string');
 
-  const uiVersion = (manifest?.uiVersion || releases?.uiVersion || '1.0.1').trim();
-  const nativeVersion = (manifest?.nativeVersion || releases?.nativeVersion || '1.0.1').trim();
+  const uiVersion = (manifest?.uiVersion || releases?.uiVersion || '1.0.2').trim();
+  const nativeVersion = (manifest?.nativeVersion || releases?.nativeVersion || '1.0.2').trim();
   const minNativeVersion = (manifest?.minNativeVersion || releases?.minNativeVersion || '1.0.0').trim();
 
   return {

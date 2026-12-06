@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  Briefcase,
   Camera,
   Check,
   Compass,
@@ -18,6 +19,7 @@ import {
   Search,
   Settings2,
   Sun,
+  Trophy,
   Upload,
   User,
   Users,
@@ -30,6 +32,8 @@ import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
 import VirtualMessageList from '@/components/chat/VirtualMessageList.vue';
 import ContactsMain from '@/components/contacts/ContactsMain.vue';
 import ContactsSidebar from '@/components/contacts/ContactsSidebar.vue';
+import ContestMain from '@/components/contest/ContestMain.vue';
+import ContestSidebar, { type ContestSection } from '@/components/contest/ContestSidebar.vue';
 import MeMain from '@/components/me/MeMain.vue';
 import MeSidebar, { type MeSection } from '@/components/me/MeSidebar.vue';
 import MomentsMain from '@/components/moments/MomentsMain.vue';
@@ -55,7 +59,7 @@ import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
 import { useUpdaterStore } from '@/stores/updater';
 
-type NavTab = 'messages' | 'plaza' | 'moments' | 'contacts' | 'me';
+type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -69,6 +73,7 @@ const theme = useThemeStore();
 const updaterStore = useUpdaterStore();
 
 const activeTab = ref<NavTab>('messages');
+const contestSection = ref<ContestSection>('announcements');
 const meSection = ref<MeSection>('profile');
 const searchQuery = ref('');
 const mobileDetailOpen = ref(false);
@@ -94,6 +99,7 @@ const filteredGroupMembers = computed(() => {
 
 const navItems: Array<{ key: NavTab; label: string }> = [
   { key: 'messages', label: '消息' },
+  { key: 'contest', label: '赛事' },
   { key: 'plaza', label: '广场' },
   { key: 'moments', label: '朋友圈' },
   { key: 'contacts', label: '通讯录' },
@@ -228,6 +234,11 @@ async function handleDesktopNavigate(routeTarget: string): Promise<void> {
     activeTab.value = 'messages';
     mobileDetailOpen.value = true;
     await store.selectConversation(key);
+  } else if (routeTarget === 'contest') {
+    activeTab.value = 'contest';
+  } else if (routeTarget === 'workstation') {
+    activeTab.value = 'contest';
+    contestSection.value = 'workstation';
   } else if (routeTarget === 'plaza') {
     activeTab.value = 'plaza';
   } else if (routeTarget === 'moments') {
@@ -235,6 +246,12 @@ async function handleDesktopNavigate(routeTarget: string): Promise<void> {
   } else if (routeTarget === 'contacts') {
     activeTab.value = 'contacts';
   }
+}
+
+function openWorkstationShortcut(): void {
+  activeTab.value = 'contest';
+  contestSection.value = 'workstation';
+  mobileDetailOpen.value = false;
 }
 
 async function handleRecall(msgId: number): Promise<void> {
@@ -345,6 +362,15 @@ onUnmounted(() => {
 
       <div class="flex items-center gap-[var(--space-1)]">
         <AppButton
+          variant="secondary"
+          size="sm"
+          data-testid="top-workstation-btn"
+          @click="openWorkstationShortcut"
+        >
+          <Briefcase class="size-4" />
+          <span class="hidden sm:inline">工作台</span>
+        </AppButton>
+        <AppButton
           variant="ghost"
           size="sm"
           :aria-label="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
@@ -412,6 +438,7 @@ onUnmounted(() => {
             @click="switchTab(item.key)"
           >
             <MessageSquare v-if="item.key === 'messages'" class="size-5" />
+            <Trophy v-else-if="item.key === 'contest'" class="size-5" />
             <Compass v-else-if="item.key === 'plaza'" class="size-5" />
             <Camera v-else-if="item.key === 'moments'" class="size-5" />
             <Users v-else-if="item.key === 'contacts'" class="size-5" />
@@ -566,6 +593,9 @@ onUnmounted(() => {
           </AppListItem>
         </div>
         </template>
+
+        <!-- 赛事中心侧边栏 -->
+        <ContestSidebar v-else-if="activeTab === 'contest'" v-model:section="contestSection" />
 
         <!-- 广场 Tab 频道、热门话题与搜索栏 -->
         <PlazaSidebar v-else-if="activeTab === 'plaza'" @open-composer="plazaMainRef?.openComposer()" />
@@ -815,6 +845,9 @@ onUnmounted(() => {
           </div>
         </template>
 
+        <!-- 赛事中心主内容（工作台 / 公告 / 报名 / 队伍 / 招募 / 干员 / 地图 / 规则 / 人员 / 成绩） -->
+        <ContestMain v-else-if="activeTab === 'contest'" v-model:section="contestSection" />
+
         <!-- 公开广场主内容流（动态、话题、专栏、互动） -->
         <PlazaMain v-else-if="activeTab === 'plaza'" ref="plazaMainRef" />
 
@@ -875,6 +908,7 @@ onUnmounted(() => {
         @click="switchTab(item.key)"
       >
         <MessageSquare v-if="item.key === 'messages'" class="size-5" />
+        <Trophy v-else-if="item.key === 'contest'" class="size-5" />
         <Compass v-else-if="item.key === 'plaza'" class="size-5" />
         <Camera v-else-if="item.key === 'moments'" class="size-5" />
         <Users v-else-if="item.key === 'contacts'" class="size-5" />

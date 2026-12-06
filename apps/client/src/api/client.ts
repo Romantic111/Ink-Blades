@@ -3,6 +3,7 @@ import {
   authResponseSchema,
   bindTopicsResponseSchema,
   bookmarkFeedResponseSchema,
+  cancelRegistrationResponseSchema,
   chatAttachmentResponseSchema,
   chatMetaResponseSchema,
   clientUpdateResponseSchema,
@@ -21,6 +22,8 @@ import {
   feedSinglePostResponseSchema,
   followResponseSchema,
   friendsResponseSchema,
+  gameStatusResponseSchema,
+  genericOkSchema,
   groupDetailResponseSchema,
   groupInvitationsResponseSchema,
   groupMessagesResponseSchema,
@@ -36,10 +39,22 @@ import {
   plazaMetaResponseSchema,
   plazaTopicsResponseSchema,
   publicChatResponseSchema,
+  rankingsResponseSchema,
   readResponseSchema,
   recallResponseSchema,
+  recruitmentResponseSchema,
+  registrationStateSchema,
   reportResponseSchema,
   repostResponseSchema,
+  reviewAdminResponseSchema,
+  reviewAppealsResponseSchema,
+  reviewJudgeResponseSchema,
+  reviewMeSchema,
+  reviewPlayerResponseSchema,
+  reviewQuestionBankResponseSchema,
+  reviewRegistrationsResponseSchema,
+  reviewResultsResponseSchema,
+  reviewSubmissionDetailsSchema,
   sendGroupMessageResponseSchema,
   sessionResponseSchema,
   teamActionResponseSchema,
@@ -676,6 +691,193 @@ export const platformApi = {
     return apiRequest('/api/client/update', {
       method: 'GET',
       schema: clientUpdateResponseSchema,
+    });
+  },
+
+  /** 获取当前赛事报名状态 */
+  getRegistration() {
+    return apiRequest('/api/registration', {
+      method: 'GET',
+      schema: registrationStateSchema,
+    });
+  },
+
+  /** 提交或修改赛事报名 */
+  saveRegistration(payload: {
+    team: '单人' | '双人' | '三人';
+    operator: string;
+    teamName?: string;
+    teammate1?: string;
+    teammate2?: string;
+    matching: boolean;
+  }) {
+    return apiRequest('/api/registration', {
+      method: 'POST',
+      body: payload,
+      schema: registrationStateSchema,
+    });
+  },
+
+  /** 取消赛事报名 */
+  cancelRegistration(id: number) {
+    return apiRequest('/api/registration', {
+      method: 'POST',
+      body: { action: 'cancel', id },
+      schema: cancelRegistrationResponseSchema,
+    });
+  },
+
+  /** 获取组队招募大厅与我的招募状态 */
+  getRecruitment() {
+    return apiRequest('/api/community/recruitment', {
+      method: 'GET',
+      schema: recruitmentResponseSchema,
+    });
+  },
+
+  /** 发布或撤下队伍招募 */
+  recruitmentAction(action: 'publish' | 'remove') {
+    return apiRequest('/api/community/recruitment', {
+      method: 'POST',
+      body: { action },
+      schema: genericOkSchema,
+    });
+  },
+
+  /** 获取赛事公开成绩榜 */
+  getRankings() {
+    return apiRequest('/api/rankings', {
+      method: 'GET',
+      schema: rankingsResponseSchema,
+    });
+  },
+
+  /** 获取当前账号在赛事工作台的身份与权限 */
+  getReviewMe() {
+    return apiRequest('/review/api/me', {
+      method: 'GET',
+      schema: reviewMeSchema,
+    });
+  },
+
+  /** 评委获取阅卷作品列表 */
+  getReviewJudge() {
+    return apiRequest('/review/api/review', {
+      method: 'GET',
+      schema: reviewJudgeResponseSchema,
+    });
+  },
+
+  /** 评委提交评分 */
+  submitJudgeScore(payload: {
+    code: string;
+    decision: 'qualified' | 'disqualified';
+    base: number;
+    spirit: number;
+    comment: string;
+  }) {
+    return apiRequest('/review/api/score', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  /** 选手获取自己的投稿列表 */
+  getReviewPlayer() {
+    return apiRequest('/review/api/player', {
+      method: 'GET',
+      schema: reviewPlayerResponseSchema,
+    });
+  },
+
+  /** 选手提交或更新投稿设计 */
+  submitPlayerDesign(payload: {
+    round: number;
+    kind: string;
+    skill: string;
+    explanation: string;
+    example: string;
+  }) {
+    return apiRequest('/review/api/submit', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  /** 获取选手或主办当前战局实时状态 */
+  getReviewGameStatus(match?: number) {
+    const qs = match !== undefined ? `?match=${encodeURIComponent(String(match))}` : '';
+    return apiRequest(`/review/api/gameStatus${qs}`, {
+      method: 'GET',
+      schema: gameStatusResponseSchema,
+    });
+  },
+
+  /** 通用 POST 调用 /review/api/* */
+  reviewPost<T = Record<string, unknown>>(route: string, body: Record<string, unknown> = {}) {
+    return apiRequest(`/review/api/${route}`, {
+      method: 'POST',
+      body,
+      schema: genericOkSchema,
+    }) as Promise<T>;
+  },
+
+  /** 主办总览数据（选手、轮次、投稿列表） */
+  getReviewAdmin() {
+    return apiRequest('/review/api/admin', {
+      method: 'GET',
+      schema: reviewAdminResponseSchema,
+    });
+  },
+
+  /** 主办获取全部报名名单 */
+  getReviewRegistrations() {
+    return apiRequest('/review/api/registrations', {
+      method: 'GET',
+      schema: reviewRegistrationsResponseSchema,
+    });
+  },
+
+  /** 主办获取单篇投稿详情与各评委打分 */
+  getReviewSubmissionDetails(code: string) {
+    return apiRequest(`/review/api/submissionDetails?code=${encodeURIComponent(code)}`, {
+      method: 'GET',
+      schema: reviewSubmissionDetailsSchema,
+    });
+  },
+
+  /** 主办获取赛事题库与行动报酬设置 */
+  getReviewQuestionBank() {
+    return apiRequest('/review/api/questionBank', {
+      method: 'GET',
+      schema: reviewQuestionBankResponseSchema,
+    });
+  },
+
+  /** 主办获取所有复核申诉记录 */
+  getReviewAppeals() {
+    return apiRequest('/review/api/gameAppeals', {
+      method: 'GET',
+      schema: reviewAppealsResponseSchema,
+    });
+  },
+
+  /** 主办导出全部投稿作品明细 */
+  getReviewResults() {
+    return apiRequest('/review/api/results', {
+      method: 'GET',
+      schema: reviewResultsResponseSchema,
+    });
+  },
+
+  /** 主办授予已注册账号评委权限 */
+  grantJudge(qq: string) {
+    return apiRequest('/api/platform/grant-judge', {
+      method: 'POST',
+      body: { qq },
+      schema: okResponseSchema,
     });
   },
 };

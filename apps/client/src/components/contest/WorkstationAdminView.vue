@@ -1,0 +1,1136 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { Download, RefreshCw, X } from 'lucide-vue-next';
+import { platformApi } from '@/api/client';
+import type {
+  AdminAppealItem,
+  AdminAssignmentRow,
+  AdminRegistrationRow,
+  GameStatusResponse,
+  ReviewSubmissionDetails,
+} from '@/api/schemas';
+import { buildDesignsWorkbook } from '@/utils/designExport';
+import AppBadge from '@/components/ui/AppBadge.vue';
+import AppButton from '@/components/ui/AppButton.vue';
+
+const emit = defineEmits<{
+  navigate: [section: 'results'];
+}>();
+
+type AdminTab = 'registrations' | 'assignments' | 'appeals' | 'bank' | 'judges';
+type RegFilter = 'all' | 'pending' | 'approved' | 'rejected';
+type AppealFilter = 'all' | 'pending' | 'resolved';
+
+const OPERATORS = ['威龙', '骇爪', '乌鲁鲁', '蜂医'] as const;
+const PHASES: Record<string, string> = {
+  waiting: '等待主办开赛',
+  move: '限时选格',
+  submission: '开放投稿',
+  review: '评委阅卷中',
+  settled: '撤离、救援操作阶段',
+  finished: '比赛已结束',
+};
+const REG_STATUS_LABELS: Record<string, string> = {
+  pending: '待审核',
+  approved: '已通过',
+  rejected: '未通过',
+};
+
+const matchLabel = (id: number) => `第 ${Math.floor((id - 1) / 30) + 1} 局 · 第 ${((id - 1) % 30) + 1} 轮`;
+
+const activeTab = ref<AdminTab>('registrations');
+const busy = ref(false);
+const statusMessage = ref('');
+const errorText = ref('');
+
+// 战局总控状态
+const gameState = ref<GameStatusResponse | null>(null);
+const selectedMatch = ref(1);
+const timeOffset = ref(0);
+const phaseClockText = ref('加载中…');
+const confirmPhaseAction = ref<null | 'gameStart' | 'lock' | 'gameSettle' | 'gameNext' | 'gamePublish'>(null);
+
+// 报名审核
+const registrations = ref<AdminRegistrationRow[]>([]);
+const regFilter = ref<RegFilter>('all');
+const addMemberUids = reactive<Record<number, string>>({});
+const addMemberOps = reactive<Record<number, string>>({});
+const confirmCancelTeamId = ref<number | null>(null);
+
+// 投稿与评分
+const assignments = ref<AdminAssignmentRow[]>([]);
+const assignmentSearch = ref('');
+const editorOpen = ref(false);
+const editorCode = ref('');
+const editorDetail = ref<ReviewSubmissionDetails | null>(null);
+const editorMessage = ref('');
+const editorSaving = ref(false);
+const judgeEdits = reactive<
+  Record<
+    string,
+    {
+      origDecision: string;
+      origBase: string;
+      origSpirit: string;
+      origComment: string;
+      decision: 'qualified' | 'disqualified';
+      base: string;
+      spirit: string;
+      comment: string;
+    }
+  >
+>({});
+
+// 复核与公示
+const appeals = ref<AdminAppealItem[]>([]);
+const appealFilter = ref<AppealFilter>('all');
+const appealReplies = reactive<Record<number, string>>({});
+
+// 题库与报酬
+const bankForm = reactive({
+  紫: '',
+  金: '',
+  红: '',
+  minimum: '',
+  maximum: '',
+});
+const heartClues = ref<string[]>([]);
+
+// 评委授权
+const judgeQq = ref('');
+
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let gamePending = false;
+
+function updatePhaseClock(): void {
+  const s = gameState.value;
+  if (!s) {
+    phaseClockText.value = '加载中…';
+    return;
+  }
+  const rem =
+    s.phase === 'move' && s.deadline
+      ? Math.max(0, Math.ceil((s.deadline - Date.now() - timeOffset.value) / 1000))
+      : null;
+  const clockStr =
+    rem === null
+      ? ''
+      : ' · 剩余 ' +
+        [Math.floor(rem / 3600), Math.floor(rem / 60) % 60, rem % 60]
+          .map((p) => String(p).padStart(2, '0'))
+          .join(':');
+  phaseClockText.value = `${s.round ? matchLabel(s.round) + ' · ' : ''}${s.drawError ?? (PHASES[s.phase] || s.phase)}${clockStr}`;
+}
+
+interface ParsedTeamMember {
+  nickname: string;
+  uid: number;
+  operator: string;
+}
+
+function parseMembers(raw?: string | null): ParsedTeamMember[] {
+  try {
+    return JSON.parse(raw || '[]') as ParsedTeamMember[];
+  } catch {
+    return [];
+  }
+}
+
+const pendingRegCount = computed(
+  () => registrations.value.filter((r) => r.status === 'pending').length
+);
+
+const groupedRegistrations = computed(() => {
+  const visibleIds = new Set(
+    (regFilter.value === 'all'
+      ? registrations.value
+      : registrations.value.filter((r) => r.status === regFilter.value)
+    ).map((r) => r.id)
+  );
+  const allGroups = new Map<string, AdminRegistrationRow[]>();
+  for (const item of registrations.value) {
+    const ids = [item.qq, item.teammate1, item.teammate2].filter(Boolean).sort();
+    const key = item.teamId
+      ? `team:${item.teamId}`
+      : ids.length > 1
+        ? `legacy:${item.team}:${JSON.stringify(ids)}`
+        : `registration:${item.id}`;
+    const list = allGroups.get(key) ?? [];
+    list.push(item);
+    allGroups.set(key, list);
+  }
+
+  return (['三人', '双人', '单人', '其他'] as const)
+    .map((category) => {
+      const groups = [...allGroups.values()]
+        .filter((g) => {
+          const type = ['三人', '双人', '单人'].includes(g[0].team) ? g[0].team : '其他';
+          return type === category && g.some((item) => visibleIds.has(item.id));
+        })
+        .map((group) => {
+          const first = group[0];
+          const members = parseMembers(first.members);
+          const sizeMap: Record<string, number> = { 双人: 2, 三人: 3 };
+          const targetSize = sizeMap[first.team] ?? 1;
+          const canAddMember = Boolean(
+            (!gameState.value || gameState.value.phase === 'waiting') &&
+              first.teamId &&
+              targetSize > 1 &&
+              first.status !== 'rejected' &&
+              members.length + 1 < targetSize
+          );
+          const availableOps = OPERATORS.filter(
+            (op) => op !== first.operator && !members.some((m) => m.operator === op)
+          );
+          if (first.teamId && !addMemberOps[first.teamId] && availableOps.length) {
+            addMemberOps[first.teamId] = availableOps[0];
+          }
+          return {
+            key: String(first.teamId ?? first.id),
+            first,
+            members,
+            canAddMember,
+            availableOps,
+            group,
+            visibleItems: group.filter((i) => visibleIds.has(i.id)),
+          };
+        });
+      return { category, groups };
+    })
+    .filter((sec) => sec.groups.length > 0);
+});
+
+const filteredAssignments = computed(() => {
+  const q = assignmentSearch.value.trim().toLowerCase();
+  if (!q) return assignments.value;
+  return assignments.value.filter((r) =>
+    `${matchLabel(r.round)} ${r.cell} ${r.name} ${r.playerId}`.toLowerCase().includes(q)
+  );
+});
+
+const pendingAppealsCount = computed(() => appeals.value.filter((a) => !a.reply).length);
+
+const filteredAppeals = computed(() => {
+  if (appealFilter.value === 'pending') return appeals.value.filter((a) => !a.reply);
+  if (appealFilter.value === 'resolved') return appeals.value.filter((a) => Boolean(a.reply));
+  return appeals.value;
+});
+
+const bankCounts = computed(() => ({
+  紫: bankForm.紫.split('\n').map((s) => s.trim()).filter(Boolean).length,
+  金: bankForm.金.split('\n').map((s) => s.trim()).filter(Boolean).length,
+  红: bankForm.红.split('\n').map((s) => s.trim()).filter(Boolean).length,
+}));
+
+async function loadGame(): Promise<void> {
+  if (gamePending) return;
+  gamePending = true;
+  try {
+    const prev = gameState.value;
+    const next = await platformApi.getReviewGameStatus(selectedMatch.value);
+    timeOffset.value = next.now - Date.now();
+    gameState.value = next;
+    updatePhaseClock();
+    if (next.matches?.length && !next.matches.some((m) => m.id === selectedMatch.value)) {
+      selectedMatch.value = next.matches[0].id;
+    }
+    if (prev?.phase === 'move' && next.phase === 'submission') {
+      await loadAdmin();
+    }
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '加载比赛控制状态失败。';
+  } finally {
+    gamePending = false;
+  }
+}
+
+async function loadAdmin(): Promise<void> {
+  const res = await platformApi.getReviewAdmin();
+  assignments.value = res.assignments;
+}
+
+async function loadRegistrations(): Promise<void> {
+  const res = await platformApi.getReviewRegistrations();
+  registrations.value = res.registrations;
+}
+
+async function loadAppeals(): Promise<void> {
+  const res = await platformApi.getReviewAppeals();
+  appeals.value = res.appeals;
+}
+
+async function loadQuestionBank(): Promise<void> {
+  const res = await platformApi.getReviewQuestionBank();
+  bankForm.紫 = res.questions.filter((q) => q.rarity === '紫').map((q) => q.prompt).join('\n');
+  bankForm.金 = res.questions.filter((q) => q.rarity === '金').map((q) => q.prompt).join('\n');
+  bankForm.红 = res.questions.filter((q) => q.rarity === '红').map((q) => q.prompt).join('\n');
+  bankForm.minimum =
+    res.reward?.minimum !== null && res.reward?.minimum !== undefined ? String(res.reward.minimum) : '';
+  bankForm.maximum =
+    res.reward?.maximum !== null && res.reward?.maximum !== undefined ? String(res.reward.maximum) : '';
+  heartClues.value = res.heartClues;
+}
+
+async function executePhaseAction(): Promise<void> {
+  const action = confirmPhaseAction.value;
+  if (!action || !gameState.value) return;
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    const { match, round } = gameState.value;
+    if (action === 'gameStart') {
+      await platformApi.reviewPost('gameStart', {});
+      statusMessage.value = '已随机分配出生点，第 1 轮开始。';
+    } else if (action === 'lock') {
+      await platformApi.reviewPost('lock', { round });
+      statusMessage.value = '已锁稿，评委可开始阅卷。';
+    } else if (action === 'gameSettle') {
+      await platformApi.reviewPost('gameSettle', { match, round });
+      statusMessage.value = '本轮资金与物资已结算。';
+    } else if (action === 'gameNext') {
+      await platformApi.reviewPost('gameNext', { match, round });
+      statusMessage.value = '本轮操作已结算。';
+    } else if (action === 'gamePublish') {
+      await platformApi.reviewPost('gamePublish', {});
+      statusMessage.value = '赛事结果已正式公示。';
+    }
+    confirmPhaseAction.value = null;
+    await Promise.all([loadAdmin(), loadGame(), loadAppeals()]);
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '操作执行失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleDecision(id: number, decision: 'approved' | 'rejected'): Promise<void> {
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    await platformApi.reviewPost('registrationDecision', { id, decision });
+    await Promise.all([loadRegistrations(), loadAdmin()]);
+    statusMessage.value = '审核结果已保存。';
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '审核保存失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleApproveAll(): Promise<void> {
+  const ids = registrations.value.filter((r) => r.status === 'pending').map((r) => r.id);
+  if (!ids.length) return;
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    const res = await platformApi.reviewPost<{ changed: number }>('approveRegistrations', { ids });
+    await loadRegistrations();
+    statusMessage.value = `已通过 ${res.changed ?? ids.length} 条报名。`;
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '批量通过失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleOrganizerAddMember(teamId: number): Promise<void> {
+  const uid = (addMemberUids[teamId] ?? '').trim();
+  const operator = addMemberOps[teamId] ?? '威龙';
+  if (!uid) return;
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    const res = await platformApi.reviewPost<{ nickname: string }>('organizerAddMember', {
+      teamId,
+      uid,
+      operator,
+    });
+    addMemberUids[teamId] = '';
+    await loadRegistrations();
+    statusMessage.value = `${res.nickname} 已加入队伍。`;
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '加入队伍失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleCancelContestTeam(
+  group: AdminRegistrationRow[],
+  members: ParsedTeamMember[]
+): Promise<void> {
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    await platformApi.reviewPost('cancelContestTeam', {
+      id: group[0].id,
+      ids: group.map((m) => m.id),
+      uids: members.map((m) => m.uid),
+    });
+    confirmCancelTeamId.value = null;
+    await loadRegistrations();
+    statusMessage.value = '队伍已取消。';
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '取消队伍失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function openScoreEditor(code: string): Promise<void> {
+  errorText.value = '';
+  editorMessage.value = '';
+  try {
+    const detail = await platformApi.getReviewSubmissionDetails(code);
+    editorCode.value = code;
+    editorDetail.value = detail;
+    for (const k of Object.keys(judgeEdits)) delete judgeEdits[k];
+    for (const j of detail.judges) {
+      const dec = j.decision === 'disqualified' ? 'disqualified' : 'qualified';
+      const baseStr = j.base !== null && j.base !== undefined ? String(j.base) : '';
+      const spiritStr = j.spirit !== null && j.spirit !== undefined ? String(j.spirit) : '0';
+      const commentStr = j.comment ?? '';
+      judgeEdits[j.name] = {
+        origDecision: j.decision ?? 'qualified',
+        origBase: baseStr,
+        origSpirit: spiritStr,
+        origComment: commentStr,
+        decision: dec,
+        base: baseStr,
+        spirit: spiritStr,
+        comment: commentStr,
+      };
+    }
+    editorMessage.value = !detail.judges.length
+      ? '尚未授权评委，请先在「评委授权」中为已注册评委授权。'
+      : detail.submission.phase !== 'review'
+        ? '锁稿后开放录入评分，结算后仅供查看。'
+        : '每位评委对应一条评分，保存时仅提交有改动的评委。';
+    editorOpen.value = true;
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '读取作品详情失败。';
+  }
+}
+
+async function handleToggleHeart(): Promise<void> {
+  if (!editorDetail.value) return;
+  editorSaving.value = true;
+  editorMessage.value = '';
+  try {
+    const targetEligible = !editorDetail.value.heart;
+    await platformApi.reviewPost('gameHeartMark', {
+      code: editorCode.value,
+      eligible: targetEligible,
+    });
+    await openScoreEditor(editorCode.value);
+    statusMessage.value = targetEligible
+      ? '已标记满足非洲之心四项条件。'
+      : '已取消非洲之心命中标记。';
+  } catch (err) {
+    editorMessage.value = err instanceof Error ? err.message : '标记失败。';
+  } finally {
+    editorSaving.value = false;
+  }
+}
+
+async function handleSaveManualScores(): Promise<void> {
+  if (!editorDetail.value) return;
+  const scores: Array<{ judge: string; decision: string; base: number; spirit: number; comment: string }> = [];
+  for (const j of editorDetail.value.judges) {
+    const row = judgeEdits[j.name];
+    if (!row) continue;
+    const changed =
+      row.decision !== row.origDecision ||
+      row.base !== row.origBase ||
+      row.spirit !== row.origSpirit ||
+      row.comment !== row.origComment;
+    if (!changed) continue;
+    if (row.decision === 'qualified' && !row.base.trim()) {
+      editorMessage.value = `请填写 ${j.name} 的基础分。`;
+      return;
+    }
+    scores.push({
+      judge: j.name,
+      decision: row.decision,
+      base: row.decision === 'qualified' ? Number(row.base) : 0,
+      spirit: row.decision === 'qualified' ? Number(row.spirit) : 0,
+      comment: row.comment,
+    });
+  }
+  if (!scores.length) {
+    editorMessage.value = '没有需要保存的改动。';
+    return;
+  }
+  editorSaving.value = true;
+  try {
+    await platformApi.reviewPost('manualScores', { code: editorCode.value, scores });
+    await openScoreEditor(editorCode.value);
+    editorMessage.value = `已保存 ${scores.length} 位评委的评分。`;
+  } catch (err) {
+    editorMessage.value = err instanceof Error ? err.message : '保存评分失败。';
+  } finally {
+    editorSaving.value = false;
+  }
+}
+
+async function handleExportExcel(): Promise<void> {
+  busy.value = true;
+  errorText.value = '';
+  try {
+    const data = await platformApi.getReviewResults();
+    const blob = buildDesignsWorkbook(data.designs);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = '三角D行动-投稿设计.xlsx';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    statusMessage.value = '已生成并开始下载 Excel。';
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '导出失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleResolveAppeal(id: number, accepted: boolean): Promise<void> {
+  const reply = (appealReplies[id] ?? '').trim();
+  if (!reply) {
+    errorText.value = '请先填写复核处理结论。';
+    return;
+  }
+  busy.value = true;
+  errorText.value = '';
+  try {
+    await platformApi.reviewPost('gameResolveAppeal', { id, accepted, body: reply });
+    await loadAppeals();
+    statusMessage.value = '复核结论已保存。';
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '处理失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleSaveBank(): Promise<void> {
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    const minVal = bankForm.minimum.trim() === '' ? null : Number(bankForm.minimum);
+    const maxVal = bankForm.maximum.trim() === '' ? null : Number(bankForm.maximum);
+    const res = await platformApi.reviewPost<{ count: number }>('saveQuestionBank', {
+      紫: bankForm.紫,
+      金: bankForm.金,
+      红: bankForm.红,
+      minimum: minVal,
+      maximum: maxVal,
+    });
+    statusMessage.value = `已保存 ${res.count} 道题及行动报酬设置。`;
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '保存题库失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleGrantJudge(): Promise<void> {
+  if (!judgeQq.value.trim()) return;
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    await platformApi.grantJudge(judgeQq.value.trim());
+    judgeQq.value = '';
+    statusMessage.value = '已授予评委权限，对方可使用自己的平台账号登录阅卷。';
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '授权评委失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+onMounted(() => {
+  void Promise.all([loadAdmin(), loadRegistrations(), loadAppeals(), loadGame(), loadQuestionBank()]);
+  clockTimer = setInterval(updatePhaseClock, 250);
+  pollTimer = setInterval(() => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      void loadGame();
+    }
+  }, 2500);
+});
+
+onUnmounted(() => {
+  if (clockTimer) clearInterval(clockTimer);
+  if (pollTimer) clearInterval(pollTimer);
+});
+</script>
+
+<template>
+  <div class="space-y-[var(--space-2)]" data-testid="workstation-admin-view">
+    <!-- 回合总控台 -->
+    <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-[length:var(--text-xs)] text-ink-3">回合总控</div>
+          <h3 class="m-0 mt-0.5 text-[length:var(--text-lg)] font-bold text-ink-1">
+            {{ phaseClockText }}
+          </h3>
+        </div>
+        <label v-if="gameState?.matches?.length" class="flex items-center gap-2 text-[length:var(--text-sm)]">
+          <span class="text-ink-2">比赛场次</span>
+          <select
+            v-model.number="selectedMatch"
+            class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+            @change="loadGame"
+          >
+            <option v-for="m in gameState.matches" :key="m.id" :value="m.id">
+              第 {{ m.id }} 局（{{ m.teams }} 队 / {{ m.players }} 人）
+            </option>
+          </select>
+        </label>
+      </div>
+      <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
+        每轮选格限时 24 小时；每局最多 8 队、至少 13 人，超时未选留在原地。
+      </p>
+
+      <div class="flex flex-wrap gap-[var(--space-1)]">
+        <AppButton v-if="gameState?.phase === 'waiting'" size="sm" @click="confirmPhaseAction = 'gameStart'">
+          一键开赛并分配出生点
+        </AppButton>
+        <AppButton v-if="gameState?.phase === 'submission'" variant="danger" size="sm" @click="confirmPhaseAction = 'lock'">
+          锁稿并开放阅卷
+        </AppButton>
+        <AppButton v-if="gameState?.phase === 'review'" variant="danger" size="sm" @click="confirmPhaseAction = 'gameSettle'">
+          结算评分与资金
+        </AppButton>
+        <AppButton v-if="gameState?.phase === 'settled'" size="sm" @click="confirmPhaseAction = 'gameNext'">
+          {{ gameState.roundIndex === 30 ? '关闭操作窗口并结束本局' : '关闭操作窗口并开启下一轮' }}
+        </AppButton>
+      </div>
+
+      <!-- 阶段操作二次确认 -->
+      <div
+        v-if="confirmPhaseAction"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]"
+      >
+        <span class="text-[length:var(--text-sm)] text-ink-1">
+          <template v-if="confirmPhaseAction === 'gameStart'">确认开赛？将把已通过审核的选手按队伍随机分配出生点并开启第 1 轮。</template>
+          <template v-else-if="confirmPhaseAction === 'lock'">确认锁稿？锁稿后选手不可再修改本轮投稿，并向评委开放阅卷。</template>
+          <template v-else-if="confirmPhaseAction === 'gameSettle'">确认结算？将按当前评分结算本轮现金与物资奖励。</template>
+          <template v-else-if="confirmPhaseAction === 'gameNext'">确认关闭操作窗口？将结算丢包撤离与救援、发放侦察情报并推进轮次。</template>
+          <template v-else-if="confirmPhaseAction === 'gamePublish'">确认公布榜单与奖金？确认后将公开所有榜单并关闭复核提交入口。</template>
+        </span>
+        <div class="flex gap-1.5">
+          <AppButton size="sm" :loading="busy" @click="executePhaseAction">确认执行</AppButton>
+          <AppButton variant="ghost" size="sm" @click="confirmPhaseAction = null">取消</AppButton>
+        </div>
+      </div>
+    </section>
+
+    <div v-if="errorText" class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent">
+      {{ errorText }}
+    </div>
+    <div v-if="statusMessage" class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-ink-1">
+      {{ statusMessage }}
+    </div>
+
+    <!-- 5 个管理分区 Tab -->
+    <div class="flex flex-wrap gap-1.5">
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
+        :class="activeTab === 'registrations' ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink-2'"
+        @click="activeTab = 'registrations'"
+      >
+        <span>报名审核</span>
+        <AppBadge variant="neutral" :label="pendingRegCount ? `${pendingRegCount} 待审` : String(registrations.length)" />
+      </button>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
+        :class="activeTab === 'assignments' ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink-2'"
+        @click="activeTab = 'assignments'"
+      >
+        <span>投稿与评分</span>
+        <AppBadge variant="neutral" :label="String(assignments.length)" />
+      </button>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
+        :class="activeTab === 'appeals' ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink-2'"
+        @click="activeTab = 'appeals'"
+      >
+        <span>复核与公示</span>
+        <AppBadge variant="neutral" :label="pendingAppealsCount ? `${pendingAppealsCount} 待办` : String(appeals.length)" />
+      </button>
+      <button
+        type="button"
+        class="rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
+        :class="activeTab === 'bank' ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink-2'"
+        @click="activeTab = 'bank'"
+      >
+        赛事题库与报酬
+      </button>
+      <button
+        type="button"
+        class="rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
+        :class="activeTab === 'judges' ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink-2'"
+        @click="activeTab = 'judges'"
+      >
+        评委授权
+      </button>
+    </div>
+
+    <!-- Tab 1: 报名审核 -->
+    <section v-if="activeTab === 'registrations'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap gap-1.5">
+          <AppButton
+            v-for="[k, lbl] in [['all', '全部'], ['pending', '待审核'], ['approved', '已通过'], ['rejected', '未通过']] as const"
+            :key="k"
+            :variant="regFilter === k ? 'primary' : 'secondary'"
+            size="sm"
+            @click="regFilter = k"
+          >
+            {{ lbl }}
+          </AppButton>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <AppButton v-if="pendingRegCount > 0" size="sm" :loading="busy" @click="handleApproveAll">
+            一键通过 {{ pendingRegCount }} 条待审核
+          </AppButton>
+          <AppButton variant="secondary" size="sm" @click="loadRegistrations">
+            <RefreshCw class="size-3.5" />
+            <span>刷新</span>
+          </AppButton>
+        </div>
+      </div>
+
+      <p v-if="!groupedRegistrations.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">
+        当前筛选条件下暂无报名记录。
+      </p>
+
+      <div v-for="section in groupedRegistrations" :key="section.category" class="space-y-2">
+        <h4 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-2">
+          {{ section.category }}队伍 · {{ section.groups.length }} 队
+        </h4>
+        <div class="grid gap-[var(--space-2)] lg:grid-cols-2">
+          <div
+            v-for="g in section.groups"
+            :key="g.key"
+            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-2"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <strong class="text-[length:var(--text-sm)] text-ink-1">
+                {{ g.first.teamName || (g.group.length > 1 ? `队伍 · ${g.group.map((m) => m.nickname).join('、')}` : g.first.nickname) }}
+              </strong>
+              <template v-if="!gameState || gameState.phase === 'waiting'">
+                <AppButton
+                  v-if="confirmCancelTeamId !== g.first.id"
+                  variant="danger"
+                  size="sm"
+                  @click="confirmCancelTeamId = g.first.id"
+                >
+                  取消队伍
+                </AppButton>
+                <div v-else class="flex gap-1">
+                  <AppButton
+                    variant="danger"
+                    size="sm"
+                    :loading="busy"
+                    @click="handleCancelContestTeam(g.group, g.members)"
+                  >
+                    确认取消
+                  </AppButton>
+                  <AppButton variant="ghost" size="sm" @click="confirmCancelTeamId = null">保留</AppButton>
+                </div>
+              </template>
+            </div>
+
+            <!-- 主办加人 -->
+            <form
+              v-if="g.canAddMember && g.first.teamId"
+              class="flex flex-wrap items-center gap-1.5"
+              @submit.prevent="handleOrganizerAddMember(g.first.teamId)"
+            >
+              <input
+                v-model="addMemberUids[g.first.teamId]"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]{4,14}"
+                placeholder="平台 UID"
+                class="h-8 w-32 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
+              />
+              <select
+                v-model="addMemberOps[g.first.teamId]"
+                class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
+              >
+                <option v-for="op in g.availableOps" :key="op" :value="op">{{ op }}</option>
+              </select>
+              <AppButton type="submit" variant="secondary" size="sm" :loading="busy">加入队伍</AppButton>
+            </form>
+
+            <!-- 报名卡片 -->
+            <div v-for="item in g.visibleItems" :key="item.id" class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold text-[length:var(--text-sm)] text-ink-1">
+                  {{ item.nickname }} #{{ item.id }}
+                </span>
+                <AppBadge
+                  :variant="item.status === 'approved' ? 'accent' : 'neutral'"
+                  :label="REG_STATUS_LABELS[item.status]"
+                />
+              </div>
+              <div class="text-[length:var(--text-xs)] text-ink-2 font-[family-name:var(--font-mono)]">
+                QQ {{ item.qq }} · {{ item.team }} · {{ item.operator }}
+              </div>
+              <ul v-if="item.teamId && g.members.length" class="m-0 pl-4 text-[length:var(--text-xs)] text-ink-2">
+                <li v-for="m in g.members" :key="m.uid">
+                  {{ m.nickname }} · {{ m.operator }} · UID {{ m.uid }}
+                </li>
+              </ul>
+              <div v-if="item.status === 'pending'" class="flex gap-1.5 pt-1">
+                <AppButton size="sm" :loading="busy" @click="handleDecision(item.id, 'approved')">通过</AppButton>
+                <AppButton variant="danger" size="sm" :loading="busy" @click="handleDecision(item.id, 'rejected')">拒绝</AppButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: 投稿与评分 -->
+    <section v-else-if="activeTab === 'assignments'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <input
+          v-model="assignmentSearch"
+          type="search"
+          placeholder="搜索选手 / 格位 / 轮次..."
+          class="h-9 w-full sm:w-64 rounded-[var(--radius-sm)] border border-line bg-canvas px-3 text-[length:var(--text-sm)] text-ink-1"
+        />
+        <div class="flex gap-1.5">
+          <AppButton variant="secondary" size="sm" @click="loadAdmin">刷新状态</AppButton>
+          <AppButton size="sm" :loading="busy" @click="handleExportExcel">
+            <Download class="size-3.5" />
+            <span>导出 Excel</span>
+          </AppButton>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+          <thead>
+            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+              <th class="py-2 pr-3 font-medium">场次与轮次</th>
+              <th class="py-2 pr-3 font-medium">格位</th>
+              <th class="py-2 pr-3 font-medium">选手</th>
+              <th class="py-2 pr-3 font-medium">编号</th>
+              <th class="py-2 pr-3 font-medium">状态</th>
+              <th class="py-2 font-medium">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!filteredAssignments.length">
+              <td colspan="6" class="py-4 text-center text-ink-3">暂无匹配的投稿分配记录。</td>
+            </tr>
+            <tr v-for="row in filteredAssignments" :key="row.code" class="border-b border-line/60 last:border-b-0">
+              <td class="py-2 pr-3 text-ink-2">{{ matchLabel(row.round) }}</td>
+              <td class="py-2 pr-3 font-[family-name:var(--font-mono)] text-ink-1">{{ row.cell }}</td>
+              <td class="py-2 pr-3 text-ink-1">{{ row.name }}</td>
+              <td class="py-2 pr-3 text-ink-3 font-[family-name:var(--font-mono)]">#{{ row.playerId }}</td>
+              <td class="py-2 pr-3">
+                <AppBadge :variant="row.submitted ? 'accent' : 'neutral'" :label="row.submitted ? '已投稿' : '未投稿'" />
+              </td>
+              <td class="py-2">
+                <AppButton v-if="row.submitted" variant="secondary" size="sm" @click="openScoreEditor(row.code)">
+                  录入 / 查看评分
+                </AppButton>
+                <span v-else class="text-ink-3">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 3: 复核与公示 -->
+    <section v-else-if="activeTab === 'appeals'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+        <div>
+          <h4 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">终局榜单与奖金公示</h4>
+          <p class="m-0 mt-0.5 text-[length:var(--text-xs)] text-ink-2">
+            所有场次结束并完成复核后，可一键公开个人榜、小队榜、奖金与非洲之心隐藏条件。
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <AppButton variant="secondary" size="sm" @click="emit('navigate', 'results')">查看成绩公示页</AppButton>
+          <AppButton size="sm" @click="confirmPhaseAction = 'gamePublish'">公布榜单与奖金</AppButton>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex gap-1.5">
+          <AppButton
+            v-for="[k, lbl] in [['all', '全部'], ['pending', '待处理'], ['resolved', '已处理']] as const"
+            :key="k"
+            :variant="appealFilter === k ? 'primary' : 'secondary'"
+            size="sm"
+            @click="appealFilter = k"
+          >
+            {{ lbl }}
+          </AppButton>
+        </div>
+        <AppButton variant="secondary" size="sm" @click="loadAppeals">刷新复核</AppButton>
+      </div>
+
+      <p v-if="!filteredAppeals.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">
+        当前筛选条件下暂无复核申请。
+      </p>
+
+      <div class="space-y-2">
+        <article
+          v-for="entry in filteredAppeals"
+          :key="entry.id"
+          class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-2"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <strong class="text-[length:var(--text-sm)] text-ink-1">
+              {{ matchLabel(entry.round) }} · 选手 #{{ entry.playerId }} · {{ entry.kind }}复核
+            </strong>
+            <AppBadge
+              :variant="entry.reply && entry.accepted ? 'accent' : 'neutral'"
+              :label="entry.reply ? (entry.accepted ? '已采纳' : '未采纳') : '待处理'"
+            />
+          </div>
+          <p class="m-0 text-[length:var(--text-sm)] text-ink-1">{{ entry.body }}</p>
+          <p v-if="entry.reply" class="m-0 text-[length:var(--text-xs)] text-accent">
+            处理结论：{{ entry.reply }}
+          </p>
+          <template v-else>
+            <textarea
+              v-model="appealReplies[entry.id]"
+              rows="2"
+              maxlength="2000"
+              placeholder="填写复核处理结论与说明..."
+              class="w-full rounded-[var(--radius-sm)] border border-line bg-surface p-2 text-[length:var(--text-sm)] text-ink-1"
+            />
+            <div class="flex gap-1.5">
+              <AppButton size="sm" :loading="busy" @click="handleResolveAppeal(entry.id, true)">采纳申诉</AppButton>
+              <AppButton variant="danger" size="sm" :loading="busy" @click="handleResolveAppeal(entry.id, false)">不采纳</AppButton>
+            </div>
+          </template>
+        </article>
+      </div>
+    </section>
+
+    <!-- Tab 4: 赛事题库与报酬 -->
+    <section v-else-if="activeTab === 'bank'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">赛事题库与行动报酬</h4>
+          <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
+            每行粘贴一道题。紫、金、红每类至少 1 道；开局抽取 8 道大保险题与 2 道独立拉闸题。
+          </p>
+        </div>
+        <AppButton size="sm" :loading="busy" @click="handleSaveBank">保存题库与报酬</AppButton>
+      </div>
+
+      <div class="grid gap-[var(--space-2)] md:grid-cols-3">
+        <label v-for="rarity in ['紫', '金', '红'] as const" :key="rarity" class="block space-y-1">
+          <span class="flex items-center justify-between text-[length:var(--text-xs)]">
+            <strong class="text-accent">
+              {{ rarity }}题目库（{{ rarity === '紫' ? '5w' : rarity === '金' ? '10w' : '50w' }}）
+            </strong>
+            <span class="text-ink-3 font-[family-name:var(--font-mono)]">{{ bankCounts[rarity] }} 题</span>
+          </span>
+          <textarea
+            v-model="bankForm[rarity]"
+            rows="8"
+            :placeholder="`每行一道${rarity}题...`"
+            class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-xs)] text-ink-1"
+          />
+        </label>
+      </div>
+
+      <div class="grid gap-[var(--space-2)] sm:grid-cols-2">
+        <label class="space-y-1">
+          <span class="block text-[length:var(--text-xs)] text-ink-2">行动报酬下限（w）</span>
+          <input
+            v-model="bankForm.minimum"
+            type="number"
+            min="0"
+            max="1000000"
+            placeholder="待定时留空"
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+          />
+        </label>
+        <label class="space-y-1">
+          <span class="block text-[length:var(--text-xs)] text-ink-2">行动报酬上限（w）</span>
+          <input
+            v-model="bankForm.maximum"
+            type="number"
+            min="1"
+            max="1000000"
+            placeholder="待定时留空"
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+          />
+        </label>
+      </div>
+
+      <details v-if="heartClues.length" class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+        <summary class="cursor-pointer text-[length:var(--text-sm)] font-medium text-ink-1">
+          非洲之心隐藏条件（仅主办可见）
+        </summary>
+        <ol class="mt-2 mb-0 space-y-1 pl-4 text-[length:var(--text-xs)] text-ink-2">
+          <li v-for="(clue, idx) in heartClues" :key="idx">{{ clue }}</li>
+        </ol>
+      </details>
+    </section>
+
+    <!-- Tab 5: 评委授权 -->
+    <section v-else class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] max-w-md space-y-[var(--space-2)]">
+      <div>
+        <h4 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">评委授权</h4>
+        <p class="m-0 mt-1 text-[length:var(--text-xs)] text-ink-2">
+          评委须先在平台注册账号（且未报名参赛），输入其 QQ 号即可授予评委权限。
+        </p>
+      </div>
+      <form class="space-y-[var(--space-2)]" @submit.prevent="handleGrantJudge">
+        <label class="block space-y-1">
+          <span class="block text-[length:var(--text-xs)] text-ink-2">已注册评委的 QQ 号</span>
+          <input
+            v-model="judgeQq"
+            type="text"
+            inputmode="numeric"
+            pattern="[1-9][0-9]{4,19}"
+            placeholder="输入评委 QQ 号"
+            required
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-3 text-[length:var(--text-sm)] text-ink-1"
+          />
+        </label>
+        <AppButton type="submit" size="sm" :loading="busy">授予评委权限</AppButton>
+      </form>
+    </section>
+
+    <!-- 作品评分与非洲之心判定弹窗 -->
+    <div
+      v-if="editorOpen && editorDetail"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-ink-1/60 p-[var(--space-2)]"
+      @click.self="editorOpen = false"
+    >
+      <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)] shadow-lg">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">
+            {{ editorDetail.submission.name }} · {{ matchLabel(editorDetail.submission.round) }} · {{ editorDetail.submission.cell }}
+          </h3>
+          <AppButton variant="ghost" size="sm" @click="editorOpen = false">
+            <X class="size-4" />
+          </AppButton>
+        </div>
+
+        <details class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+          <summary class="cursor-pointer text-[length:var(--text-sm)] font-medium text-ink-1">展开查看投稿原文</summary>
+          <div class="mt-2 space-y-2 text-[length:var(--text-xs)]">
+            <div><strong class="text-accent">格位题目：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.prompt }}</span></div>
+            <div><strong class="text-accent">技能文本：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.skill }}</span></div>
+            <div><strong class="text-accent">设计说明：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.explanation }}</span></div>
+            <div><strong class="text-accent">设计思路：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.example }}</span></div>
+          </div>
+        </details>
+
+        <details
+          v-if="editorDetail.submission.kind === 'normal'"
+          class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-2"
+        >
+          <summary class="flex cursor-pointer items-center justify-between text-[length:var(--text-sm)] font-medium text-ink-1">
+            <span>非洲之心判定（仅主办）</span>
+            <AppBadge :variant="editorDetail.heart ? 'accent' : 'neutral'" :label="editorDetail.heart ? '已确认命中' : '未命中'" />
+          </summary>
+          <ol class="m-0 space-y-1 pl-4 text-[length:var(--text-xs)] text-ink-2">
+            <li v-for="(clue, idx) in editorDetail.heartClues" :key="idx">{{ clue }}</li>
+          </ol>
+          <AppButton
+            v-if="editorDetail.submission.phase === 'review'"
+            :variant="editorDetail.heart ? 'danger' : 'primary'"
+            size="sm"
+            :loading="editorSaving"
+            @click="handleToggleHeart"
+          >
+            {{ editorDetail.heart ? '取消命中标记' : '确认四项条件均满足' }}
+          </AppButton>
+        </details>
+
+        <p class="m-0 rounded-[var(--radius-sm)] bg-accent-soft px-3 py-2 text-[length:var(--text-xs)] text-ink-1">
+          {{ editorMessage }}
+        </p>
+
+        <form class="space-y-2" @submit.prevent="handleSaveManualScores">
+          <fieldset
+            v-for="judge in editorDetail.judges"
+            :key="judge.name"
+            :disabled="editorDetail.submission.phase !== 'review'"
+            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-2"
+          >
+            <legend class="px-1 text-[length:var(--text-xs)] font-bold text-ink-1">{{ judge.name }}</legend>
+            <div v-if="judgeEdits[judge.name]" class="grid gap-2 sm:grid-cols-3">
+              <label class="space-y-1">
+                <span class="block text-[length:var(--text-xs)] text-ink-2">判定</span>
+                <select
+                  v-model="judgeEdits[judge.name].decision"
+                  class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
+                >
+                  <option value="qualified">合格</option>
+                  <option value="disqualified">不合格</option>
+                </select>
+              </label>
+              <label class="space-y-1">
+                <span class="block text-[length:var(--text-xs)] text-ink-2">基础分（0–10）</span>
+                <input
+                  v-model="judgeEdits[judge.name].base"
+                  :disabled="judgeEdits[judge.name].decision === 'disqualified'"
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="0.1"
+                  class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
+                />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-[length:var(--text-xs)] text-ink-2">豪意值（−2 至 +2）</span>
+                <input
+                  v-model="judgeEdits[judge.name].spirit"
+                  :disabled="judgeEdits[judge.name].decision === 'disqualified'"
+                  type="number"
+                  min="-2"
+                  max="2"
+                  step="0.1"
+                  class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
+                />
+              </label>
+              <label class="space-y-1 sm:col-span-3">
+                <span class="block text-[length:var(--text-xs)] text-ink-2">评语</span>
+                <textarea
+                  v-model="judgeEdits[judge.name].comment"
+                  rows="2"
+                  maxlength="2000"
+                  class="w-full rounded-[var(--radius-sm)] border border-line bg-surface p-2 text-[length:var(--text-xs)] text-ink-1"
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          <div v-if="editorDetail.submission.phase === 'review' && editorDetail.judges.length" class="flex justify-end gap-2">
+            <AppButton type="submit" size="sm" :loading="editorSaving">保存评委评分</AppButton>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</template>

@@ -614,3 +614,348 @@ export const clientUpdateResponseSchema = z.object({
   }),
 });
 export type ClientUpdateInfo = z.infer<typeof clientUpdateResponseSchema>;
+
+/** 赛事报名与招募 */
+export const registrationItemSchema = z.object({
+  id: z.number(),
+  status: z.enum(['pending', 'approved', 'rejected']),
+  team: z.string(),
+  operator: z.string(),
+});
+
+export const registrationTeamInfoSchema = z.object({
+  name: z.string(),
+  size: z.number(),
+  captain: z.boolean(),
+  matching: z.boolean(),
+  operator: z.string(),
+});
+
+export const registrationStateSchema = z.object({
+  phase: z.enum(['upcoming', 'open', 'closed']),
+  canCancel: z.boolean(),
+  editable: z.boolean(),
+  registration: registrationItemSchema.nullable(),
+  team: registrationTeamInfoSchema.nullable(),
+});
+export type RegistrationState = z.infer<typeof registrationStateSchema>;
+
+export const cancelRegistrationResponseSchema = z.object({
+  members: z.number().default(1),
+});
+
+export const recruitmentListingSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  size: z.number(),
+  uid: z.number(),
+  nickname: z.string(),
+  playerId: z.number(),
+  operator: z.string(),
+  posted: z.number(),
+  members: z.number(),
+});
+export type RecruitmentListing = z.infer<typeof recruitmentListingSchema>;
+
+export const recruitmentMineSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  size: z.number(),
+  uid: z.number(),
+  nickname: z.string(),
+  playerId: z.number(),
+  operator: z.string(),
+  posted: z.number().nullable().optional(),
+  members: z.number(),
+  canPublish: z.boolean(),
+});
+
+export const recruitmentResponseSchema = z.object({
+  available: z.boolean(),
+  mine: recruitmentMineSchema.nullable(),
+  listings: z.array(recruitmentListingSchema).default([]),
+});
+export type RecruitmentResponse = z.infer<typeof recruitmentResponseSchema>;
+
+/** 赛事成绩公示 */
+export const rankingPersonSchema = z.object({
+  match: z.number(),
+  team: z.union([z.string(), z.number()]).transform(String),
+  id: z.number(),
+  nickname: z.string(),
+  carried: z.number().default(0),
+  prize: z.number().default(0),
+});
+
+export const rankingTeamSchema = z.object({
+  match: z.number(),
+  team: z.union([z.string(), z.number()]).transform(String),
+  carried: z.number().default(0),
+});
+
+export const rankingsResponseSchema = z.object({
+  published: z.boolean(),
+  people: z.array(rankingPersonSchema).default([]),
+  teams: z.array(rankingTeamSchema).default([]),
+  heartClues: z.array(z.string()).default([]),
+});
+export type RankingsResponse = z.infer<typeof rankingsResponseSchema>;
+
+/** 赛事工作台 /review/api/* */
+export const reviewMeSchema = z.object({
+  name: z.string(),
+  role: z.enum(['member', 'player', 'judge', 'admin']),
+});
+export type ReviewMe = z.infer<typeof reviewMeSchema>;
+
+export const judgeEntrySchema = z.object({
+  round: z.number(),
+  cell: z.string(),
+  prompt: z.string(),
+  code: z.string(),
+  skill: z.string(),
+  explanation: z.string().default(''),
+  example: z.string().default(''),
+  base: z.number().nullable().optional(),
+  spirit: z.number().nullable().optional(),
+  decision: z.string().nullable().optional(),
+  comment: z.string().nullable().optional(),
+  kind: z.string().default('normal'),
+  mapVersion: z.number().default(2),
+});
+export type JudgeEntry = z.infer<typeof judgeEntrySchema>;
+
+export const reviewJudgeResponseSchema = z.object({
+  entries: z.array(judgeEntrySchema).default([]),
+});
+
+export const playerAssignmentSchema = z.object({
+  round: z.number(),
+  cell: z.string(),
+  prompt: z.string(),
+  skill: z.string().nullable().optional(),
+  explanation: z.string().nullable().optional(),
+  example: z.string().nullable().optional(),
+  locked: boolFlagSchema.default(false),
+  kind: z.string().default('normal'),
+});
+export type PlayerAssignment = z.infer<typeof playerAssignmentSchema>;
+
+export const reviewPlayerResponseSchema = z.object({
+  assignments: z.array(playerAssignmentSchema).default([]),
+});
+
+export const gameStatusSafeSchema = z.object({
+  cell: z.string(),
+  prompt: z.string(),
+  rarity: z.string(),
+});
+
+export const gameStatusQuestionSchema = z.object({
+  kind: z.string(),
+  prompt: z.string(),
+  rarity: z.string().nullable().optional(),
+  cash: z.number().nullable().optional(),
+});
+
+export const gameStatusScoreItemSchema = z.object({
+  round: z.number(),
+  cell: z.string(),
+  kind: z.string(),
+  judge: z.string(),
+  base: z.number().nullable().optional(),
+  spirit: z.number().nullable().optional(),
+  decision: z.string(),
+  comment: z.string().nullable().optional(),
+});
+
+export const gameStatusLedgerItemSchema = z.object({
+  round: z.number(),
+  delta: z.number(),
+  balance: z.number(),
+  reason: z.string(),
+});
+
+export const gameStatusAppealItemSchema = z.object({
+  id: z.number(),
+  round: z.number(),
+  kind: z.string(),
+  body: z.string(),
+  reply: z.string().nullable().optional(),
+  accepted: z.union([z.boolean(), z.number(), z.null()]).optional(),
+});
+
+export const gameStatusAdminMatchSchema = z.object({
+  id: z.number(),
+  players: z.number(),
+  teams: z.number(),
+});
+
+export const gameStatusResponseSchema = z
+  .object({
+    match: z.number().default(1),
+    phase: z.enum(['waiting', 'move', 'submission', 'review', 'settled', 'finished']).default('waiting'),
+    roundIndex: z.number().default(0),
+    round: z.number().default(0),
+    deadline: z.number().nullable().optional(),
+    now: z.number().default(() => Date.now()),
+    moveSeconds: z.number().optional(),
+    mapVersion: z.number().default(2),
+    drawError: z.string().nullable().optional(),
+    matches: z.array(gameStatusAdminMatchSchema).optional(),
+    enrolled: z.boolean().optional(),
+    teamName: z.string().nullable().optional(),
+    cell: z.string().nullable().optional(),
+    planned: z.string().nullable().optional(),
+    cash: z.number().nullable().optional(),
+    teamCash: z.number().nullable().optional(),
+    carried: z.number().nullable().optional(),
+    withdrawn: z.boolean().optional(),
+    downed: z.boolean().optional(),
+    eliminated: z.boolean().optional(),
+    allowed: z.array(z.string()).default([]),
+    questions: z.array(gameStatusQuestionSchema).default([]),
+    safes: z.array(gameStatusSafeSchema).default([]),
+    pulled: z.array(z.string()).optional(),
+    opens: z.number().nullable().optional(),
+    exitOpen: z.boolean().optional(),
+    canExit: z.boolean().optional(),
+    canPull: z.boolean().optional(),
+    canDrop: z.boolean().optional(),
+    dropRequested: z.boolean().optional(),
+    published: z.boolean().optional(),
+    action: z
+      .object({
+        cash: z.number().nullable().optional(),
+        clue: z.string().nullable().optional(),
+      })
+      .nullable()
+      .optional(),
+    combat: z
+      .object({
+        team: z.string().nullable().optional(),
+        representative: z.number().nullable().optional(),
+      })
+      .nullable()
+      .optional(),
+    recon: z.array(z.object({ cell: z.string(), id: z.number() })).nullable().optional(),
+    rescueTargets: z.array(z.object({ id: z.number() })).default([]),
+    searched: z.array(z.object({ cell: z.string(), round: z.number() })).default([]),
+    scores: z.array(gameStatusScoreItemSchema).default([]),
+    ledger: z.array(gameStatusLedgerItemSchema).default([]),
+    appeals: z.array(gameStatusAppealItemSchema).default([]),
+  })
+  .passthrough();
+export type GameStatusResponse = z.infer<typeof gameStatusResponseSchema>;
+
+export const adminAssignmentRowSchema = z.object({
+  name: z.string(),
+  playerId: z.string(),
+  round: z.number(),
+  cell: z.string(),
+  code: z.string(),
+  kind: z.string().default('normal'),
+  submitted: boolFlagSchema,
+});
+export type AdminAssignmentRow = z.infer<typeof adminAssignmentRowSchema>;
+
+export const reviewAdminResponseSchema = z.object({
+  players: z.array(z.object({ name: z.string() })).default([]),
+  rounds: z.array(z.object({ id: z.number(), locked: boolFlagSchema })).default([]),
+  assignments: z.array(adminAssignmentRowSchema).default([]),
+});
+
+export const adminRegistrationRowSchema = z.object({
+  id: z.number(),
+  nickname: z.string(),
+  qq: z.string(),
+  team: z.string(),
+  operator: z.string(),
+  teammate1: z.string().nullable().optional(),
+  teammate2: z.string().nullable().optional(),
+  status: z.enum(['pending', 'approved', 'rejected']),
+  submitted_at: z.string().nullable().optional(),
+  teamName: z.string().nullable().optional(),
+  teamId: z.number().nullable().optional(),
+  members: z.string().nullable().optional(),
+});
+export type AdminRegistrationRow = z.infer<typeof adminRegistrationRowSchema>;
+
+export const reviewRegistrationsResponseSchema = z.object({
+  registrations: z.array(adminRegistrationRowSchema).default([]),
+});
+
+export const reviewSubmissionDetailsSchema = z.object({
+  submission: z.object({
+    name: z.string(),
+    round: z.number(),
+    cell: z.string(),
+    prompt: z.string(),
+    skill: z.string(),
+    explanation: z.string(),
+    example: z.string(),
+    kind: z.string(),
+    phase: z.string(),
+  }),
+  judges: z.array(
+    z.object({
+      name: z.string(),
+      base: z.number().nullable().optional(),
+      spirit: z.number().nullable().optional(),
+      decision: z.string().nullable().optional(),
+      comment: z.string().nullable().optional(),
+    })
+  ),
+  heart: z.boolean(),
+  heartClues: z.array(z.string()).default([]),
+});
+export type ReviewSubmissionDetails = z.infer<typeof reviewSubmissionDetailsSchema>;
+
+export const reviewQuestionBankResponseSchema = z.object({
+  questions: z.array(z.object({ rarity: z.string(), prompt: z.string() })).default([]),
+  reward: z
+    .object({
+      minimum: z.number().nullable().optional(),
+      maximum: z.number().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+  heartClues: z.array(z.string()).default([]),
+});
+
+export const adminAppealItemSchema = z.object({
+  id: z.number(),
+  match: z.number().default(1),
+  round: z.number(),
+  kind: z.string(),
+  body: z.string(),
+  reply: z.string().nullable().optional(),
+  accepted: z.union([z.boolean(), z.number(), z.null()]).optional(),
+  playerId: z.number().nullable().optional(),
+});
+export type AdminAppealItem = z.infer<typeof adminAppealItemSchema>;
+
+export const reviewAppealsResponseSchema = z.object({
+  appeals: z.array(adminAppealItemSchema).default([]),
+});
+
+export const reviewResultsResponseSchema = z.object({
+  designs: z
+    .array(
+      z.object({
+        playerId: z.string(),
+        code: z.string(),
+        match: z.number(),
+        round: z.number(),
+        cell: z.string(),
+        topicType: z.string(),
+        prompt: z.string(),
+        skill: z.string(),
+        explanation: z.string(),
+        example: z.string(),
+      })
+    )
+    .default([]),
+});
+
+export const genericOkSchema = z.object({}).passthrough();

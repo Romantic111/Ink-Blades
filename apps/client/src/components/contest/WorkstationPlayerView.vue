@@ -1,0 +1,836 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { RefreshCw } from 'lucide-vue-next';
+import mapLegacyImg from '@/assets/contest/map.png';
+import matchMapImg from '@/assets/contest/match-map.png';
+import { platformApi } from '@/api/client';
+import type { GameStatusResponse, PlayerAssignment } from '@/api/schemas';
+import AppBadge from '@/components/ui/AppBadge.vue';
+import AppButton from '@/components/ui/AppButton.vue';
+
+const emit = defineEmits<{
+  navigate: [section: 'results'];
+}>();
+
+const PHASES: Record<string, string> = {
+  waiting: '等待主办开赛',
+  move: '限时选格',
+  submission: '开放投稿',
+  review: '评委阅卷中',
+  settled: '撤离、救援操作阶段',
+  finished: '比赛已结束',
+};
+
+const matchLabel = (id: number) => `第 ${Math.floor((id - 1) / 30) + 1} 局 · 第 ${((id - 1) % 30) + 1} 轮`;
+const funds = (value?: number | null) => `${Number((value ?? 0).toFixed(2))}w`;
+
+const state = ref<GameStatusResponse | null>(null);
+const assignments = ref<PlayerAssignment[]>([]);
+const timeOffset = ref(0);
+const clockText = ref('—');
+const busy = ref(false);
+const statusMessage = ref('');
+const errorText = ref('');
+
+const selectedTaskKind = ref<string>('normal');
+const drafts = new Map<string, { skill: string; explanation: string; example: string }>();
+const workForm = reactive({
+  skill: '',
+  explanation: '',
+  example: '',
+});
+
+const recordTab = ref<'scores' | 'ledger' | 'appeals'>('scores');
+const appealForm = reactive({
+  round: 1,
+  kind: '评分',
+  body: '',
+});
+
+const confirmAction = ref<null | { type: 'switch' | 'drop' | 'withdraw' | 'rescue'; targetId?: number }>(null);
+
+let pollPending = false;
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let loadedKey = '';
+
+function updateClock(): void {
+  const s = state.value;
+  if (!s || s.phase !== 'move' || !s.deadline) {
+    clockText.value = '—';
+    return;
+  }
+  const sec = Math.max(0, Math.ceil((s.deadline - Date.now() - timeOffset.value) / 1000));
+  const parts = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60];
+  clockText.value = parts.map((p) => String(p).padStart(2, '0')).join(':');
+}
+
+const isLegacyMap = computed(() => (state.value?.mapVersion ?? 2) === 1);
+const firstColumnCode = computed(() => (isLegacyMap.value ? 68 : 64));
+
+const lookoutMarkers = computed(() =>
+  ['F1', 'E6', 'G7']
+    .map((cell) => ({
+      cell,
+      gridColumn: cell.charCodeAt(0) - firstColumnCode.value,
+      gridRow: Number(cell.slice(1)),
+    }))
+    .filter((m) => m.gridColumn >= 1)
+);
+
+const searchedMarkers = computed(() =>
+  (state.value?.searched ?? [])
+    .map((item) => ({
+      ...item,
+      gridColumn: item.cell.charCodeAt(0) - firstColumnCode.value,
+      gridRow: Number(item.cell.slice(1)),
+    }))
+    .filter((m) => m.gridColumn >= 1)
+);
+
+const boardCellNodes = computed(() => {
+  const s = state.value;
+  if (!s) return [];
+  const locations = new Set([...(s.allowed ?? []), s.cell].filter((x): x is string => Boolean(x)));
+  const allowedSet = new Set(s.allowed ?? []);
+  return [...locations].sort().map((cell) => ({
+    cell,
+    enabled: s.phase === 'move' && allowedSet.has(cell),
+    isCurrent: cell === s.cell,
+    isPlanned: cell === s.planned,
+    gridColumn: cell.charCodeAt(0) - firstColumnCode.value,
+    gridRow: Number(cell.slice(1)),
+  }));
+});
+
+const questions = computed(() => state.value?.questions ?? []);
+const currentQuestion = computed(
+  () => questions.value.find((q) => q.kind === selectedTaskKind.value) ?? questions.value[0] ?? null
+);
+
+const switchStatusText = computed(() => {
+  const s = state.value;
+  if (!s?.pulled) return '';
+  if (s.exitOpen) return 'F6 拉闸撤离点已开放！位于 F6 且可行动即可点击撤离。';
+  if (s.opens) {
+    return s.opens > 30
+      ? '本局剩余轮次不足以开放 F6 撤离点。'
+      : `双闸已拉下 · F6 撤离点将于第 ${s.opens} 轮结算后开放。`;
+  }
+  return `拉闸进度：已拉下 ${s.pulled.length} / 2 闸${s.pulled.length ? `（${s.pulled.join('、')}）` : ''}`;
+});
+
+const appealRounds = computed(() => {
+  const s = state.value;
+  if (!s || !s.enrolled) return [];
+  const list: Array<{ round: number; label: string }> = [];
+  for (let i = 1; i <= s.roundIndex; i++) {
+    if (i === s.roundIndex && s.phase === 'move') break;
+    list.push({ round: (s.match - 1) * 30 + i, label: `第 ${i} 轮` });
+  }
+  return list.reverse();
+});
+
+watch(appealRounds, (list) => {
+  if (list.length && !list.some((r) => r.round === appealForm.round)) {
+    appealForm.round = list[0].round;
+  }
+});
+
+async function syncSubmissionForm(force = false): Promise<void> {
+  const s = state.value;
+  const q = currentQuestion.value;
+  if (!s || !q) return;
+  const key = `${s.round}:${q.kind}:${s.phase}`;
+  if (!force && loadedKey === key) return;
+  loadedKey = key;
+
+  try {
+    const res = await platformApi.getReviewPlayer();
+    assignments.value = res.assignments;
+  } catch {
+    // 忽略加载异常
+  }
+  const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
+  const draft = drafts.get(`${s.round}:${q.kind}`);
+  workForm.skill = (s.phase === 'submission' ? draft?.skill : undefined) ?? existing?.skill ?? '';
+  workForm.explanation =
+    (s.phase === 'submission' ? draft?.explanation : undefined) ?? existing?.explanation ?? '';
+  workForm.example = (s.phase === 'submission' ? draft?.example : undefined) ?? existing?.example ?? '';
+}
+
+function handleDraftInput(): void {
+  const s = state.value;
+  const q = currentQuestion.value;
+  if (!s || !q || s.phase !== 'submission') return;
+  drafts.set(`${s.round}:${q.kind}`, {
+    skill: workForm.skill,
+    explanation: workForm.explanation,
+    example: workForm.example,
+  });
+}
+
+async function loadGame(reloadForm = false): Promise<void> {
+  if (pollPending) return;
+  pollPending = true;
+  try {
+    const prev = state.value;
+    const next = await platformApi.getReviewGameStatus();
+    timeOffset.value = next.now - Date.now();
+    state.value = next;
+    updateClock();
+    if (next.questions.length && !next.questions.some((q) => q.kind === selectedTaskKind.value)) {
+      selectedTaskKind.value = next.questions[0].kind;
+    }
+    const shouldReload =
+      reloadForm ||
+      prev?.round !== next.round ||
+      prev?.phase !== next.phase ||
+      Boolean(!prev?.questions?.length && next.questions?.length);
+    if (shouldReload) {
+      await syncSubmissionForm(true);
+    }
+  } catch (err) {
+    if (reloadForm) {
+      errorText.value = err instanceof Error ? err.message : '加载选手战局状态失败。';
+    }
+  } finally {
+    pollPending = false;
+  }
+}
+
+async function handleSelectMove(cell: string): Promise<void> {
+  const s = state.value;
+  if (!s) return;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    await platformApi.reviewPost('gameMove', { cell, round: s.round });
+    await loadGame(true);
+    statusMessage.value = `已预选 ${cell}，倒计时结束前可随时改选。`;
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '选格失败。';
+    await loadGame();
+  }
+}
+
+async function handleSubmitDesign(): Promise<void> {
+  const s = state.value;
+  const q = currentQuestion.value;
+  if (!s || !q) return;
+  if (!workForm.skill.trim() || !workForm.explanation.trim() || !workForm.example.trim()) {
+    errorText.value = '请完整填写技能文本、设计说明与设计思路。';
+    return;
+  }
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    await platformApi.submitPlayerDesign({
+      round: s.round,
+      kind: q.kind,
+      skill: workForm.skill,
+      explanation: workForm.explanation,
+      example: workForm.example,
+    });
+    await loadGame(true);
+    statusMessage.value = '作品已提交，锁稿前可随时修改。';
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '提交作品失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function executeConfirmedAction(): Promise<void> {
+  const s = state.value;
+  const action = confirmAction.value;
+  if (!s || !action) return;
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    if (action.type === 'switch') {
+      await platformApi.reviewPost('gameSwitch', { round: s.round });
+      selectedTaskKind.value = 'switch';
+      statusMessage.value = '已成功拉闸，请查看独立拉闸题并提交设计。';
+    } else if (action.type === 'drop') {
+      await platformApi.reviewPost('gameDrop', { round: s.round });
+      statusMessage.value = '已申请丢包撤离，等待主办关闭本轮操作窗口统一结算。';
+    } else if (action.type === 'withdraw') {
+      await platformApi.reviewPost('gameWithdraw', { round: s.round });
+      statusMessage.value = '撤离成功，个人资金已锁定！';
+    } else if (action.type === 'rescue' && action.targetId !== undefined) {
+      await platformApi.reviewPost('gameRescue', { round: s.round, target: action.targetId });
+      statusMessage.value = `救援成功，队友 #${action.targetId} 将于下轮恢复行动。`;
+    }
+    confirmAction.value = null;
+    await loadGame(true);
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '操作执行失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleSubmitAppeal(): Promise<void> {
+  if (!appealForm.body.trim()) {
+    errorText.value = '请填写情况说明。';
+    return;
+  }
+  busy.value = true;
+  errorText.value = '';
+  statusMessage.value = '';
+  try {
+    await platformApi.reviewPost('gameAppeal', {
+      round: appealForm.round,
+      kind: appealForm.kind,
+      body: appealForm.body,
+    });
+    appealForm.body = '';
+    await loadGame(true);
+    statusMessage.value = '复核申请已提交，请等待主办处理。';
+  } catch (err) {
+    errorText.value = err instanceof Error ? err.message : '提交复核失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+onMounted(() => {
+  void loadGame(true);
+  clockTimer = setInterval(updateClock, 250);
+  pollTimer = setInterval(() => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      void loadGame(false);
+    }
+  }, 2500);
+});
+
+onUnmounted(() => {
+  if (clockTimer) clearInterval(clockTimer);
+  if (pollTimer) clearInterval(pollTimer);
+});
+</script>
+
+<template>
+  <div v-if="state" class="space-y-[var(--space-2)]" data-testid="workstation-player-view">
+    <!-- KPI 状态栏 -->
+    <div class="grid grid-cols-2 gap-[var(--space-2)] lg:grid-cols-4">
+      <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-1">
+        <div class="text-[length:var(--text-xs)] text-ink-3">当前轮次</div>
+        <div class="text-[length:var(--text-md)] font-bold text-ink-1">
+          {{ state.round ? matchLabel(state.round) : '未开赛' }}
+        </div>
+        <AppBadge
+          :variant="state.withdrawn || state.phase === 'submission' ? 'accent' : 'neutral'"
+          :label="
+            state.withdrawn
+              ? '已撤离'
+              : state.eliminated
+                ? '已淘汰'
+                : state.downed
+                  ? '濒死待救'
+                  : PHASES[state.phase] || state.phase
+          "
+        />
+      </div>
+
+      <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-1">
+        <div class="text-[length:var(--text-xs)] text-ink-3">个人资金</div>
+        <div class="text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-mono)]">
+          {{ funds(state.cash) }}
+        </div>
+        <div class="text-[length:var(--text-xs)] text-ink-3">局内现金储备</div>
+      </div>
+
+      <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-1">
+        <div class="text-[length:var(--text-xs)] text-ink-3">
+          {{ state.teamName ? `队伍资金 · ${state.teamName}` : '队伍总资金' }}
+        </div>
+        <div class="text-[length:var(--text-lg)] font-bold text-accent font-[family-name:var(--font-mono)]">
+          {{ funds(state.teamCash) }}
+        </div>
+        <div class="text-[length:var(--text-xs)] text-ink-3">含队友累计</div>
+      </div>
+
+      <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-[length:var(--text-xs)] text-ink-3">选格倒计时</span>
+          <AppButton variant="ghost" size="sm" @click="loadGame(true)">
+            <RefreshCw class="size-3.5" />
+          </AppButton>
+        </div>
+        <div class="text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-mono)]">
+          {{ clockText }}
+        </div>
+        <div class="text-[length:var(--text-xs)] text-ink-3 truncate">
+          {{
+            state.withdrawn
+              ? `带出金额 ${funds(state.carried)}`
+              : state.eliminated
+                ? '本局已淘汰'
+                : state.round && !state.enrolled
+                  ? '未进入本次开赛名单'
+                  : state.drawError ?? (PHASES[state.phase] || '')
+          }}
+        </div>
+      </div>
+    </div>
+
+    <!-- 消息提示 -->
+    <div v-if="errorText" class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent">
+      {{ errorText }}
+    </div>
+    <div v-if="statusMessage" class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-ink-1">
+      {{ statusMessage }}
+    </div>
+
+    <!-- 战局状态条（淘汰 / 濒死 / 对决 / 侦察 / 救援 / 拉闸 / 报酬 / 骇爪线索） -->
+    <div class="space-y-1.5">
+      <div v-if="state.eliminated" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-accent">
+        你已在本局被淘汰，本局剩余轮次无法行动。
+      </div>
+      <div v-else-if="state.downed" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
+        你当前处于濒死状态（无法移动、投稿或撤离），等待队友同格提交合格设计进行救援。
+      </div>
+
+      <div v-if="state.combat" class="rounded-[var(--radius-sm)] border border-line bg-surface px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
+        {{
+          state.combat.team
+            ? `本轮同格对决结果：胜方队伍 ${state.combat.team}（胜方代表 #${state.combat.representative}）`
+            : '本轮同格对决结果：多队存活，本格本轮无胜方。'
+        }}
+      </div>
+
+      <div v-if="state.recon" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
+        <template v-if="state.recon.length">
+          <strong>瞭望侦察情报（覆盖区内仍在场选手）：</strong>
+          <div class="mt-1 flex flex-wrap gap-1.5">
+            <AppBadge
+              v-for="item in state.recon"
+              :key="`${item.cell}:${item.id}`"
+              variant="neutral"
+              :label="`${item.cell} · #${item.id}`"
+            />
+          </div>
+        </template>
+        <template v-else>瞭望侦察情报：本轮结束时覆盖区内无在场选手。</template>
+      </div>
+
+      <div v-if="state.rescueTargets?.length" class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
+        <span>同格有可救援的濒死队友（本轮可救援 1 人，获救后下轮恢复行动）：</span>
+        <div class="flex flex-wrap gap-1.5">
+          <AppButton
+            v-for="target in state.rescueTargets"
+            :key="target.id"
+            size="sm"
+            @click="confirmAction = { type: 'rescue', targetId: target.id }"
+          >
+            救援队友 #{{ target.id }}
+          </AppButton>
+        </div>
+      </div>
+
+      <div v-if="switchStatusText" class="rounded-[var(--radius-sm)] border border-line bg-surface px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
+        {{ switchStatusText }}
+      </div>
+      <div v-if="state.action?.cash && state.action.cash > 0" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-accent">
+        本轮行动报酬：+{{ funds(state.action.cash) }}
+      </div>
+      <div v-if="state.action?.clue" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
+        <strong>骇爪线索（非洲之心）：</strong>{{ state.action.clue }}
+      </div>
+    </div>
+
+    <!-- 危险操作二次确认框 -->
+    <div
+      v-if="confirmAction"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)]"
+    >
+      <div class="text-[length:var(--text-sm)] text-ink-1">
+        <template v-if="confirmAction.type === 'switch'">
+          确认拉闸？拉闸后系统将下发独立拉闸题，本轮须额外完成提交。
+        </template>
+        <template v-else-if="confirmAction.type === 'drop'">
+          确认申请丢包撤离？每局限 1 人，获选者带出当前结算余额 50% 并结束后续轮次。
+        </template>
+        <template v-else-if="confirmAction.type === 'withdraw'">
+          确认从 F6 撤离？撤离后当前个人资金将锁定并退出后续轮次，无法撤销。
+        </template>
+        <template v-else-if="confirmAction.type === 'rescue'">
+          确认救援队友 #{{ confirmAction.targetId }}？每轮操作阶段限救 1 人。
+        </template>
+      </div>
+      <div class="flex gap-1.5">
+        <AppButton size="sm" :loading="busy" @click="executeConfirmedAction">确认执行</AppButton>
+        <AppButton variant="ghost" size="sm" @click="confirmAction = null">取消</AppButton>
+      </div>
+    </div>
+
+    <!-- 地图与投稿两栏 -->
+    <div class="grid gap-[var(--space-2)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <!-- 战局地图 -->
+      <div class="h-fit rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-2">
+        <div class="relative overflow-hidden rounded-[var(--radius-sm)]">
+          <img
+            :src="isLegacyMap ? mapLegacyImg : matchMapImg"
+            :alt="isLegacyMap ? '航天基地旧版赛图' : '航天基地 A1 至 K9 比赛地图'"
+            class="block h-auto w-full select-none"
+          />
+          <div
+            class="absolute inset-0 grid grid-rows-9 gap-0.5"
+            :class="isLegacyMap ? 'grid-cols-9' : 'grid-cols-11'"
+          >
+            <span
+              v-for="m in lookoutMarkers"
+              :key="`lk:${m.cell}`"
+              :style="{ gridColumn: m.gridColumn, gridRow: m.gridRow }"
+              class="pointer-events-none self-start justify-self-end rounded-[var(--radius-sm)] bg-accent px-1 text-[10px] font-bold text-accent-ink z-20"
+            >
+              瞭望
+            </span>
+            <span
+              v-for="m in searchedMarkers"
+              :key="`sr:${m.cell}:${m.round}`"
+              :style="{ gridColumn: m.gridColumn, gridRow: m.gridRow }"
+              :title="`${m.cell} · 第 ${m.round} 轮已搜`"
+              class="pointer-events-none self-end justify-self-start rounded-[var(--radius-sm)] border border-accent bg-surface/90 px-1 text-[10px] font-bold text-accent z-20"
+            >
+              已搜
+            </span>
+
+            <component
+              :is="node.enabled ? 'button' : 'span'"
+              v-for="node in boardCellNodes"
+              :key="node.cell"
+              :type="node.enabled ? 'button' : undefined"
+              :style="{ gridColumn: node.gridColumn, gridRow: node.gridRow }"
+              :aria-pressed="node.enabled ? node.isPlanned : undefined"
+              class="flex items-center justify-center rounded-[var(--radius-sm)] border text-[11px] font-bold font-[family-name:var(--font-mono)] transition-colors"
+              :class="[
+                node.enabled ? 'cursor-pointer' : 'cursor-default',
+                node.isPlanned
+                  ? 'z-10 border-accent bg-accent text-accent-ink'
+                  : node.isCurrent
+                    ? 'z-10 border-accent bg-accent-soft text-accent ring-2 ring-accent'
+                    : node.enabled
+                      ? 'border-ink-1/70 bg-surface/80 text-ink-1 hover:bg-accent-soft'
+                      : 'border-line bg-surface/75 text-ink-2',
+              ]"
+              @click="node.enabled ? handleSelectMove(node.cell) : undefined"
+            >
+              {{ node.cell }}
+            </component>
+          </div>
+        </div>
+
+        <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
+          {{
+            state.cell
+              ? `当前位置：${state.cell}${state.planned ? ` · 已预选前往 ${state.planned}` : ''}`
+              : '开赛后将在此显示你的出生点。'
+          }}
+        </p>
+      </div>
+
+      <!-- 投稿区 -->
+      <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">本轮题目与投稿</h3>
+          <div class="flex flex-wrap gap-1.5">
+            <AppButton v-if="state.canPull" size="sm" @click="confirmAction = { type: 'switch' }">
+              拉闸并查看题目
+            </AppButton>
+            <AppButton
+              v-if="state.phase === 'settled' && (state.canDrop || state.dropRequested)"
+              size="sm"
+              :disabled="Boolean(state.dropRequested)"
+              @click="confirmAction = { type: 'drop' }"
+            >
+              {{ state.dropRequested ? '已申请丢包 · 等待结算' : '申请丢包撤离' }}
+            </AppButton>
+            <AppButton
+              v-if="state.canExit"
+              variant="danger"
+              size="sm"
+              @click="confirmAction = { type: 'withdraw' }"
+            >
+              从 F6 撤离
+            </AppButton>
+          </div>
+        </div>
+
+        <label v-if="questions.length >= 2" class="block space-y-1">
+          <span class="block text-[length:var(--text-xs)] text-ink-2">切换投稿题目</span>
+          <select
+            v-model="selectedTaskKind"
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+            @change="syncSubmissionForm(true)"
+          >
+            <option v-for="q in questions" :key="q.kind" :value="q.kind">
+              {{ q.kind === 'switch' ? '独立拉闸题' : '格位题' }}
+            </option>
+          </select>
+        </label>
+
+        <!-- 题目展示卡片 -->
+        <div class="rounded-[var(--radius-sm)] border border-l-4 border-line border-l-accent bg-canvas p-[var(--space-2)] space-y-1.5">
+          <div v-if="currentQuestion" class="flex flex-wrap items-center gap-2">
+            <AppBadge :label="currentQuestion.kind === 'switch' ? '独立拉闸题' : '格位题'" variant="neutral" />
+            <AppBadge v-if="currentQuestion.rarity" :label="`${currentQuestion.rarity}题`" variant="accent" />
+            <span v-if="currentQuestion.cash" class="text-[length:var(--text-xs)] text-ink-2 font-[family-name:var(--font-mono)]">
+              合格物资 {{ funds(currentQuestion.cash) }}
+            </span>
+          </div>
+          <p class="m-0 whitespace-pre-wrap text-[length:var(--text-sm)] text-ink-1">
+            {{
+              currentQuestion
+                ? currentQuestion.prompt
+                : state.phase === 'move'
+                  ? '选格结算后将在此显示本轮是否需要投稿。'
+                  : state.enrolled
+                    ? '本轮当前无需投稿。'
+                    : '开赛后按落点揭题。'
+            }}
+          </p>
+        </div>
+
+        <details v-if="state.safes.length" class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+          <summary class="cursor-pointer text-[length:var(--text-sm)] font-medium text-ink-1">
+            查看本局 {{ state.safes.length }} 道大保险公开题
+          </summary>
+          <ul class="mt-2 mb-0 space-y-1 pl-4 text-[length:var(--text-xs)] text-ink-2">
+            <li v-for="item in state.safes" :key="item.cell">
+              <strong class="text-accent font-[family-name:var(--font-mono)]">{{ item.cell }} [{{ item.rarity }}]</strong>
+              {{ item.prompt }}
+            </li>
+          </ul>
+        </details>
+
+        <form v-if="currentQuestion" class="space-y-[var(--space-2)]" @submit.prevent="handleSubmitDesign">
+          <label class="block space-y-1">
+            <span class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
+              <span class="font-medium text-ink-1">技能文本</span>
+              <span>{{ workForm.skill.length }} 字</span>
+            </span>
+            <textarea
+              v-model="workForm.skill"
+              :readonly="state.phase !== 'submission'"
+              rows="4"
+              maxlength="20000"
+              placeholder="填写武将技能描述..."
+              class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
+              @input="handleDraftInput"
+            />
+          </label>
+
+          <label class="block space-y-1">
+            <span class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
+              <span class="font-medium text-ink-1">设计说明</span>
+              <span>{{ workForm.explanation.length }} 字</span>
+            </span>
+            <textarea
+              v-model="workForm.explanation"
+              :readonly="state.phase !== 'submission'"
+              rows="3"
+              maxlength="20000"
+              placeholder="解释结算细节、边界情况与配合..."
+              class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
+              @input="handleDraftInput"
+            />
+          </label>
+
+          <label class="block space-y-1">
+            <span class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
+              <span class="font-medium text-ink-1">设计思路</span>
+              <span>{{ workForm.example.length }} 字</span>
+            </span>
+            <textarea
+              v-model="workForm.example"
+              :readonly="state.phase !== 'submission'"
+              rows="3"
+              maxlength="20000"
+              placeholder="阐述契合题意的思路与强度预期..."
+              class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
+              @input="handleDraftInput"
+            />
+          </label>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <AppButton type="submit" size="sm" :disabled="state.phase !== 'submission'" :loading="busy">
+              提交 / 更新作品
+            </AppButton>
+            <span class="text-[length:var(--text-xs)] text-ink-3">
+              {{ state.phase === 'submission' ? '草稿自动暂存在本地，锁稿前可随时修改。' : '本轮已锁稿，当前仅供查看。' }}
+            </span>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- 个人记录与复核 -->
+    <section
+      v-if="state.enrolled"
+      class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">个人记录与复核</h3>
+        <AppButton
+          v-if="state.published || state.phase === 'finished'"
+          variant="secondary"
+          size="sm"
+          @click="emit('navigate', 'results')"
+        >
+          查看赛事成绩公示
+        </AppButton>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5 border-b border-line pb-2">
+        <button
+          type="button"
+          class="rounded-[var(--radius-sm)] px-3 py-1 text-[length:var(--text-sm)] font-medium cursor-pointer"
+          :class="recordTab === 'scores' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
+          @click="recordTab = 'scores'"
+        >
+          评委评分（{{ state.scores.length }}）
+        </button>
+        <button
+          type="button"
+          class="rounded-[var(--radius-sm)] px-3 py-1 text-[length:var(--text-sm)] font-medium cursor-pointer"
+          :class="recordTab === 'ledger' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
+          @click="recordTab = 'ledger'"
+        >
+          现金流水（{{ state.ledger.length }}）
+        </button>
+        <button
+          type="button"
+          class="rounded-[var(--radius-sm)] px-3 py-1 text-[length:var(--text-sm)] font-medium cursor-pointer"
+          :class="recordTab === 'appeals' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
+          @click="recordTab = 'appeals'"
+        >
+          复核申诉（{{ state.appeals.length }}）
+        </button>
+      </div>
+
+      <!-- 评分列表 -->
+      <div v-if="recordTab === 'scores'" class="space-y-2">
+        <p v-if="!state.scores.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">暂无评委评分记录。</p>
+        <article
+          v-for="(r, idx) in state.scores"
+          :key="idx"
+          class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-1"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <strong class="text-[length:var(--text-sm)] text-ink-1">
+              {{ matchLabel(r.round) }} · {{ r.cell }} · {{ r.kind === 'switch' ? '拉闸题' : '格位题' }}
+            </strong>
+            <AppBadge
+              :variant="r.decision === 'qualified' ? 'accent' : 'neutral'"
+              :label="
+                r.decision === 'qualified'
+                  ? `基础分 ${r.base} / 豪意 ${(r.spirit ?? 0) > 0 ? '+' : ''}${r.spirit ?? 0}`
+                  : '不合格'
+              "
+            />
+          </div>
+          <div class="text-[length:var(--text-xs)] text-ink-3">评委：{{ r.judge }}</div>
+          <p v-if="r.comment" class="m-0 text-[length:var(--text-sm)] text-ink-2">{{ r.comment }}</p>
+        </article>
+      </div>
+
+      <!-- 现金流水 -->
+      <div v-else-if="recordTab === 'ledger'" class="overflow-x-auto">
+        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+          <thead>
+            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+              <th class="py-2 pr-3 font-medium">轮次</th>
+              <th class="py-2 pr-3 font-medium">变动原因</th>
+              <th class="py-2 pr-3 font-medium">变动金额</th>
+              <th class="py-2 font-medium">结余</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!state.ledger.length">
+              <td colspan="4" class="py-4 text-center text-ink-3">暂无现金流水记录。</td>
+            </tr>
+            <tr v-for="(row, idx) in state.ledger" :key="idx" class="border-b border-line/60 last:border-b-0">
+              <td class="py-2 pr-3 text-ink-2">{{ matchLabel(row.round) }}</td>
+              <td class="py-2 pr-3 text-ink-1">{{ row.reason }}</td>
+              <td class="py-2 pr-3 font-[family-name:var(--font-mono)]" :class="row.delta >= 0 ? 'text-accent' : 'text-ink-2'">
+                {{ row.delta > 0 ? '+' : '' }}{{ funds(row.delta) }}
+              </td>
+              <td class="py-2 font-[family-name:var(--font-mono)] text-ink-1">{{ funds(row.balance) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 复核申诉 -->
+      <div v-else class="space-y-[var(--space-2)]">
+        <form
+          v-if="appealRounds.length && !state.published"
+          class="grid gap-[var(--space-1)] rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] sm:grid-cols-2"
+          @submit.prevent="handleSubmitAppeal"
+        >
+          <label class="space-y-1">
+            <span class="block text-[length:var(--text-xs)] text-ink-2">申诉轮次</span>
+            <select
+              v-model.number="appealForm.round"
+              class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 text-[length:var(--text-sm)] text-ink-1"
+            >
+              <option v-for="r in appealRounds" :key="r.round" :value="r.round">{{ r.label }}</option>
+            </select>
+          </label>
+          <label class="space-y-1">
+            <span class="block text-[length:var(--text-xs)] text-ink-2">复核类型</span>
+            <select
+              v-model="appealForm.kind"
+              class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 text-[length:var(--text-sm)] text-ink-1"
+            >
+              <option value="评分">评分</option>
+              <option value="移动">移动</option>
+              <option value="结算">结算</option>
+            </select>
+          </label>
+          <label class="space-y-1 sm:col-span-2">
+            <span class="block text-[length:var(--text-xs)] text-ink-2">情况说明</span>
+            <textarea
+              v-model="appealForm.body"
+              rows="2"
+              maxlength="2000"
+              placeholder="请写明具体问题与核对依据（最多 2000 字）..."
+              class="w-full rounded-[var(--radius-sm)] border border-line bg-surface p-2 text-[length:var(--text-sm)] text-ink-1"
+            />
+          </label>
+          <div class="sm:col-span-2">
+            <AppButton type="submit" size="sm" :loading="busy">提交复核申请</AppButton>
+          </div>
+        </form>
+
+        <div class="space-y-2">
+          <p v-if="!state.appeals.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">暂无复核申诉记录。</p>
+          <article
+            v-for="item in state.appeals"
+            :key="item.id"
+            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-1"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <strong class="text-[length:var(--text-sm)] text-ink-1">
+                {{ matchLabel(item.round) }} · {{ item.kind }}复核
+              </strong>
+              <AppBadge
+                :variant="item.reply && item.accepted ? 'accent' : 'neutral'"
+                :label="item.reply ? (item.accepted ? '已采纳' : '未采纳') : '待主办处理'"
+              />
+            </div>
+            <p class="m-0 text-[length:var(--text-sm)] text-ink-1">{{ item.body }}</p>
+            <p v-if="item.reply" class="m-0 text-[length:var(--text-xs)] text-accent">
+              主办回复：{{ item.reply }}
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>

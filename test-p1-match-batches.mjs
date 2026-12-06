@@ -31,7 +31,9 @@ assert.notEqual((await request(p+'session',{cookie:organizer})).json.user.role,'
 
 db=new DatabaseSync(join(dir,'competition.sqlite'));
 const counts=()=>db.prepare('SELECT COUNT(DISTINCT team_id) AS teams FROM game_player GROUP BY match_id ORDER BY match_id').all().map(row=>row.teams);
-const start=(status=200)=>request('/review/api/gameStart',{cookie:organizer,data:{minutes:90},status}).then(r=>r.json);
+const beijingMinute=timestamp=>new Date(timestamp+8*3_600_000).toISOString().slice(0,16);
+const startDeadline=beijingMinute(Date.now()+90*60_000);
+const start=(status=200)=>request('/review/api/gameStart',{cookie:organizer,data:{endsAt:startDeadline},status}).then(r=>r.json);
 let next=1;
 function addTeams(n){
   for(let i=0;i<n;i++){
@@ -71,11 +73,14 @@ assert.deepEqual(db.prepare("SELECT token,team_id,cell FROM game_player WHERE to
 const before=(await request('/review/api/gameStatus?match=5',{cookie:organizer})).json;
 assert.equal(before.boardPlayers.length,7);
 assert(before.boardPlayers.some(player=>player.nickname==='队长甲'));
-assert(Math.abs(before.deadline-before.now-90*60_000)<10_000);
-await request('/review/api/gameDeadline',{cookie:organizer,data:{match:5,round:before.round,minutes:0},status:400});
-await request('/review/api/gameDeadline',{cookie:organizer,data:{match:5,round:before.round,minutes:30}});
+assert.equal(before.deadline,Date.parse(startDeadline+'+08:00'));
+for(const endsAt of ['2026-02-30T12:13',beijingMinute(Date.now()-60_000)]){
+  await request('/review/api/gameDeadline',{cookie:organizer,data:{match:5,round:before.round,endsAt},status:400});
+}
+const newDeadline=beijingMinute(Date.now()+30*60_000);
+await request('/review/api/gameDeadline',{cookie:organizer,data:{match:5,round:before.round,endsAt:newDeadline}});
 const after=(await request('/review/api/gameStatus?match=5',{cookie:organizer})).json;
-assert(Math.abs(after.deadline-after.now-30*60_000)<10_000);
+assert.equal(after.deadline,Date.parse(newDeadline+'+08:00'));
 
 addTeams(9);
 assert.deepEqual(await start(),{startedMatches:1,addedTeams:1,waitingTeams:0});

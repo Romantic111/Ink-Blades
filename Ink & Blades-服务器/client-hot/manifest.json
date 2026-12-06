@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.8",
+  "uiVersion": "1.0.9",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "fefdd617e0485c0a",
-  "notes": "队伍公示、主办局内查看、选格时间设置与首轮补入",
-  "publishedAt": 1796585241317
+  "hash": "346b82bb98a6ecaa",
+  "notes": "主办按北京时间选择选格截止日期和时间",
+  "publishedAt": 1796585552105
 }

@@ -311,8 +311,8 @@
       </div>
       <p class="muted" style="margin:8px 0 14px">每局 6–8 队。选格限时由主办设置，超时未选留在原地。</p>
       <div class="btn-row">
-        <label class="inline-field">选格限时（分钟） <input id="game-minutes" type="number" min="1" max="10080" step="1" value="1440"></label>
-        <button id="game-deadline" type="button" hidden>重设本局剩余时间</button>
+        <label class="inline-field">选格截止（北京时间） <input id="game-ends-at" type="datetime-local" step="60" required></label>
+        <button id="game-deadline" type="button" hidden>修改本局截止时间</button>
         <button class="btn-primary" id="game-start" type="button">开赛 / 补入队伍</button>
         <button class="btn-primary" id="game-lock" type="button" hidden>锁稿并开放阅卷</button>
         <button class="btn-primary" id="game-settle" type="button" hidden>结算评分与资金</button>

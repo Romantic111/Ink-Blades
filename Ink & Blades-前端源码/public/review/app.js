@@ -1214,7 +1214,7 @@ async function loadGame(reloadForm = false) {
 
 for (const [control, route, title, confirmText, message] of [
   ['game-start', 'gameStart', '确认开赛', '将开启符合 6–8 队要求的新对局，剩余队伍优先补入仍在首轮选格且有空位的对局。', ''],
-  ['game-deadline', 'gameDeadline', '重设剩余时间', '确认从现在起按输入的分钟数为本局重新计时？', '本局选格时间已更新。'],
+  ['game-deadline', 'gameDeadline', '修改截止时间', '确认将本局选格截止时间改为所选的北京时间？', '本局选格时间已更新。'],
   ['game-lock', 'lock', '确认锁稿', '锁稿后选手将无法再修改本轮投稿，并正式向评委开放阅卷。继续吗？', '已锁稿，评委可开始阅卷。'],
   ['game-settle', 'gameSettle', '确认结算', '将按当前评分结算本轮现金与物资奖励，结算后不可再修改评分。继续吗？', '本轮资金与物资已结算。'],
   ['game-next', 'gameNext', '关闭本轮操作窗口', '将统一结算丢包撤离与救援，发放瞭望情报，随后开启下一轮或结束本局。继续吗？', '本轮操作已结算。'],
@@ -1222,13 +1222,14 @@ for (const [control, route, title, confirmText, message] of [
   action(control, 'click', async () => {
     if (control !== 'game-start' && Number(byId('game-match').value) !== gameState.match) return;
     const { match, round } = gameState;
-    const ok = await window.SJD.confirmAction({ title, message: confirmText, okText: '确认执行', danger: control === 'game-lock' || control === 'game-settle' });
+    const endTime=byId('game-ends-at');
+    const needsEndTime=route==='gameStart'||route==='gameDeadline'||(route==='gameNext'&&gameState.roundIndex!==30);
+    if(needsEndTime&&!endTime.reportValidity())return;
+    const timing=needsEndTime?{endsAt:endTime.value}:{};
+    const messageText=needsEndTime?confirmText+' 选格截止：'+timing.endsAt.replace('T',' ')+'（北京时间）':confirmText;
+    const ok = await window.SJD.confirmAction({ title, message: messageText, okText: '确认执行', danger: control === 'game-lock' || control === 'game-settle' });
     if (!ok) return;
-    const duration=byId('game-minutes');
-    const usesDuration=['gameStart','gameDeadline','gameNext'].includes(route);
-    const minutes=duration.valueAsNumber;
-    if(usesDuration&&(!Number.isInteger(minutes)||!duration.reportValidity()))throw Error('请输入 1 至 10080 分钟。');
-    const payload=route==='lock'?{round}:route==='gameStart'?{minutes}:{match,round,...(usesDuration?{minutes}:{})};
+    const payload=route==='lock'?{round}:route==='gameStart'?timing:{match,round,...timing};
     const result=await api(route,payload);
     await Promise.all([loadAdmin(), loadGame(), ...(route === 'gameStart' ? [loadRegistrations()] : [])]);
     status(route === 'gameStart' ? '已开启 ' + result.startedMatches + ' 局，补入 ' + result.addedTeams + ' 队，' + result.waitingTeams + ' 队继续等待。' : message, 'success');

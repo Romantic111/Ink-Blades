@@ -47,7 +47,9 @@ const errorText = ref('');
 // 战局总控状态
 const gameState = ref<GameStatusResponse | null>(null);
 const selectedMatch = ref(1);
-const moveMinutes = ref(1440);
+const selectedEndTime = ref('');
+const endTimeInput = ref<HTMLInputElement | null>(null);
+const formattedEndTime = computed(() => selectedEndTime.value.replace('T', ' '));
 const timeOffset = ref(0);
 const phaseClockText = ref('加载中…');
 const confirmPhaseAction = ref<null | 'gameStart' | 'gameDeadline' | 'lock' | 'gameSettle' | 'gameNext' | 'gamePublish'>(null);
@@ -287,12 +289,15 @@ async function executePhaseAction(): Promise<void> {
   errorText.value = '';
   statusMessage.value = '';
   try {
-    const { match, round } = gameState.value;
+    const { match, round, roundIndex } = gameState.value;
+    const needsEndTime = action === 'gameStart' || action === 'gameDeadline' || (action === 'gameNext' && roundIndex !== 30);
+    if (needsEndTime && !endTimeInput.value?.reportValidity()) return;
+    const timing = needsEndTime ? { endsAt: selectedEndTime.value } : {};
     if (action === 'gameStart') {
-      const { startedMatches, addedTeams, waitingTeams } = await platformApi.reviewPost<{ startedMatches: number; addedTeams: number; waitingTeams: number }>('gameStart', { minutes: moveMinutes.value });
+      const { startedMatches, addedTeams, waitingTeams } = await platformApi.reviewPost<{ startedMatches: number; addedTeams: number; waitingTeams: number }>('gameStart', timing);
       statusMessage.value = `已开启 ${startedMatches} 局，补入 ${addedTeams} 队，${waitingTeams} 队继续等待。`;
     } else if (action === 'gameDeadline') {
-      await platformApi.reviewPost('gameDeadline', { match, round, minutes: moveMinutes.value });
+      await platformApi.reviewPost('gameDeadline', { match, round, ...timing });
       statusMessage.value = '本局选格时间已更新。';
     } else if (action === 'lock') {
       await platformApi.reviewPost('lock', { round });
@@ -301,7 +306,7 @@ async function executePhaseAction(): Promise<void> {
       await platformApi.reviewPost('gameSettle', { match, round });
       statusMessage.value = '本轮资金与物资已结算。';
     } else if (action === 'gameNext') {
-      await platformApi.reviewPost('gameNext', { match, round, minutes: moveMinutes.value });
+      await platformApi.reviewPost('gameNext', { match, round, ...timing });
       statusMessage.value = '本轮操作已结算。';
     } else if (action === 'gamePublish') {
       await platformApi.reviewPost('gamePublish', {});
@@ -614,12 +619,12 @@ onUnmounted(() => {
 
       <div class="flex flex-wrap items-center gap-[var(--space-1)]">
         <label class="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2">
-          选格限时（分钟）
-          <input v-model.number="moveMinutes" type="number" min="1" max="10080" step="1"
-            class="h-9 w-24 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-ink-1" />
+          选格截止（北京时间）
+          <input ref="endTimeInput" v-model="selectedEndTime" type="datetime-local" step="60" required
+            class="h-9 min-w-0 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-ink-1" />
         </label>
         <AppButton v-if="gameState?.phase === 'move'" variant="secondary" size="sm" @click="confirmPhaseAction = 'gameDeadline'">
-          重设本局剩余时间
+          修改本局截止时间
         </AppButton>
         <AppButton v-if="gameState" size="sm" @click="confirmPhaseAction = 'gameStart'">
           开赛 / 补入队伍
@@ -642,7 +647,7 @@ onUnmounted(() => {
       >
         <span class="text-[length:var(--text-sm)] text-ink-1">
           <template v-if="confirmPhaseAction === 'gameStart'">确认开赛？将开启符合 6–8 队要求的新对局，剩余队伍优先补入仍在首轮选格且有空位的对局。</template>
-          <template v-else-if="confirmPhaseAction === 'gameDeadline'">确认从现在起为本局重新计时 {{ moveMinutes }} 分钟？</template>
+          <template v-else-if="confirmPhaseAction === 'gameDeadline'">确认将本局选格截止时间改为 {{ formattedEndTime || '所选时间' }}（北京时间）？</template>
           <template v-else-if="confirmPhaseAction === 'lock'">确认锁稿？锁稿后选手不可再修改本轮投稿，并向评委开放阅卷。</template>
           <template v-else-if="confirmPhaseAction === 'gameSettle'">确认结算？将按当前评分结算本轮现金与物资奖励。</template>
           <template v-else-if="confirmPhaseAction === 'gameNext'">确认关闭操作窗口？将结算丢包撤离与救援、发放侦察情报并推进轮次。</template>

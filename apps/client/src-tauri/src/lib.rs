@@ -1,9 +1,11 @@
+use tauri::Manager;
+
 #[cfg(desktop)]
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    Emitter, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 
 #[cfg(target_os = "windows")]
@@ -173,6 +175,42 @@ fn set_window_mode(app: tauri::AppHandle, mode: String) -> Result<(), String> {
     Ok(())
 }
 
+fn is_allowed_hot_update_url(parsed: &tauri::Url) -> bool {
+    let path_ok = parsed.path().starts_with("/client-hot/");
+    if !path_ok {
+        return false;
+    }
+    let host = parsed.host_str().unwrap_or_default();
+    (parsed.scheme() == "https" && host == "8.137.193.142")
+        || (parsed.scheme() == "http" && host == "127.0.0.1")
+}
+
+#[tauri::command]
+fn apply_hot_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let parsed = tauri::Url::parse(&url).map_err(|e| format!("热更新地址无效：{e}"))?;
+    if !is_allowed_hot_update_url(&parsed) {
+        return Err("仅允许从受信任服务端加载 /client-hot/ 热更新包。".to_string());
+    }
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "未找到主窗口".to_string())?;
+    window.navigate(parsed).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn reset_to_bundled_ui(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(any(target_os = "windows", target_os = "android"))]
+    let raw_url = "http://tauri.localhost/index.html";
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    let raw_url = "tauri://localhost/index.html";
+
+    let parsed = tauri::Url::parse(raw_url).map_err(|e| e.to_string())?;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "未找到主窗口".to_string())?;
+    window.navigate(parsed).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -233,7 +271,9 @@ pub fn run() {
             set_taskbar_badge,
             focus_main_window,
             open_chat_window,
-            set_window_mode
+            set_window_mode,
+            apply_hot_update,
+            reset_to_bundled_ui
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ink & Blades application");

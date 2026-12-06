@@ -554,3 +554,63 @@ export const chatAttachmentResponseSchema = z.object({
   token: z.string(),
 });
 export type ChatAttachmentResponse = z.infer<typeof chatAttachmentResponseSchema>;
+
+export const teamMemberSchema = z.object({
+  uid: z.number(),
+  nickname: z.string(),
+  operator: z.string(),
+  captain: z.boolean(),
+});
+export type TeamMember = z.infer<typeof teamMemberSchema>;
+
+export const teamOutgoingSchema = z.object({
+  uid: z.number(),
+  nickname: z.string(),
+});
+
+export const teamInvitationSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  nickname: z.string(),
+});
+export type TeamInvitation = z.infer<typeof teamInvitationSchema>;
+
+export const contestTeamSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  size: z.number(),
+  matching: z.boolean(),
+  captain: z.boolean(),
+  members: z.array(teamMemberSchema),
+  outgoing: z.array(teamOutgoingSchema).default([]),
+});
+export type ContestTeam = z.infer<typeof contestTeamSchema>;
+
+export const teamResponseSchema = z.object({
+  editable: z.boolean(),
+  team: contestTeamSchema.nullable(),
+  invitations: z.array(teamInvitationSchema).default([]),
+});
+export type TeamResponse = z.infer<typeof teamResponseSchema>;
+
+export const teamActionResponseSchema = z.object({}).passthrough();
+
+export const clientUpdateResponseSchema = z.object({
+  uiVersion: z.string(),
+  nativeVersion: z.string(),
+  minNativeVersion: z.string(),
+  notes: z.string().default(''),
+  publishedAt: z.number().default(0),
+  hotUpdate: z.object({
+    enabled: z.boolean(),
+    uiVersion: z.string(),
+    entryUrl: z.string(),
+    hash: z.string().default(''),
+  }),
+  downloads: z.object({
+    windowsExe: z.string().default(''),
+    windowsMsi: z.string().default(''),
+    androidApk: z.string().default(''),
+  }),
+});
+export type ClientUpdateInfo = z.infer<typeof clientUpdateResponseSchema>;

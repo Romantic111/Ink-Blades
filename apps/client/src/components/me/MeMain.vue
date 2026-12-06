@@ -4,6 +4,7 @@ import {
   Bell,
   Camera,
   Compass,
+  Download,
   Heart,
   Keyboard,
   LogOut,
@@ -12,7 +13,9 @@ import {
   Moon,
   Power,
   RefreshCw,
+  RotateCcw,
   Server,
+  Sparkles,
   Sun,
   Trash2,
 } from 'lucide-vue-next';
@@ -25,8 +28,10 @@ import type { FeedPost, UserProfile } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { useDesktopStore } from '@/stores/desktop';
 import { useThemeStore, type ThemePreference } from '@/stores/theme';
+import { useUpdaterStore } from '@/stores/updater';
 import { compressImageToAvatarPng } from '@/utils/imageCompress';
 import type { MeSection } from './MeSidebar.vue';
+import MeTeamPanel from './MeTeamPanel.vue';
 
 const props = defineProps<{
   section: MeSection;
@@ -41,6 +46,7 @@ const emit = defineEmits<{
 const auth = useAuthStore();
 const desktop = useDesktopStore();
 const theme = useThemeStore();
+const updater = useUpdaterStore();
 const desktopNoticeStatus = ref('');
 
 async function handleToggleAutostart(): Promise<void> {
@@ -61,6 +67,7 @@ async function handleTestNotification(): Promise<void> {
   desktopNoticeStatus.value = sent ? '已发送系统通知（支持点击跳转）。' : '当前环境通知权限未授予或暂不可用。';
 }
 
+const teamPanelRef = ref<InstanceType<typeof MeTeamPanel> | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const profile = ref<UserProfile | null>(null);
 const friendCount = ref(0);
@@ -106,6 +113,7 @@ const themeOptions: Array<{ key: ThemePreference; label: string }> = [
 
 const mobileSections: Array<{ key: MeSection; label: string }> = [
   { key: 'profile', label: '资料设置' },
+  { key: 'team', label: '我的队伍' },
   { key: 'my-posts', label: '我的动态' },
 ];
 
@@ -199,15 +207,16 @@ onMounted(() => {
     <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
         <template v-if="section === 'my-posts'">我的动态与收藏</template>
+        <template v-else-if="section === 'team'">我的队伍</template>
         <template v-else>个人中心与设置</template>
       </h2>
 
       <AppButton
         variant="ghost"
         size="sm"
-        aria-label="刷新个人资料"
+        aria-label="刷新当前面板"
         :loading="loadingOverview"
-        @click="loadOverview()"
+        @click="section === 'team' ? teamPanelRef?.loadTeam() : loadOverview()"
       >
         <RefreshCw class="size-4" />
       </AppButton>
@@ -459,6 +468,74 @@ onMounted(() => {
               </p>
             </div>
 
+            <!-- 客户端版本检查与热更新 -->
+            <div class="space-y-[var(--space-1)] rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-sm)] font-medium text-ink-1">
+                    <Sparkles class="size-4 text-accent" />
+                    <span>客户端版本与热更新</span>
+                    <AppBadge variant="neutral" :label="`UI v${updater.currentUiVersion}`" />
+                    <AppBadge v-if="updater.isRunningHotUi" variant="accent" label="热更新运行中" />
+                  </div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3">
+                    原生内核版本：v{{ updater.nativeVersion }}
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    :loading="updater.checking"
+                    data-testid="me-check-update-btn"
+                    @click="updater.checkForUpdate(false)"
+                  >
+                    <RefreshCw class="size-3.5" />
+                    <span>检查更新</span>
+                  </AppButton>
+
+                  <AppButton
+                    v-if="updater.available === 'hot'"
+                    size="sm"
+                    :loading="updater.applying"
+                    data-testid="me-apply-hot-update-btn"
+                    @click="updater.applyHotUpdateNow()"
+                  >
+                    <Download class="size-3.5" />
+                    <span>立即热更新</span>
+                  </AppButton>
+
+                  <AppButton
+                    v-else-if="updater.available === 'native'"
+                    size="sm"
+                    @click="updater.downloadNativeUpdate()"
+                  >
+                    <Download class="size-3.5" />
+                    <span>下载新版安装包</span>
+                  </AppButton>
+
+                  <AppButton
+                    v-if="updater.isRunningHotUi"
+                    variant="ghost"
+                    size="sm"
+                    @click="updater.resetToBundled()"
+                  >
+                    <RotateCcw class="size-3.5" />
+                    <span>恢复内置版本</span>
+                  </AppButton>
+                </div>
+              </div>
+
+              <p
+                v-if="updater.statusMessage"
+                class="m-0 pt-[var(--space-half)] text-[length:var(--text-xs)] text-accent"
+                data-testid="me-updater-status"
+              >
+                {{ updater.statusMessage }}
+              </p>
+            </div>
+
             <div class="flex justify-end pt-[var(--space-1)]">
               <AppButton variant="danger" size="sm" @click="emit('logout')">
                 <LogOut class="size-4" />
@@ -468,7 +545,10 @@ onMounted(() => {
           </section>
         </template>
 
-        <!-- 2. 我的动态与收藏 -->
+        <!-- 2. 我的队伍（与网页版队长转让 / 退队 / 解散 / 干员同步） -->
+        <MeTeamPanel v-else-if="section === 'team'" ref="teamPanelRef" />
+
+        <!-- 3. 我的动态与收藏 -->
         <section v-else class="space-y-[var(--space-2)]">
           <div class="flex flex-wrap items-center justify-between gap-[var(--space-1)]">
             <div class="flex items-center gap-1">

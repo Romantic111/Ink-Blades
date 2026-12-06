@@ -1,6 +1,6 @@
 [package]
 name = "ink-blades-client"
-version = "1.0.0"
+version = "1.0.1"
 description = "Ink & Blades Tauri 2 Client"
 authors = ["Ink & Blades"]
 edition = "2021"

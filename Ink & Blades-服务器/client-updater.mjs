@@ -1,0 +1,135 @@
+// 客户端热更新清单与静态包分发模块（服务 /api/client/update 与 /client-hot/*）
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const serverDir = fileURLToPath(new URL('.', import.meta.url));
+const hotRoot = resolve(serverDir, 'client-hot');
+const manifestPath = join(hotRoot, 'manifest.json');
+const releasesPath = join(serverDir, 'client-releases.json');
+
+const MIME_MAP = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function readJsonSafe(file) {
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function buildUpdatePayload() {
+  const manifest = readJsonSafe(manifestPath);
+  const releases = readJsonSafe(releasesPath);
+  const hotIndexExists = existsSync(join(hotRoot, 'index.html'));
+  const enabled = Boolean(manifest && hotIndexExists && typeof manifest.uiVersion === 'string');
+
+  const uiVersion = (manifest?.uiVersion || releases?.uiVersion || '1.0.1').trim();
+  const nativeVersion = (manifest?.nativeVersion || releases?.nativeVersion || '1.0.1').trim();
+  const minNativeVersion = (manifest?.minNativeVersion || releases?.minNativeVersion || '1.0.0').trim();
+
+  return {
+    uiVersion,
+    nativeVersion,
+    minNativeVersion,
+    notes: manifest?.notes || releases?.notes || '',
+    publishedAt: manifest?.publishedAt || releases?.publishedAt || 0,
+    hotUpdate: {
+      enabled,
+      uiVersion,
+      entryUrl: '/client-hot/index.html',
+      hash: manifest?.hash || '',
+    },
+    downloads: {
+      windowsExe: releases?.downloads?.windowsExe || '',
+      windowsMsi: releases?.downloads?.windowsMsi || '',
+      androidApk: releases?.downloads?.androidApk || '',
+    },
+  };
+}
+
+export async function clientUpdaterApi(request, url) {
+  const method = request.method || 'GET';
+  if (method !== 'GET' && method !== 'HEAD') {
+    return jsonResponse({ error: '不支持该请求方式。', code: 'METHOD_NOT_ALLOWED' }, 405);
+  }
+
+  if (url.pathname === '/api/client/update') {
+    const payload = buildUpdatePayload();
+    return method === 'HEAD'
+      ? new Response(null, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+        })
+      : jsonResponse(payload, 200);
+  }
+
+  // 分发 /client-hot/* 静态热更新包资源，严格防目录穿越
+  if (url.pathname === '/client-hot' || url.pathname.startsWith('/client-hot/')) {
+    let rawRel = url.pathname.slice('/client-hot'.length).replace(/^\/+/, '');
+    if (!rawRel) rawRel = 'index.html';
+    try {
+      rawRel = decodeURIComponent(rawRel);
+    } catch {
+      return jsonResponse({ error: '路径编码无效。', code: 'INVALID_PATH' }, 400);
+    }
+    if (rawRel.includes('\0') || rawRel.split(/[\\/]/).includes('..')) {
+      return jsonResponse({ error: '非法路径访问。', code: 'FORBIDDEN_PATH' }, 403);
+    }
+
+    const candidate = resolve(hotRoot, rawRel);
+    if (candidate !== hotRoot && !candidate.startsWith(hotRoot + sep)) {
+      return jsonResponse({ error: '禁止越权访问热更新目录。', code: 'FORBIDDEN_PATH' }, 403);
+    }
+    if (!existsSync(candidate) || !statSync(candidate).isFile()) {
+      return jsonResponse({ error: '热更新文件不存在。', code: 'NOT_FOUND' }, 404);
+    }
+
+    const ext = extname(candidate).toLowerCase();
+    const contentType = MIME_MAP[ext] || 'application/octet-stream';
+    const isImmutableAsset = rawRel.startsWith('assets/') || rawRel.startsWith('assets\\');
+    const cacheControl = ext === '.html' || rawRel === 'manifest.json'
+      ? 'no-store'
+      : isImmutableAsset
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=300';
+
+    const body = method === 'HEAD' ? null : readFileSync(candidate);
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Cache-Control': cacheControl,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  return jsonResponse({ error: '热更新接口不存在。', code: 'NOT_FOUND' }, 404);
+}

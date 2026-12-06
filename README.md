@@ -10,6 +10,7 @@
 Ink-Blades/
 ├── Ink & Blades-服务器/        # Node HTTP + node:sqlite 服务端与 SQL 迁移 (0000~0021)
 │   ├── server.mjs              # 入口服务（CORS、限流、Bearer 双通道兼容、/health、旧前端下线开关）
+│   ├── client-updater.mjs      # 客户端热更新清单（/api/client/update）与热更静态包分发（/client-hot/*）
 │   ├── site.mjs                # 服务端静态资源与接口内核（默认不打包新客户端）
 │   ├── chat-enhancements.mjs   # 阶段 2/6：撤回、已读回执、@提醒、私聊偏好、聊天图片与文件附件
 │   ├── plaza-enhancements.mjs  # 阶段 3：广场话题、引用转发、举报、元信息聚合
@@ -37,8 +38,10 @@ Ink-Blades/
    - 全站动态、关注流、收藏、作者专栏、`#话题#` 标签、引用转发、举报、热门话题榜与精选专栏榜。
 3. **私人空间（微信式朋友圈）**
    - 严格按 `scope='friends'` 与双向好友关系鉴权隔离，不可转发至公开广场；无等级与 UID 噪音，支持图集、点赞与楼中楼图文评论。
-4. **通讯录与个人中心**
+4. **通讯录与个人中心（含我的队伍与热更新）**
    - 微信式 `A–Z / #` 首字母通讯录与右侧索引栏、好友分组、朋友资料与朋友圈照片预览条；就地红点提醒（无多余通知中心）。
+   - **我的队伍**：与网页版完全互通，支持队长**转让队长**、移出队友、队员**退出队伍**、最后成员**解散队伍**、切换参赛干员与队伍邀请应答。
+   - **双端热更新**：Windows / Android 启动自动向 `https://8.137.193.142/api/client/update` 检查界面热更新，可免重装一键应用 `/client-hot/` 最新界面。
 5. **桌面端原生能力（Windows 10/11）**
    - `440×520` 紧凑登录小窗（记住头像切换）与 `1280×840` 主窗口动态切换。
    - 最小化到系统托盘、Windows 任务栏未读角标、桌面通知点击跳转、`Enter` / `Ctrl+Enter` 发送切换、开机自启。
@@ -95,6 +98,9 @@ pnpm --dir apps/client tauri dev
 ```powershell
 # 1. 前端独立构建（仅输出 apps/client/dist）
 node build-ui.mjs
+
+# 1b. 生成服务端热更新包（同步输出 Ink & Blades-服务器/client-hot + manifest.json）
+node build-ui.mjs --hot-bundle --notes="更新说明"
 
 # 2. Windows 桌面安装包（同时产出 .msi 与 .exe 安装程序）
 powershell -ExecutionPolicy Bypass -File apps/client/scripts/build-win.ps1 -Bundles all

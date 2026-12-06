@@ -1,11 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 
-// Vite 构建配置（使用原生 ESM .mjs 避免中文路径下临时配置编译问题）
+const pkg = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')
+);
+
+// Vite 构建配置（使用相对 base './' 以同时兼容 Tauri 本地协议与远程热更新 /client-hot/）
 export default defineConfig({
+  base: './',
   plugins: [vue(), tailwindcss()],
+  define: {
+    __APP_VERSION__: JSON.stringify(String(pkg.version || '1.0.1')),
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

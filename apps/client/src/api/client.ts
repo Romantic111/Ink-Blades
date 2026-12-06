@@ -5,6 +5,7 @@ import {
   bookmarkFeedResponseSchema,
   chatAttachmentResponseSchema,
   chatMetaResponseSchema,
+  clientUpdateResponseSchema,
   chatStateResponseSchema,
   columnDetailResponseSchema,
   columnsResponseSchema,
@@ -41,6 +42,8 @@ import {
   repostResponseSchema,
   sendGroupMessageResponseSchema,
   sessionResponseSchema,
+  teamActionResponseSchema,
+  teamResponseSchema,
   userProfileResponseSchema,
 } from './schemas';
 
@@ -639,6 +642,40 @@ export const platformApi = {
       method: 'POST',
       body: payload,
       schema: markNotificationsReadResponseSchema,
+    });
+  },
+
+  /** 获取当前赛事队伍与收到的入队邀请 */
+  getMyTeam() {
+    return apiRequest('/api/community/team', {
+      method: 'GET',
+      schema: teamResponseSchema,
+    });
+  },
+
+  /** 执行赛事队伍操作（转让队长 / 退队 / 解散 / 移出 / 切换干员 / 邀请 / 匹配 / 应答邀请） */
+  teamAction(
+    payload:
+      | { action: 'transfer'; team: number; uid: number }
+      | { action: 'leave' | 'disband'; team: number }
+      | { action: 'remove'; uid: number }
+      | { action: 'operator'; operator: string }
+      | { action: 'invite'; uids: Array<string | number> }
+      | { action: 'match' }
+      | { action: 'accept'; team: number; operator: string }
+      | { action: 'decline'; team: number }
+  ) {
+    return apiRequest('/api/community/team', {
+      method: 'POST',
+      body: payload,
+      schema: teamActionResponseSchema,
+    });
+  },
+  /** 获取服务端热更新清单与双端安装包版本 */
+  getClientUpdate() {
+    return apiRequest('/api/client/update', {
+      method: 'GET',
+      schema: clientUpdateResponseSchema,
     });
   },
 };

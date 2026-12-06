@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { Check, Moon, Plus, Server, Sun, X } from 'lucide-vue-next';
 import { setDesktopWindowMode } from '@/adapters/desktop';
+import { DEFAULT_SERVER_URL } from '@/adapters/http';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -30,6 +31,13 @@ const fieldErrors = ref<{ qq?: string; nickname?: string; password?: string }>({
 const isRegister = computed(() => mode.value === 'register');
 const showAccountPicker = computed(
   () => !isRegister.value && !manualAccountMode.value && auth.savedAccounts.length > 0
+);
+
+watch(
+  () => auth.serverUrl,
+  (next) => {
+    if (next) serverUrl.value = next;
+  }
 );
 
 watchEffect(() => {
@@ -289,18 +297,25 @@ onMounted(async () => {
         />
 
         <!-- 服务器地址折叠项 -->
-        <div v-if="showServerConfig" class="rounded-[var(--radius-sm)] border border-line bg-subtle p-[var(--space-2)]">
+        <div v-if="showServerConfig" class="rounded-[var(--radius-sm)] border border-line bg-subtle p-[var(--space-2)] space-y-[var(--space-1)]">
           <AppInput
             v-model="serverUrl"
             name="serverUrl"
             label="后端服务地址"
             type="url"
             inputmode="url"
-            placeholder="http://127.0.0.1:8765"
+            :placeholder="DEFAULT_SERVER_URL"
           />
-          <p class="mt-[var(--space-1)] mb-0 text-[length:var(--text-xs)] text-ink-3">
-            当前连接：{{ serverUrl }}
-          </p>
+          <div class="flex items-center justify-between gap-2 text-[length:var(--text-xs)] text-ink-3">
+            <span class="truncate">当前连接：{{ serverUrl }}</span>
+            <button
+              type="button"
+              class="shrink-0 text-accent hover:underline cursor-pointer"
+              @click="serverUrl = DEFAULT_SERVER_URL"
+            >
+              恢复线上默认
+            </button>
+          </div>
         </div>
 
         <label class="flex items-center justify-center gap-1.5 pt-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 select-none cursor-pointer">

@@ -1,0 +1,193 @@
+import { defineStore } from 'pinia';
+import { computed, ref } from 'vue';
+import {
+  applyClientHotUpdate,
+  openExternalDownload,
+  resetClientToBundledUi,
+} from '@/adapters/desktop';
+import { getApiBaseUrl, getPlatformFetch } from '@/adapters/http';
+import { getStoredItem, removeStoredItem, setStoredItem } from '@/adapters/storage';
+import { platformApi } from '@/api/client';
+import type { ClientUpdateInfo } from '@/api/schemas';
+
+const HOT_UI_VERSION_KEY = 'ink-blades-hot-ui-version';
+const HOT_UI_HASH_KEY = 'ink-blades-hot-ui-hash';
+
+/** 比较形如 1.0.1 的三段式版本号，a > b 返回 1，a < b 返回 -1，相等返回 0 */
+export function compareSemver(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+export type UpdateKind = 'none' | 'hot' | 'native';
+
+export const useUpdaterStore = defineStore('updater', () => {
+  const nativeVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.1';
+  const isRunningHotUi = computed(
+    () => typeof window !== 'undefined' && window.location.pathname.includes('/client-hot/')
+  );
+
+  const hotUiVersion = ref('');
+  const hotUiHash = ref('');
+  const checking = ref(false);
+  const applying = ref(false);
+  const dismissedBanner = ref(false);
+  const remoteInfo = ref<ClientUpdateInfo | null>(null);
+  const available = ref<UpdateKind>('none');
+  const statusMessage = ref('');
+
+  const currentUiVersion = computed(() =>
+    isRunningHotUi.value && hotUiVersion.value ? hotUiVersion.value : nativeVersion
+  );
+
+  async function loadStoredHotState(): Promise<void> {
+    const [savedVer, savedHash] = await Promise.all([
+      getStoredItem(HOT_UI_VERSION_KEY),
+      getStoredItem(HOT_UI_HASH_KEY),
+    ]);
+    if (savedVer) hotUiVersion.value = savedVer;
+    if (savedHash) hotUiHash.value = savedHash;
+  }
+
+  /** 向当前已连接服务端查询热更新与安装包版本 */
+  async function checkForUpdate(silent = false): Promise<UpdateKind> {
+    checking.value = true;
+    if (!silent) statusMessage.value = '';
+    try {
+      await loadStoredHotState();
+      const info = await platformApi.getClientUpdate();
+      remoteInfo.value = info;
+
+      // 原生壳低于服务端要求最低版本时，提示下载安装新版安装包
+      if (compareSemver(info.minNativeVersion, nativeVersion) > 0) {
+        available.value = 'native';
+        dismissedBanner.value = false;
+        if (!silent) {
+          statusMessage.value = `需更新客户端至 v${info.nativeVersion} 以上以启用新原生能力。`;
+        }
+        return 'native';
+      }
+
+      if (info.hotUpdate.enabled) {
+        const newerVersion = compareSemver(info.hotUpdate.uiVersion, currentUiVersion.value) > 0;
+        const hashChanged =
+          compareSemver(info.hotUpdate.uiVersion, currentUiVersion.value) === 0 &&
+          Boolean(info.hotUpdate.hash) &&
+          (isRunningHotUi.value
+            ? info.hotUpdate.hash !== hotUiHash.value
+            : info.hotUpdate.uiVersion !== nativeVersion || Boolean(hotUiHash.value && info.hotUpdate.hash !== hotUiHash.value));
+
+        if (newerVersion || hashChanged) {
+          available.value = 'hot';
+          dismissedBanner.value = false;
+          if (!silent) {
+            statusMessage.value = `发现界面热更新 v${info.hotUpdate.uiVersion}，可直接应用无需重装。`;
+          }
+          return 'hot';
+        }
+      }
+
+      available.value = 'none';
+      if (!silent) {
+        statusMessage.value = `当前已是最新版本 v${currentUiVersion.value}。`;
+      }
+      return 'none';
+    } catch (err) {
+      if (!silent) {
+        statusMessage.value = err instanceof Error ? err.message : '检查更新失败，请确认服务端已升级。';
+      }
+      return 'none';
+    } finally {
+      checking.value = false;
+    }
+  }
+
+  /** 校验 /client-hot/index.html 可达后切换窗口至热更新 UI */
+  async function applyHotUpdateNow(): Promise<boolean> {
+    const info = remoteInfo.value;
+    if (!info?.hotUpdate.enabled || applying.value) return false;
+
+    applying.value = true;
+    statusMessage.value = '';
+    try {
+      const base = getApiBaseUrl();
+      const targetUrl = info.hotUpdate.entryUrl.startsWith('http')
+        ? info.hotUpdate.entryUrl
+        : `${base}${info.hotUpdate.entryUrl}`;
+      const fetcher = await getPlatformFetch();
+      const probe = await fetcher(targetUrl, { method: 'GET', cache: 'no-store' });
+      if (!probe.ok) {
+        throw new Error(`热更新包暂不可用（HTTP ${probe.status}）`);
+      }
+
+      await Promise.all([
+        setStoredItem(HOT_UI_VERSION_KEY, info.hotUpdate.uiVersion),
+        setStoredItem(HOT_UI_HASH_KEY, info.hotUpdate.hash),
+      ]);
+      hotUiVersion.value = info.hotUpdate.uiVersion;
+      hotUiHash.value = info.hotUpdate.hash;
+
+      const navigated = await applyClientHotUpdate(targetUrl);
+      if (!navigated) {
+        throw new Error('热更新地址未通过客户端安全校验。');
+      }
+      return true;
+    } catch (err) {
+      statusMessage.value = err instanceof Error ? err.message : '应用热更新失败。';
+      return false;
+    } finally {
+      applying.value = false;
+    }
+  }
+
+  /** 回退到安装包内嵌的本地 UI */
+  async function resetToBundled(): Promise<void> {
+    await Promise.all([
+      removeStoredItem(HOT_UI_VERSION_KEY),
+      removeStoredItem(HOT_UI_HASH_KEY),
+    ]);
+    hotUiVersion.value = '';
+    hotUiHash.value = '';
+    available.value = 'none';
+    await resetClientToBundledUi();
+  }
+
+  function downloadNativeUpdate(): void {
+    const info = remoteInfo.value;
+    if (!info) return;
+    const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+    const url = isAndroid
+      ? info.downloads.androidApk
+      : info.downloads.windowsExe || info.downloads.windowsMsi;
+    if (url) {
+      void openExternalDownload(url);
+    }
+  }
+
+  void loadStoredHotState();
+
+  return {
+    nativeVersion,
+    currentUiVersion,
+    isRunningHotUi,
+    hotUiHash,
+    checking,
+    applying,
+    dismissedBanner,
+    remoteInfo,
+    available,
+    statusMessage,
+    checkForUpdate,
+    applyHotUpdateNow,
+    resetToBundled,
+    downloadNativeUpdate,
+  };
+});

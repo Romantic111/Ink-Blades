@@ -4,6 +4,9 @@
   "description": "Desktop-only capabilities for autostart and multi-window actions",
   "platforms": ["windows", "macOS", "linux"],
   "windows": ["main", "popout-*"],
+  "remote": {
+    "urls": ["https://8.137.193.142/**", "http://127.0.0.1:*/**"]
+  },
   "permissions": [
     "autostart:default"
   ]

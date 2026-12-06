@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { getApiBaseUrl, onUnauthorized, setApiBaseUrl, setAuthToken } from '@/adapters/http';
+import { DEFAULT_SERVER_URL, getApiBaseUrl, onUnauthorized, setApiBaseUrl, setAuthToken } from '@/adapters/http';
 import { clearMediaCache } from '@/adapters/media';
+import { isTauri } from '@/adapters/runtime';
 import { getStoredItem, removeStoredItem, setStoredItem } from '@/adapters/storage';
 import { platformApi } from '@/api/client';
 import type { PlatformUser } from '@/api/schemas';
@@ -92,8 +93,12 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const savedUrl = await getStoredItem(SERVER_URL_KEY);
       if (savedUrl) {
-        serverUrl.value = savedUrl;
-        setApiBaseUrl(savedUrl);
+        if (isTauri() && savedUrl === 'http://127.0.0.1:8765') {
+          await updateServerUrl(DEFAULT_SERVER_URL);
+        } else {
+          serverUrl.value = savedUrl;
+          setApiBaseUrl(savedUrl);
+        }
       }
       const savedQq = await getStoredItem(REMEMBERED_QQ_KEY);
       if (savedQq) {

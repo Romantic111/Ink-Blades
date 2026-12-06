@@ -1,8 +1,10 @@
 // Ink & Blades 前端构建脚本（前后端解耦版本）
 // 默认行为：执行独立 Vite 客户端构建（apps/client），不再把新客户端塞进 site.mjs。
 // 可选参数：
+//   node build-ui.mjs --hot-bundle    （编译 apps/client/dist 并同步生成服务端 client-hot/ 热更新包）
 //   node build-ui.mjs --legacy-sync   （迁移期显式把 public/ 旧前端同步回 site.mjs）
 //   node build-ui.mjs --minimal-site  （将 site.mjs 精简为最小静态兜底页面）
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -10,13 +12,18 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const clientDir = path.join(root, 'apps', 'client');
+const distDir = path.join(clientDir, 'dist');
+const hotOutDir = path.join(root, 'Ink & Blades-服务器', 'client-hot');
 const sourceDir = path.join(root, 'Ink & Blades-前端源码', 'public');
 const target = path.join(root, 'Ink & Blades-服务器', 'site.mjs');
 const backup = target + '.before-ui';
 
+const hotBundle = process.argv.includes('--hot-bundle');
 const legacySync = process.argv.includes('--legacy-sync');
 const minimalSite = process.argv.includes('--minimal-site');
 const dryRun = process.argv.includes('--dry-run');
+const notesArg = process.argv.find((a) => a.startsWith('--notes='));
+const releaseNotes = notesArg ? notesArg.slice('--notes='.length) : '客户端热更新包';
 
 function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -116,10 +123,47 @@ function runMinimalSite() {
   console.log('已将 site.mjs 精简为纯服务端 + 最小静态兜底。');
 }
 
+function syncHotBundle() {
+  if (!fs.existsSync(distDir)) {
+    throw new Error('未找到 apps/client/dist，无法生成热更新包。');
+  }
+  const pkg = JSON.parse(fs.readFileSync(path.join(clientDir, 'package.json'), 'utf8'));
+  const uiVersion = String(pkg.version || '1.0.1');
+  if (dryRun) {
+    console.log(`（dry-run）将同步 ${distDir} 至 ${hotOutDir}（uiVersion=${uiVersion}）。`);
+    return;
+  }
+
+  fs.rmSync(hotOutDir, { recursive: true, force: true });
+  fs.cpSync(distDir, hotOutDir, { recursive: true });
+
+  const hasher = createHash('sha256');
+  const files = walk(hotOutDir).sort();
+  for (const file of files) {
+    const rel = path.relative(hotOutDir, file).split(path.sep).join('/');
+    hasher.update(rel);
+    hasher.update(fs.readFileSync(file));
+  }
+  const hash = hasher.digest('hex').slice(0, 16);
+  const manifest = {
+    uiVersion,
+    nativeVersion: uiVersion,
+    minNativeVersion: '1.0.0',
+    hash,
+    notes: releaseNotes,
+    publishedAt: Date.now(),
+  };
+  fs.writeFileSync(path.join(hotOutDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  console.log(`热更新包已生成：Ink & Blades-服务器/client-hot（uiVersion=${uiVersion}, hash=${hash}）。`);
+}
+
 if (legacySync) {
   runLegacySync();
 } else if (minimalSite) {
   runMinimalSite();
 } else {
   runClientBuild();
+  if (hotBundle) {
+    syncHotBundle();
+  }
 }

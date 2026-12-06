@@ -53,6 +53,7 @@ import { useDesktopStore } from '@/stores/desktop';
 import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
+import { useUpdaterStore } from '@/stores/updater';
 
 type NavTab = 'messages' | 'plaza' | 'moments' | 'contacts' | 'me';
 
@@ -65,6 +66,7 @@ const momentsStore = useMomentsStore();
 const notificationsStore = useNotificationsStore();
 const plazaStore = usePlazaStore();
 const theme = useThemeStore();
+const updaterStore = useUpdaterStore();
 
 const activeTab = ref<NavTab>('messages');
 const meSection = ref<MeSection>('profile');
@@ -305,6 +307,7 @@ onMounted(async () => {
     await store.selectConversation(first.key);
   }
   store.startPolling(4000);
+  void updaterStore.checkForUpdate(true);
 });
 
 onUnmounted(() => {
@@ -358,6 +361,43 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <!-- 界面热更新 / 新版本横幅提示 -->
+    <div
+      v-if="updaterStore.available !== 'none' && !updaterStore.dismissedBanner"
+      class="flex flex-wrap items-center justify-between gap-2 border-b border-accent bg-accent-soft px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-1"
+      data-testid="hot-update-banner"
+    >
+      <div class="min-w-0">
+        <strong class="text-accent">
+          {{ updaterStore.available === 'hot' ? `发现新版本热更新 v${updaterStore.remoteInfo?.hotUpdate.uiVersion}` : `发现客户端新版本 v${updaterStore.remoteInfo?.nativeVersion}` }}
+        </strong>
+        <span v-if="updaterStore.remoteInfo?.notes" class="ml-1.5 text-ink-2">
+          {{ updaterStore.remoteInfo.notes }}
+        </span>
+      </div>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <AppButton
+          v-if="updaterStore.available === 'hot'"
+          size="sm"
+          :loading="updaterStore.applying"
+          data-testid="banner-apply-hot-update-btn"
+          @click="updaterStore.applyHotUpdateNow()"
+        >
+          立即热更新
+        </AppButton>
+        <AppButton
+          v-else
+          size="sm"
+          @click="updaterStore.downloadNativeUpdate()"
+        >
+          下载新版
+        </AppButton>
+        <AppButton variant="ghost" size="sm" @click="updaterStore.dismissedBanner = true">
+          稍后
+        </AppButton>
+      </div>
+    </div>
+
     <!-- 主体区：桌面三栏（>= 768px） + 移动单栏推入与底部 Tab（< 768px） -->
     <div class="flex min-h-0 flex-1 overflow-hidden">
       <!-- 桌面左侧导航栏 -->
@@ -409,7 +449,7 @@ onUnmounted(() => {
           </button>
         </nav>
         <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3">
-          v1.0
+          v{{ updaterStore.currentUiVersion }}
         </div>
       </aside>
 

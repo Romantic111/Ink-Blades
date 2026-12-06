@@ -98,6 +98,51 @@ export async function setAutostartEnabled(enabled: boolean): Promise<boolean> {
   return isEnabled();
 }
 
+/** 切换主窗口到远程 /client-hot/ 热更新 UI（Windows 与 Android 通用） */
+export async function applyClientHotUpdate(fullUrl: string): Promise<boolean> {
+  if (isTauri()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('apply_hot_update', { url: fullUrl });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  window.location.assign(fullUrl);
+  return true;
+}
+
+/** 恢复主窗口到安装包内置的本地 UI */
+export async function resetClientToBundledUi(): Promise<boolean> {
+  if (isTauri()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('reset_to_bundled_ui');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  window.location.assign('/');
+  return true;
+}
+
+/** 使用系统默认浏览器打开外部安装包下载地址 */
+export async function openExternalDownload(url: string): Promise<void> {
+  if (!url) return;
+  if (isTauri()) {
+    try {
+      const { openUrl } = await import('@tauri-apps/plugin-opener');
+      await openUrl(url);
+      return;
+    } catch {
+      // 回退到浏览器弹窗
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 let notificationListenerReady = false;
 let lastNotificationRoute = '';
 let desktopNavigateHandler: ((routeHash: string) => void) | null = null;

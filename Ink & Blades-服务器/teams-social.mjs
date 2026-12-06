@@ -376,6 +376,35 @@ export function socialApi(db,user,route,data,params){
   });
 }
 
+export function publishedTeams(db){
+  const entries=rows(db,`SELECT t.id,t.name,t.size,u.nickname,m.operator,m.user_id=t.captain AS captain
+    FROM contest_team t
+    JOIN platform_user leader ON leader.id=t.captain
+    JOIN registration r ON r.token=COALESCE(leader.legacy_token,leader.id)
+    JOIN contest_member m ON m.team_id=t.id
+    JOIN platform_user u ON u.id=m.user_id
+    WHERE r.status IN('pending','approved')
+    ORDER BY t.id,captain DESC,u.uid`);
+  const teams=new Map();
+  for(const {id,name,size,nickname,operator,captain} of entries){
+    const key='team-'+id;
+    if(!teams.has(key))teams.set(key,{id:key,name,size,members:[]});
+    teams.get(key).members.push({nickname,operator,captain:Boolean(captain)});
+  }
+  const legacy=rows(db,`SELECT r.id,r.nickname,r.qq,r.team,r.operator,r.teammate1,r.teammate2
+    FROM registration r WHERE r.status IN('pending','approved') AND NOT EXISTS(
+      SELECT 1 FROM platform_user u JOIN contest_member m ON m.user_id=u.id WHERE ${tokenOf}=r.token
+    ) ORDER BY r.id`);
+  for(const player of legacy){
+    const key=legacyRosterKey(player);
+    if(!teams.has(key)){
+      teams.set(key,{id:'registration-'+player.id,name:'报名 #'+player.id,size:sizes.indexOf(player.team)+1||1,members:[]});
+    }
+    teams.get(key).members.push({nickname:player.nickname,operator:player.operator,captain:false});
+  }
+  return {teams:[...teams.values()]};
+}
+
 export function recruitmentApi(db,user,phase,data){
   const query=`SELECT t.id,t.name,t.size,u.uid,u.nickname,r.id AS playerId,m.operator,ad.published_at AS posted,
     (SELECT COUNT(*) FROM contest_member WHERE team_id=t.id) AS members

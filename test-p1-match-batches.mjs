@@ -31,7 +31,7 @@ assert.notEqual((await request(p+'session',{cookie:organizer})).json.user.role,'
 
 db=new DatabaseSync(join(dir,'competition.sqlite'));
 const counts=()=>db.prepare('SELECT COUNT(DISTINCT team_id) AS teams FROM game_player GROUP BY match_id ORDER BY match_id').all().map(row=>row.teams);
-const start=(status=200)=>request('/review/api/gameStart',{cookie:organizer,data:{},status}).then(r=>r.json);
+const start=(status=200)=>request('/review/api/gameStart',{cookie:organizer,data:{minutes:90},status}).then(r=>r.json);
 let next=1;
 function addTeams(n){
   for(let i=0;i<n;i++){
@@ -43,17 +43,50 @@ addTeams(38);
 await request('/review/api/saveQuestionBank',{cookie:organizer,data:{
   紫:Array.from({length:30},(_,i)=>'紫题 '+i).join('\n'),金:'金题',红:'红题',minimum:1,maximum:2,
 }});
-assert.deepEqual(await start(),{startedMatches:5,waitingTeams:0});
+assert.deepEqual(await start(),{startedMatches:5,addedTeams:0,waitingTeams:0});
 assert.deepEqual(counts(),[8,8,8,8,6]);
+const originalPlayers=db.prepare('SELECT token,team_id,cell FROM game_player ORDER BY token').all();
 db.exec("INSERT INTO review_round(id) VALUES(1)");
+
+db.prepare("INSERT INTO platform_user(id,qq,nickname,nickname_key,password_hash,uid) VALUES('captain','123456789','队长甲','队长甲','fixture',12345)").run();
+db.prepare("INSERT INTO contest_team(id,captain,name,name_key,size) VALUES(1,'captain','第39队','第39队',1)").run();
+db.exec("INSERT INTO contest_member VALUES('captain',1,'威龙')");
+db.exec("INSERT INTO registration(token,nickname,qq,team,operator,teammate1,teammate2,submitted_at) VALUES('captain','队长甲','123456789','单人','威龙','','','')");
+db.exec("INSERT INTO registration(token,nickname,qq,team,operator,teammate1,teammate2,status,submitted_at) VALUES('old-a','旧队员甲','987654321','双人','蜂医','987654322','','pending',''),('old-b','旧队员乙','987654322','双人','威龙','987654321','','pending',''),('cancelled','已取消','987654323','单人','威龙','','','cancelled','')");
+const publication=(await request('/api/community/team-publication')).json;
+assert.equal(publication.teams.length,2);
+assert.deepEqual(publication.teams[0],{id:'team-1',name:'第39队',size:1,members:[{nickname:'队长甲',operator:'威龙',captain:true}]});
+assert.equal(publication.teams[1].members.length,2);
+assert.doesNotMatch(JSON.stringify(publication),/123456789|987654321|987654322|已取消/);
+const legacyPage=await fetch('http://127.0.0.1:18771/recruitment.html');
+assert.equal(legacyPage.status,200);
+assert.match(await legacyPage.text(),/<h1>队伍公示<\/h1>/);
+
+assert.match((await start(409)).error,/0 支/);
+const registration=db.prepare("SELECT id FROM registration WHERE token='captain'").get();
+await request('/review/api/approveRegistrations',{cookie:organizer,data:{ids:[registration.id]}});
+assert.deepEqual(await start(),{startedMatches:0,addedTeams:1,waitingTeams:0});
+assert.deepEqual(counts(),[8,8,8,8,7]);
+assert.deepEqual(db.prepare("SELECT token,team_id,cell FROM game_player WHERE token<>'captain' ORDER BY token").all(),originalPlayers);
+const before=(await request('/review/api/gameStatus?match=5',{cookie:organizer})).json;
+assert.equal(before.boardPlayers.length,7);
+assert(before.boardPlayers.some(player=>player.nickname==='队长甲'));
+assert(Math.abs(before.deadline-before.now-90*60_000)<10_000);
+await request('/review/api/gameDeadline',{cookie:organizer,data:{match:5,round:before.round,minutes:0},status:400});
+await request('/review/api/gameDeadline',{cookie:organizer,data:{match:5,round:before.round,minutes:30}});
+const after=(await request('/review/api/gameStatus?match=5',{cookie:organizer})).json;
+assert(Math.abs(after.deadline-after.now-30*60_000)<10_000);
+
 addTeams(9);
-assert.deepEqual(await start(),{startedMatches:1,waitingTeams:1});
-assert.match((await start(409)).error,/1 支队伍/);
+assert.deepEqual(await start(),{startedMatches:1,addedTeams:1,waitingTeams:0});
+addTeams(9);
+assert.deepEqual(await start(),{startedMatches:1,addedTeams:0,waitingTeams:1});
+assert.match((await start(409)).error,/1 支/);
 addTeams(5);
-assert.deepEqual(await start(),{startedMatches:1,waitingTeams:0});
-assert.deepEqual(counts(),[8,8,8,8,6,8,6]);
-assert.deepEqual(db.prepare('SELECT id FROM game_round ORDER BY id').all().map(row=>row.id),[1,31,61,91,121,151,181]);
-console.log('PASS 38 teams fit five matches, partial batches leave a queue, late starts preserve earlier matches.');
+assert.deepEqual(await start(),{startedMatches:1,addedTeams:0,waitingTeams:0});
+assert.deepEqual(counts(),[8,8,8,8,8,8,8,6]);
+assert.deepEqual(db.prepare('SELECT id FROM game_round ORDER BY id').all().map(row=>row.id),[1,31,61,91,121,151,181,211]);
+console.log('PASS team publication, P1 late entry, organizer inspection and custom deadlines.');
 }finally{
 db?.close();
 const ended=new Promise(resolve=>child.once('exit',resolve));

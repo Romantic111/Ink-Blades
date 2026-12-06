@@ -110,7 +110,7 @@ const receiptMeta = computed(() => {
     label: '待主办审核',
     tips: [
       '报名信息已记录，请耐心等待主办审核。',
-      '双人/三人队队长可前往「我的队伍」按 UID 邀请队友，或发布到「组队大厅」。',
+      '双人/三人队队长可前往「我的队伍」按 UID 邀请队友。',
       '审核通过后即可进入「赛事工作台」参与比赛。',
     ],
   };
@@ -422,10 +422,10 @@ onUnmounted(() => {
         <div v-if="teamSize !== '单人'" class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-1.5">
           <label class="flex cursor-pointer items-center gap-2 text-[length:var(--text-sm)] text-ink-1">
             <input v-model="matching" type="checkbox" class="size-4 accent-accent" />
-            <span>允许随机匹配（关闭后可在「我的队伍」按 UID 邀请或发布招募）</span>
+            <span>允许随机匹配（关闭后可在「我的队伍」按 UID 邀请队友）</span>
           </label>
           <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
-            提交报名后，双人/三人队队长可前往「我的队伍」邀请好友，或在「组队大厅」发布招募。
+            提交报名后，双人/三人队队长可前往「我的队伍」邀请好友。
           </p>
         </div>
 

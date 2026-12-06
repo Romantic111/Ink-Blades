@@ -33,7 +33,7 @@ const scheduleItems = computed(() => {
     {
       stage: '正式开赛',
       dateRange: '2026-12-07 起 · 共 30 轮',
-      desc: '每轮选格限时 24 小时。第 9 轮开放丢包撤离点，双闸拉下后三轮开放 F6 普通撤离点。',
+      desc: '每轮选格时间由主办设置。第 9 轮开放丢包撤离点，双闸拉下后三轮开放 F6 普通撤离点。',
       status: resolveStatus(gameStart, gameEnd),
     },
   ];

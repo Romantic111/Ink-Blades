@@ -43,7 +43,7 @@
           <button class="dropdown-trigger" type="button" popovertarget="nav-community" aria-controls="nav-community" aria-expanded="false"><span>社区</span><svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
           <ul id="nav-community" class="dropdown-list">
             <li><a href="/team.html"><span>我的队伍</span><small>组队与邀请</small></a></li>
-            <li><a href="/recruitment.html"><span>队友招募</span><small>招募大厅</small></a></li>
+            <li><a href="/recruitment.html"><span>队伍公示</span><small>参赛名单</small></a></li>
             <li><a href="/friends.html"><span>好友与私聊</span><small>站内私信</small></a></li>
             <li><a href="/groups.html"><span>群聊</span><small>拉群讨论</small></a></li>
             <li><a href="/feed.html"><span>社区</span><small>博客与朋友圈</small></a></li>
@@ -309,15 +309,21 @@
           <select id="game-match"></select>
         </label>
       </div>
-      <p class="muted" style="margin:8px 0 14px">每轮选格限时 24 小时；每局 6–8 队，无总人数限制。超时未选留在原地。</p>
+      <p class="muted" style="margin:8px 0 14px">每局 6–8 队。选格限时由主办设置，超时未选留在原地。</p>
       <div class="btn-row">
-        <button class="btn-primary" id="game-start" type="button">一键开赛并分配出生点</button>
+        <label class="inline-field">选格限时（分钟） <input id="game-minutes" type="number" min="1" max="10080" step="1" value="1440"></label>
+        <button id="game-deadline" type="button" hidden>重设本局剩余时间</button>
+        <button class="btn-primary" id="game-start" type="button">开赛 / 补入队伍</button>
         <button class="btn-primary" id="game-lock" type="button" hidden>锁稿并开放阅卷</button>
         <button class="btn-primary" id="game-settle" type="button" hidden>结算评分与资金</button>
         <button class="btn-primary" id="game-next" type="button" hidden>开启下一轮</button>
       </div>
     </div>
 
+    <details id="game-inspection" class="panel panel-pad" hidden>
+      <summary>局内查看</summary>
+      <div id="game-board-roster"></div>
+    </details>
     <div class="admin-tabs" role="tablist" aria-label="主办管理分区">
       <button type="button" role="tab" aria-selected="true" data-tab="registrations">报名审核 <span class="tab-count" id="tab-count-reg">0</span></button>
       <button type="button" role="tab" aria-selected="false" data-tab="assignments">投稿与评分 <span class="tab-count" id="tab-count-sub">0</span></button>

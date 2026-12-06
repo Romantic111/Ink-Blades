@@ -12,7 +12,7 @@ let peer = null;
 let pending = false;
 let oldest = null;
 let pagingHistory = false;
-let recruitmentCache = [];
+let publishedTeams = [];
 
 const add = (parent, tag, value) => {
   const el = document.createElement(tag);
@@ -297,104 +297,36 @@ async function renderTeam() {
 }
 
 // ---------- 队友招募 ----------
-function renderRecruitmentCards(query = '') {
+function renderPublishedTeams() {
   const list = byId('recruitment-list');
   list.replaceChildren();
-  const q = query.trim().toLowerCase();
-  const filtered = q
-    ? recruitmentCache.filter(e => (e.name + ' ' + e.nickname + ' ' + e.operator + ' ' + e.uid + ' ' + e.playerId).toLowerCase().includes(q))
-    : recruitmentCache;
+  const query = byId('recruitment-search').value.trim().toLowerCase();
+  const filtered = publishedTeams.filter(team => team.name.toLowerCase().includes(query)
+    || team.members.some(member => member.nickname.toLowerCase().includes(query) || member.operator.toLowerCase().includes(query)));
 
   if (!filtered.length) {
-    add(list, 'p', recruitmentCache.length ? '没有匹配的招募队伍。' : '当前暂无正在招募的队伍。').className = 'muted';
+    add(list, 'p', publishedTeams.length ? '没有匹配的队伍。' : '暂无报名队伍。').className = 'muted';
     return;
   }
-  for (const entry of filtered) {
-    const need = entry.size - entry.members;
+  for (const team of filtered) {
     const card = add(list, 'article');
     card.className = 'panel recruit-card';
     const head = add(card, 'div');
     head.className = 'recruit-head';
-    add(head, 'h3', entry.name);
-    add(head, 'span', entry.members + '=' + need).className = 'recruitment-count';
-
-    const meta = add(card, 'div');
-    meta.className = 'recruit-meta';
-    const opBadge = add(meta, 'span', '队长干员 · ' + entry.operator);
-    opBadge.className = 'badge';
-    opBadge.dataset.tone = 'info';
-    add(meta, 'span', '还缺 ' + need + ' 人（共 ' + entry.size + ' 人队）');
-
-    const foot = add(card, 'div');
-    foot.className = 'recruit-foot';
-    const who = add(foot, 'div');
-    who.className = 'muted';
-    who.style.fontSize = '.88rem';
-    const link = add(who, 'a', entry.nickname);
-    link.href = '/member.html?uid=' + encodeURIComponent(entry.uid);
-    link.style.fontWeight = '650';
-    who.append(' · UID ' + entry.uid + ' · #' + entry.playerId);
-
-    const ops = add(foot, 'div');
-    ops.className = 'btn-row';
-    const copy = add(ops, 'button', '复制 UID');
-    copy.type = 'button';
-    copy.className = 'copy-btn';
-    copy.dataset.copy = String(entry.uid);
-    copy.dataset.copyLabel = '队长 UID';
-    const visit = add(ops, 'a', '联系队长');
-    visit.href = '/member.html?uid=' + encodeURIComponent(entry.uid);
-    visit.className = 'btn btn-sm';
+    add(head, 'h3', team.name);
+    add(head, 'span', team.members.length + ' / ' + team.size + ' 人').className = 'badge';
+    const roster = add(card, 'ul');
+    for (const member of team.members) {
+      add(roster, 'li', member.nickname + (member.captain ? '（队长）' : '') + (member.operator ? ' · ' + member.operator : ''));
+    }
   }
 }
 
-async function renderRecruitment() {
-  const { available, mine, listings } = await request('recruitment');
-  recruitmentCache = listings ?? [];
-  const own = byId('recruitment-own');
-  own.replaceChildren();
-
-  const info = add(own, 'div');
-  info.className = 'recruit-own-info';
-  const titleRow = add(info, 'div');
-  titleRow.className = 'btn-row';
-  add(titleRow, 'h2', '我的招募');
-  const actions = add(own, 'div');
-  actions.className = 'btn-row';
-
-  if (!available) {
-    add(titleRow, 'span', '已关闭').className = 'badge';
-    add(info, 'p', '报名关闭后，队友招募列表停止展示。').className = 'muted';
-  } else if (!mine) {
-    add(titleRow, 'span', '未发布').className = 'badge';
-    add(info, 'p', '已报名的双人或三人队队长可在此发布招募信息，展示在招募大厅。').className = 'muted';
-    const go = add(actions, 'a', '前往报名');
-    go.href = '/#signup-block';
-    go.className = 'btn btn-primary btn-sm';
-  } else {
-    const active = Boolean(mine.posted && mine.canPublish);
-    const badge = add(titleRow, 'span', active ? '招募中' : mine.members >= mine.size ? '已满员' : '未发布');
-    badge.className = 'badge';
-    badge.dataset.tone = active ? 'ok' : mine.members >= mine.size ? 'info' : 'muted';
-    add(info, 'p', mine.name + ' · 当前 ' + mine.members + ' / ' + mine.size + ' 人').className = 'muted';
-    const manage = add(actions, 'a', '管理队伍');
-    manage.href = '/team.html';
-    manage.className = 'btn btn-sm';
-    if (mine.canPublish && !mine.posted) {
-      btn(actions, '发布招募', async () => {
-        await request('recruitment', { action: 'publish' });
-        await renderRecruitment();
-      }, { cls: 'btn-sm btn-primary', okMessage: '招募信息已发布到大厅。' });
-    }
-  }
-  if (mine?.posted) {
-    btn(actions, '撤下招募', async () => {
-      await request('recruitment', { action: 'remove' });
-      await renderRecruitment();
-    }, { cls: 'btn-sm btn-danger', okMessage: '已撤下招募信息。' });
-  }
-
-  renderRecruitmentCards(byId('recruitment-search')?.value || '');
+async function loadPublishedTeams() {
+  const { teams } = await request('team-publication');
+  publishedTeams = teams;
+  byId('recruitment-title').textContent = '报名队伍（' + teams.length + '）';
+  renderPublishedTeams();
 }
 
 // ---------- 好友与私聊 ----------
@@ -723,6 +655,12 @@ async function init() {
   const response = await fetch('/api/platform/session', { cache: 'no-store' });
   const { user } = await response.json();
   window.SJD?.renderUserChip?.(user);
+  if (mode === 'team-publication') {
+    byId('recruitment-search').addEventListener('input', renderPublishedTeams);
+    byId('recruitment-refresh').addEventListener('click', e => attempt(e.currentTarget, loadPublishedTeams, '队伍名单已刷新。'));
+    await loadPublishedTeams();
+    return;
+  }
   if (!user) {
     byId('community-login').hidden = false;
     return;
@@ -731,11 +669,6 @@ async function init() {
   byId('community-content').hidden = false;
 
   if (mode === 'team') await renderTeam();
-  if (mode === 'recruitment') {
-    await renderRecruitment();
-    byId('recruitment-search')?.addEventListener('input', e => renderRecruitmentCards(e.target.value));
-    byId('recruitment-refresh')?.addEventListener('click', e => attempt(e.currentTarget, renderRecruitment, '招募列表已刷新。'));
-  }
   if (mode === 'profile') await renderProfile(user);
   if (mode === 'friends') {
     await renderFriends();

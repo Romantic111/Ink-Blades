@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.7",
+  "uiVersion": "1.0.8",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "ef672bc227b3957d",
-  "notes": "报名于12月7日零点截止，P1按每局6至8队分批开赛",
-  "publishedAt": 1796584611428
+  "hash": "fefdd617e0485c0a",
+  "notes": "队伍公示、主办局内查看、选格时间设置与首轮补入",
+  "publishedAt": 1796585241317
 }

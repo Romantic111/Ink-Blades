@@ -764,8 +764,11 @@ function renderRegistrations() {
       box.className='registration-team';
       grid.append(box);
       appendText(box,'h4',first.teamName|| (group.length>1?'队伍 · '+group.map(m=>m.nickname).join('、'):first.nickname));
-      if(!gameState||gameState.phase==='waiting'){
-        const members=JSON.parse(first.members||'[]');
+      const members=JSON.parse(first.members||'[]');
+      const targetSize={双人:2,三人:3}[first.team]||1;
+      const count=first.teamId?members.length+1:group.length;
+      appendText(box,'p',first.match?'第 '+first.match+' 局':first.status==='approved'?(count<targetSize?'队员未齐':'等待入场'):map[first.status][0]).className='muted';
+      if(!first.match){
         const size={双人:2,三人:3}[first.team];
         if(first.teamId&&size&&first.status!=='rejected'&&members.length+1<size){
           const form=document.createElement('form');
@@ -797,20 +800,22 @@ function renderRegistrations() {
           };
           box.append(form);
         }
-        const button=appendText(box,'button','取消队伍');
-        button.type='button';
-        button.className='btn-sm';
-        button.onclick=async ()=>{
-          button.disabled=true;
-          try{
-            const people=[...group.map(m=>m.nickname+' #'+m.id),...members.map(m=>m.nickname+' UID '+m.uid)];
-            if(!await window.SJD.confirmAction({title:'取消队伍',message:'将取消以下成员的队伍或报名：'+people.join('、')+'。账号可以在报名期内重新报名。',okText:'确认取消',danger:true}))return;
-            await api('cancelContestTeam',{id:first.id,ids:group.map(m=>m.id),uids:members.map(m=>m.uid)});
-            await loadRegistrations();
-            status('队伍已取消。','success');
-          }catch(error){status(error.message,'error');}
-          finally{button.disabled=false;}
-        };
+        if(!gameState||gameState.phase==='waiting'){
+          const button=appendText(box,'button','取消队伍');
+          button.type='button';
+          button.className='btn-sm';
+          button.onclick=async ()=>{
+            button.disabled=true;
+            try{
+              const people=[...group.map(m=>m.nickname+' #'+m.id),...members.map(m=>m.nickname+' UID '+m.uid)];
+              if(!await window.SJD.confirmAction({title:'取消队伍',message:'将取消以下成员的队伍或报名：'+people.join('、')+'。账号可以在报名期内重新报名。',okText:'确认取消',danger:true}))return;
+              await api('cancelContestTeam',{id:first.id,ids:group.map(m=>m.id),uids:members.map(m=>m.uid)});
+              await loadRegistrations();
+              status('队伍已取消。','success');
+            }catch(error){status(error.message,'error');}
+            finally{button.disabled=false;}
+          };
+        }
       }
       for(const item of group)sections.set(item.id,box);
     }
@@ -1154,10 +1159,28 @@ async function loadGame(reloadForm = false) {
       }
       byId('game-match-label').hidden = matches.length === 0;
       for (const [id, visible] of Object.entries({
+        'game-deadline': phase === 'move',
         'game-lock': phase === 'submission',
         'game-settle': phase === 'review',
         'game-next': phase === 'settled',
       })) byId(id).hidden = !visible;
+      const board=byId('game-board-roster');
+      byId('game-inspection').hidden=!round;
+      const rosterKey=JSON.stringify(next.boardPlayers??[]);
+      if(board.dataset.roster!==rosterKey){
+        board.dataset.roster=rosterKey;
+        board.replaceChildren();
+        const table=appendText(board,'table');
+        const head=appendText(appendText(table,'thead'),'tr');
+        for(const col of ['队伍','选手','干员','当前位置','本轮预选','资金','状态'])appendText(head,'th',col);
+        const body=appendText(table,'tbody');
+        const labels={active:'在场',downed:'濒死',eliminated:'淘汰',withdrawn:'撤离'};
+        for(const player of next.boardPlayers??[]){
+          const row=appendText(body,'tr');
+          for(const value of [player.teamName||player.team,player.nickname,player.operator,player.cell,player.planned,player.cash,labels[player.status]])
+            appendText(row,'td',value??'—');
+        }
+      }
       byId('game-next').textContent=next.roundIndex===30?'关闭操作窗口并结束本局':'关闭操作窗口并开启下一轮';
       if (previous?.phase === 'move' && phase === 'submission') await loadAdmin();
       return;
@@ -1190,7 +1213,8 @@ async function loadGame(reloadForm = false) {
 }
 
 for (const [control, route, title, confirmText, message] of [
-  ['game-start', 'gameStart', '确认开赛', '将为符合 6–8 队要求的对局分配出生点并开启第 1 轮，剩余队伍继续等待。确认开赛？', '已随机分配出生点，第 1 轮开始。'],
+  ['game-start', 'gameStart', '确认开赛', '将开启符合 6–8 队要求的新对局，剩余队伍优先补入仍在首轮选格且有空位的对局。', ''],
+  ['game-deadline', 'gameDeadline', '重设剩余时间', '确认从现在起按输入的分钟数为本局重新计时？', '本局选格时间已更新。'],
   ['game-lock', 'lock', '确认锁稿', '锁稿后选手将无法再修改本轮投稿，并正式向评委开放阅卷。继续吗？', '已锁稿，评委可开始阅卷。'],
   ['game-settle', 'gameSettle', '确认结算', '将按当前评分结算本轮现金与物资奖励，结算后不可再修改评分。继续吗？', '本轮资金与物资已结算。'],
   ['game-next', 'gameNext', '关闭本轮操作窗口', '将统一结算丢包撤离与救援，发放瞭望情报，随后开启下一轮或结束本局。继续吗？', '本轮操作已结算。'],
@@ -1200,9 +1224,14 @@ for (const [control, route, title, confirmText, message] of [
     const { match, round } = gameState;
     const ok = await window.SJD.confirmAction({ title, message: confirmText, okText: '确认执行', danger: control === 'game-lock' || control === 'game-settle' });
     if (!ok) return;
-    const result = await api(route, route === 'lock' ? { round } : route === 'gameStart' ? {} : { match, round });
-    await Promise.all([loadAdmin(), loadGame()]);
-    status(route === 'gameStart' ? '已开启 ' + result.startedMatches + ' 局，' + result.waitingTeams + ' 队继续等待。' : message, 'success');
+    const duration=byId('game-minutes');
+    const usesDuration=['gameStart','gameDeadline','gameNext'].includes(route);
+    const minutes=duration.valueAsNumber;
+    if(usesDuration&&(!Number.isInteger(minutes)||!duration.reportValidity()))throw Error('请输入 1 至 10080 分钟。');
+    const payload=route==='lock'?{round}:route==='gameStart'?{minutes}:{match,round,...(usesDuration?{minutes}:{})};
+    const result=await api(route,payload);
+    await Promise.all([loadAdmin(), loadGame(), ...(route === 'gameStart' ? [loadRegistrations()] : [])]);
+    status(route === 'gameStart' ? '已开启 ' + result.startedMatches + ' 局，补入 ' + result.addedTeams + ' 队，' + result.waitingTeams + ' 队继续等待。' : message, 'success');
   });
 }
 

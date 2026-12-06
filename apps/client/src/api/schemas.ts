@@ -677,6 +677,20 @@ export const recruitmentResponseSchema = z.object({
 });
 export type RecruitmentResponse = z.infer<typeof recruitmentResponseSchema>;
 
+export const teamPublicationSchema = z.object({
+  teams: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    size: z.number(),
+    members: z.array(z.object({
+      nickname: z.string(),
+      operator: z.string(),
+      captain: z.boolean(),
+    })),
+  })),
+});
+export type TeamPublication = z.infer<typeof teamPublicationSchema>;
+
 /** 赛事成绩公示 */
 export const rankingPersonSchema = z.object({
   match: z.number(),
@@ -803,6 +817,16 @@ export const gameStatusResponseSchema = z
     mapVersion: z.number().default(2),
     drawError: z.string().nullable().optional(),
     matches: z.array(gameStatusAdminMatchSchema).optional(),
+    boardPlayers: z.array(z.object({
+      team: z.string(),
+      teamName: z.string().nullable(),
+      nickname: z.string(),
+      operator: z.string().nullable(),
+      cell: z.string(),
+      planned: z.string().nullable(),
+      cash: z.number(),
+      status: z.enum(['active', 'downed', 'eliminated', 'withdrawn']),
+    })).optional(),
     enrolled: z.boolean().optional(),
     teamName: z.string().nullable().optional(),
     cell: z.string().nullable().optional(),
@@ -877,6 +901,7 @@ export const adminRegistrationRowSchema = z.object({
   submitted_at: z.string().nullable().optional(),
   teamName: z.string().nullable().optional(),
   teamId: z.number().nullable().optional(),
+  match: z.number().nullable().optional(),
   members: z.string().nullable().optional(),
 });
 export type AdminRegistrationRow = z.infer<typeof adminRegistrationRowSchema>;

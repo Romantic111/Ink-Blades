@@ -137,7 +137,7 @@
     { key: 'rules', label: '规则细则', sub: '完整规则', url: '/rules.html' },
     { key: 'people', label: '赛事人员', sub: '主办与评委', url: '/people.html' },
     { key: 'results', label: '赛事成绩', sub: '榜单与奖金', url: '/results.html' },
-    { key: 'recruitment', label: '组队大厅', sub: '招募队友', url: '/recruitment.html' },
+    { key: 'recruitment', label: '队伍公示', sub: '参赛名单', url: '/recruitment.html' },
     { key: 'team', label: '我的队伍', sub: '队伍管理', url: '/team.html' },
   ];
 

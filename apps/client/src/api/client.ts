@@ -43,6 +43,7 @@ import {
   readResponseSchema,
   recallResponseSchema,
   recruitmentResponseSchema,
+  teamPublicationSchema,
   registrationStateSchema,
   reportResponseSchema,
   repostResponseSchema,
@@ -726,6 +727,13 @@ export const platformApi = {
       method: 'POST',
       body: { action: 'cancel', id },
       schema: cancelRegistrationResponseSchema,
+    });
+  },
+
+  getTeamPublication() {
+    return apiRequest('/api/community/team-publication', {
+      method: 'GET',
+      schema: teamPublicationSchema,
     });
   },
 

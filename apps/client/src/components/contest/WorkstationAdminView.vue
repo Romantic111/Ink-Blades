@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { Download, RefreshCw, X } from 'lucide-vue-next';
+import WorkstationMatchView from './WorkstationMatchView.vue';
 import { platformApi } from '@/api/client';
 import type {
   AdminAppealItem,
@@ -17,7 +18,7 @@ const emit = defineEmits<{
   navigate: [section: 'results'];
 }>();
 
-type AdminTab = 'registrations' | 'assignments' | 'appeals' | 'bank' | 'judges';
+type AdminTab = 'match' | 'registrations' | 'assignments' | 'appeals' | 'bank' | 'judges';
 type RegFilter = 'all' | 'pending' | 'approved' | 'rejected';
 type AppealFilter = 'all' | 'pending' | 'resolved';
 
@@ -46,9 +47,10 @@ const errorText = ref('');
 // 战局总控状态
 const gameState = ref<GameStatusResponse | null>(null);
 const selectedMatch = ref(1);
+const moveMinutes = ref(1440);
 const timeOffset = ref(0);
 const phaseClockText = ref('加载中…');
-const confirmPhaseAction = ref<null | 'gameStart' | 'lock' | 'gameSettle' | 'gameNext' | 'gamePublish'>(null);
+const confirmPhaseAction = ref<null | 'gameStart' | 'gameDeadline' | 'lock' | 'gameSettle' | 'gameNext' | 'gamePublish'>(null);
 
 // 报名审核
 const registrations = ref<AdminRegistrationRow[]>([]);
@@ -174,7 +176,7 @@ const groupedRegistrations = computed(() => {
           const sizeMap: Record<string, number> = { 双人: 2, 三人: 3 };
           const targetSize = sizeMap[first.team] ?? 1;
           const canAddMember = Boolean(
-            (!gameState.value || gameState.value.phase === 'waiting') &&
+            !first.match &&
               first.teamId &&
               targetSize > 1 &&
               first.status !== 'rejected' &&
@@ -192,6 +194,10 @@ const groupedRegistrations = computed(() => {
             members,
             canAddMember,
             availableOps,
+            entryStatus: first.match ? `第 ${first.match} 局` :
+              first.status === 'approved'
+                ? ((first.teamId ? members.length + 1 : group.length) < targetSize ? '队员未齐' : '等待入场')
+                : REG_STATUS_LABELS[first.status],
             group,
             visibleItems: group.filter((i) => visibleIds.has(i.id)),
           };
@@ -228,7 +234,9 @@ async function loadGame(): Promise<void> {
   gamePending = true;
   try {
     const prev = gameState.value;
-    const next = await platformApi.getReviewGameStatus(selectedMatch.value);
+    const match = selectedMatch.value;
+    const next = await platformApi.getReviewGameStatus(match);
+    if (match !== selectedMatch.value) return;
     timeOffset.value = next.now - Date.now();
     gameState.value = next;
     updatePhaseClock();
@@ -281,8 +289,11 @@ async function executePhaseAction(): Promise<void> {
   try {
     const { match, round } = gameState.value;
     if (action === 'gameStart') {
-      const { startedMatches, waitingTeams } = await platformApi.reviewPost<{ startedMatches: number; waitingTeams: number }>('gameStart');
-      statusMessage.value = `已开启 ${startedMatches} 局，${waitingTeams} 队继续等待。`;
+      const { startedMatches, addedTeams, waitingTeams } = await platformApi.reviewPost<{ startedMatches: number; addedTeams: number; waitingTeams: number }>('gameStart', { minutes: moveMinutes.value });
+      statusMessage.value = `已开启 ${startedMatches} 局，补入 ${addedTeams} 队，${waitingTeams} 队继续等待。`;
+    } else if (action === 'gameDeadline') {
+      await platformApi.reviewPost('gameDeadline', { match, round, minutes: moveMinutes.value });
+      statusMessage.value = '本局选格时间已更新。';
     } else if (action === 'lock') {
       await platformApi.reviewPost('lock', { round });
       statusMessage.value = '已锁稿，评委可开始阅卷。';
@@ -290,14 +301,14 @@ async function executePhaseAction(): Promise<void> {
       await platformApi.reviewPost('gameSettle', { match, round });
       statusMessage.value = '本轮资金与物资已结算。';
     } else if (action === 'gameNext') {
-      await platformApi.reviewPost('gameNext', { match, round });
+      await platformApi.reviewPost('gameNext', { match, round, minutes: moveMinutes.value });
       statusMessage.value = '本轮操作已结算。';
     } else if (action === 'gamePublish') {
       await platformApi.reviewPost('gamePublish', {});
       statusMessage.value = '赛事结果已正式公示。';
     }
     confirmPhaseAction.value = null;
-    await Promise.all([loadAdmin(), loadGame(), loadAppeals()]);
+    await Promise.all([loadAdmin(), loadGame(), loadAppeals(), ...(action === 'gameStart' ? [loadRegistrations()] : [])]);
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '操作执行失败。';
   } finally {
@@ -597,12 +608,21 @@ onUnmounted(() => {
         </label>
       </div>
       <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
-        每轮选格限时 24 小时；每局 6–8 队，无总人数限制。超时未选留在原地。
+        每局 6–8 队。选格限时由主办设置，超时未选留在原地。
+        <template v-if="gameState?.matches?.length">已入场 {{ gameState.matches.reduce((total, match) => total + match.teams, 0) }} 队。</template>
       </p>
 
-      <div class="flex flex-wrap gap-[var(--space-1)]">
+      <div class="flex flex-wrap items-center gap-[var(--space-1)]">
+        <label class="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2">
+          选格限时（分钟）
+          <input v-model.number="moveMinutes" type="number" min="1" max="10080" step="1"
+            class="h-9 w-24 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-ink-1" />
+        </label>
+        <AppButton v-if="gameState?.phase === 'move'" variant="secondary" size="sm" @click="confirmPhaseAction = 'gameDeadline'">
+          重设本局剩余时间
+        </AppButton>
         <AppButton v-if="gameState" size="sm" @click="confirmPhaseAction = 'gameStart'">
-          一键开赛并分配出生点
+          开赛 / 补入队伍
         </AppButton>
         <AppButton v-if="gameState?.phase === 'submission'" variant="danger" size="sm" @click="confirmPhaseAction = 'lock'">
           锁稿并开放阅卷
@@ -621,7 +641,8 @@ onUnmounted(() => {
         class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]"
       >
         <span class="text-[length:var(--text-sm)] text-ink-1">
-          <template v-if="confirmPhaseAction === 'gameStart'">确认开赛？将为符合 6–8 队要求的对局分配出生点并开启第 1 轮，剩余队伍继续等待。</template>
+          <template v-if="confirmPhaseAction === 'gameStart'">确认开赛？将开启符合 6–8 队要求的新对局，剩余队伍优先补入仍在首轮选格且有空位的对局。</template>
+          <template v-else-if="confirmPhaseAction === 'gameDeadline'">确认从现在起为本局重新计时 {{ moveMinutes }} 分钟？</template>
           <template v-else-if="confirmPhaseAction === 'lock'">确认锁稿？锁稿后选手不可再修改本轮投稿，并向评委开放阅卷。</template>
           <template v-else-if="confirmPhaseAction === 'gameSettle'">确认结算？将按当前评分结算本轮现金与物资奖励。</template>
           <template v-else-if="confirmPhaseAction === 'gameNext'">确认关闭操作窗口？将结算丢包撤离与救援、发放侦察情报并推进轮次。</template>
@@ -641,8 +662,9 @@ onUnmounted(() => {
       {{ statusMessage }}
     </div>
 
-    <!-- 5 个管理分区 Tab -->
+    <!-- 管理分区 -->
     <div class="flex flex-wrap gap-1.5">
+      <AppButton :variant="activeTab === 'match' ? 'primary' : 'secondary'" @click="activeTab = 'match'">局内查看</AppButton>
       <button
         type="button"
         class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
@@ -650,7 +672,7 @@ onUnmounted(() => {
         @click="activeTab = 'registrations'"
       >
         <span>报名审核</span>
-        <AppBadge variant="neutral" :label="pendingRegCount ? `${pendingRegCount} 待审` : String(registrations.length)" />
+        <AppBadge variant="neutral" :label="pendingRegCount ? `${pendingRegCount} 待审` : `${registrations.length} 条报名`" />
       </button>
       <button
         type="button"
@@ -688,8 +710,10 @@ onUnmounted(() => {
       </button>
     </div>
 
+    <WorkstationMatchView v-if="activeTab === 'match'" :state="gameState" />
+
     <!-- Tab 1: 报名审核 -->
-    <section v-if="activeTab === 'registrations'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
+    <section v-else-if="activeTab === 'registrations'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap gap-1.5">
           <AppButton
@@ -731,6 +755,7 @@ onUnmounted(() => {
               <strong class="text-[length:var(--text-sm)] text-ink-1">
                 {{ g.first.teamName || (g.group.length > 1 ? `队伍 · ${g.group.map((m) => m.nickname).join('、')}` : g.first.nickname) }}
               </strong>
+              <AppBadge variant="neutral" :label="g.entryStatus" />
               <template v-if="!gameState || gameState.phase === 'waiting'">
                 <AppButton
                   v-if="confirmCancelTeamId !== g.first.id"

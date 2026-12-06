@@ -43,7 +43,7 @@ const sjdItems: Array<{ key: ContestSection; label: string; sub: string }> = [
   { key: 'announcements', label: '赛事公告', sub: '日程与通知' },
   { key: 'signup', label: '比赛报名', sub: '单人 / 组队' },
   { key: 'team', label: '我的队伍', sub: '队伍管理' },
-  { key: 'recruitment', label: '组队大厅', sub: '招募队友' },
+  { key: 'recruitment', label: '队伍公示', sub: '参赛名单' },
   { key: 'operators', label: '干员介绍', sub: '4 名干员' },
   { key: 'map', label: '比赛地图', sub: 'A1–K9' },
   { key: 'rules', label: '规则细则', sub: '11 节完整规则' },

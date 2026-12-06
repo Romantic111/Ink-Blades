@@ -5,7 +5,7 @@ import ContestAnnouncementsPanel from './ContestAnnouncementsPanel.vue';
 import ContestMapPanel from './ContestMapPanel.vue';
 import ContestOperatorsPanel from './ContestOperatorsPanel.vue';
 import ContestPeoplePanel from './ContestPeoplePanel.vue';
-import ContestRecruitmentPanel from './ContestRecruitmentPanel.vue';
+import ContestTeamPublicationPanel from './ContestTeamPublicationPanel.vue';
 import ContestResultsPanel from './ContestResultsPanel.vue';
 import ContestRulesPanel from './ContestRulesPanel.vue';
 import type { ContestSection } from './ContestSidebar.vue';
@@ -24,7 +24,7 @@ const mobileTabs: Array<{ key: ContestSection; label: string }> = [
   { key: 'announcements', label: '公告' },
   { key: 'signup', label: '报名' },
   { key: 'team', label: '队伍' },
-  { key: 'recruitment', label: '招募' },
+  { key: 'recruitment', label: '队伍公示' },
   { key: 'workstation', label: '工作台' },
   { key: 'operators', label: '干员' },
   { key: 'map', label: '地图' },
@@ -66,7 +66,7 @@ function navigateSection(target: ContestSection): void {
           @navigate="navigateSection"
         />
         <MeTeamPanel v-else-if="section === 'team'" />
-        <ContestRecruitmentPanel
+        <ContestTeamPublicationPanel
           v-else-if="section === 'recruitment'"
           @navigate="navigateSection"
         />

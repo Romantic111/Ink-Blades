@@ -471,3 +471,75 @@ export const momentsSummaryResponseSchema = z.object({
   myMomentsCount: z.number().default(0),
   friends: z.array(momentsFriendSummarySchema),
 });
+
+/** 阶段 5 通讯录 / 个人档案 / 搜索 / 通知中心 */
+export const friendCategorySchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  position: z.number().default(0),
+});
+export type FriendCategory = z.infer<typeof friendCategorySchema>;
+
+export const createFriendCategoryResponseSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+});
+
+export const userProfileSchema = z.object({
+  uid: z.number(),
+  nickname: z.string(),
+  level: z.number(),
+  hasAvatar: boolFlagSchema,
+  followersCount: z.number().default(0),
+  followingCount: z.number().default(0),
+  postsCount: z.number().default(0),
+  bookmarksCount: z.number().default(0),
+  following: boolFlagSchema,
+  friendState: z.enum(['none', 'friends', 'outgoing', 'incoming']),
+});
+export type UserProfile = z.infer<typeof userProfileSchema>;
+
+export const userProfileResponseSchema = z.object({
+  profile: userProfileSchema,
+});
+
+export const searchUserItemSchema = z.object({
+  uid: z.number(),
+  nickname: z.string(),
+  hasAvatar: boolFlagSchema,
+  level: z.number(),
+  followersCount: z.number().default(0),
+  following: boolFlagSchema,
+});
+export type SearchUserItem = z.infer<typeof searchUserItemSchema>;
+
+export const feedSearchResponseSchema = z.object({
+  posts: z.array(feedPostSchema),
+  users: z.array(searchUserItemSchema),
+});
+
+export const notificationItemSchema = z.object({
+  id: z.number(),
+  kind: z.enum(['like', 'comment', 'reply', 'follow', 'friend_req', 'friend_ok', 'dm']),
+  targetId: z.number().nullable().optional(),
+  snippet: z.string().default(''),
+  read: boolFlagSchema,
+  createdAt: z.number(),
+  actorUid: z.number(),
+  actorNickname: z.string(),
+  actorHasAvatar: boolFlagSchema,
+});
+export type NotificationItem = z.infer<typeof notificationItemSchema>;
+
+export const notificationsResponseSchema = z.object({
+  unread: z.number().default(0),
+  spaceUnread: z.number().default(0),
+  friendUnread: z.number().default(0),
+  groups: z.number().default(0),
+  invitations: z.number().default(0),
+  notifications: z.array(notificationItemSchema),
+});
+
+export const markNotificationsReadResponseSchema = z.object({
+  unread: z.number().default(0),
+});

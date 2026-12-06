@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
@@ -25,8 +25,13 @@ import ChatComposer from '@/components/chat/ChatComposer.vue';
 import CreateGroupDialog from '@/components/chat/CreateGroupDialog.vue';
 import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
 import VirtualMessageList from '@/components/chat/VirtualMessageList.vue';
+import ContactsMain from '@/components/contacts/ContactsMain.vue';
+import ContactsSidebar from '@/components/contacts/ContactsSidebar.vue';
+import MeMain from '@/components/me/MeMain.vue';
+import MeSidebar, { type MeSection } from '@/components/me/MeSidebar.vue';
 import MomentsMain from '@/components/moments/MomentsMain.vue';
 import MomentsSidebar from '@/components/moments/MomentsSidebar.vue';
+import NotificationsDrawer from '@/components/notifications/NotificationsDrawer.vue';
 import PlazaMain from '@/components/plaza/PlazaMain.vue';
 import PlazaSidebar from '@/components/plaza/PlazaSidebar.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
@@ -34,13 +39,17 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppListItem from '@/components/ui/AppListItem.vue';
+import { platformApi } from '@/api/client';
+import type { NotificationItem } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
+import { useContactsStore } from '@/stores/contacts';
 import {
   useConversationsStore,
   type ChatBubbleMessage,
   type ConversationItem,
 } from '@/stores/conversations';
 import { useMomentsStore } from '@/stores/moments';
+import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
 
@@ -49,15 +58,19 @@ type NavTab = 'messages' | 'plaza' | 'moments' | 'contacts' | 'me';
 const router = useRouter();
 const auth = useAuthStore();
 const store = useConversationsStore();
+const contactsStore = useContactsStore();
 const momentsStore = useMomentsStore();
+const notificationsStore = useNotificationsStore();
 const plazaStore = usePlazaStore();
 const theme = useThemeStore();
 
 const activeTab = ref<NavTab>('messages');
+const meSection = ref<MeSection>('profile');
 const searchQuery = ref('');
 const mobileDetailOpen = ref(false);
 const createGroupOpen = ref(false);
 const groupDrawerOpen = ref(false);
+const notificationsOpen = ref(false);
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 const plazaMainRef = ref<InstanceType<typeof PlazaMain> | null>(null);
 const momentsMainRef = ref<InstanceType<typeof MomentsMain> | null>(null);
@@ -79,7 +92,9 @@ const filteredConversations = computed(() => {
 });
 
 const userAvatarSrc = computed(() =>
-  auth.user?.hasAvatar && auth.user?.uid ? `/api/platform/avatar/${auth.user.uid}` : null
+  auth.user?.hasAvatar && auth.user?.uid
+    ? `/api/platform/avatar/${auth.user.uid}?v=${auth.avatarVersion}`
+    : null
 );
 
 const isComposerDisabled = computed(() => {
@@ -102,6 +117,77 @@ async function openConversation(key: string): Promise<void> {
 function switchTab(tab: NavTab): void {
   activeTab.value = tab;
   mobileDetailOpen.value = false;
+  if (tab === 'contacts') {
+    void contactsStore.loadContacts();
+  } else if (tab === 'me') {
+    void notificationsStore.loadNotifications();
+  }
+}
+
+async function openDmConversation(uid: number): Promise<void> {
+  activeTab.value = 'messages';
+  await store.loadConversations({ silent: true });
+  await openConversation(`dm:${uid}`);
+}
+
+async function openGroupConversation(groupId: number): Promise<void> {
+  activeTab.value = 'messages';
+  await store.loadConversations({ silent: true });
+  await openConversation(`group:${groupId}`);
+}
+
+async function openFriendMoments(uid: number): Promise<void> {
+  activeTab.value = 'moments';
+  mobileDetailOpen.value = false;
+  await momentsStore.selectFilter('friend', uid);
+}
+
+async function openPlazaScope(scope: 'blog' | 'bookmarks'): Promise<void> {
+  activeTab.value = 'plaza';
+  mobileDetailOpen.value = false;
+  await plazaStore.selectChannel(scope);
+}
+
+async function handleNotificationNavigate(item: NotificationItem): Promise<void> {
+  if (item.kind === 'dm') {
+    await openDmConversation(item.actorUid);
+    return;
+  }
+  if (item.kind === 'friend_req') {
+    activeTab.value = 'contacts';
+    contactsStore.activeSection = 'requests';
+    contactsStore.closeProfile();
+    await contactsStore.loadContacts();
+    return;
+  }
+  if (item.kind === 'friend_ok') {
+    await openDmConversation(item.actorUid);
+    return;
+  }
+  if (item.kind === 'follow') {
+    activeTab.value = 'contacts';
+    await contactsStore.loadProfile(item.actorUid);
+    return;
+  }
+  if (item.targetId) {
+    try {
+      const res = await platformApi.getFeedPost(item.targetId);
+      if (res.post.scope === 'friends') {
+        activeTab.value = 'moments';
+        await momentsStore.loadTimeline();
+        return;
+      }
+      activeTab.value = 'plaza';
+      plazaStore.channel = 'blog';
+      plazaStore.closeColumnDetail();
+      plazaStore.posts = [res.post];
+      plazaStore.hasMore = false;
+      return;
+    } catch {
+      // 目标可能已删除，回退到公开广场
+    }
+  }
+  activeTab.value = 'plaza';
 }
 
 async function handleSend(payload: { text: string; mentionUids: number[] }): Promise<void> {
@@ -139,14 +225,27 @@ async function handleToggleMute(conv: ConversationItem): Promise<void> {
 
 async function handleLogout(): Promise<void> {
   store.reset();
+  contactsStore.reset();
   momentsStore.reset();
+  notificationsStore.reset();
   plazaStore.reset();
   await auth.logout();
   await router.replace({ name: 'login' });
 }
 
+watch(
+  () => store.counts.unread,
+  (nextUnread) => {
+    notificationsStore.unread = nextUnread;
+  }
+);
+
 onMounted(async () => {
-  await store.loadConversations();
+  await Promise.all([
+    store.loadConversations(),
+    contactsStore.loadContacts(),
+    notificationsStore.loadNotifications(),
+  ]);
   const first = store.conversations[0];
   if (first && !store.activeKey) {
     await store.selectConversation(first.key);
@@ -188,6 +287,20 @@ onUnmounted(() => {
       </div>
 
       <div class="flex items-center gap-[var(--space-1)]">
+        <button
+          type="button"
+          class="relative inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-[length:var(--text-sm)] font-medium text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+          aria-label="打开通知中心"
+          data-testid="header-notifications-btn"
+          @click="notificationsOpen = true"
+        >
+          <Bell class="size-4" />
+          <span class="hidden md:inline">通知</span>
+          <AppBadge
+            v-if="notificationsStore.unread > 0"
+            :count="notificationsStore.unread"
+          />
+        </button>
         <AppButton
           variant="ghost"
           size="sm"
@@ -229,18 +342,28 @@ onUnmounted(() => {
               class="absolute top-1 right-1"
               :count="store.totalMessageUnread"
             />
+            <AppBadge
+              v-else-if="item.key === 'contacts' && contactsStore.pendingCount > 0"
+              class="absolute top-1 right-1"
+              :count="contactsStore.pendingCount"
+            />
+            <AppBadge
+              v-else-if="item.key === 'me' && notificationsStore.unread > 0"
+              class="absolute top-1 right-1"
+              :count="notificationsStore.unread"
+            />
           </button>
         </nav>
         <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3">
-          v0.4
+          v0.5
         </div>
       </aside>
 
-      <!-- 中间列表栏（广场与朋友圈 Tab 在移动端直达主时间线，消息 Tab 在推入详情后隐藏） -->
+      <!-- 中间列表栏（广场/朋友圈/通讯录/我的在移动端直达主工作区，消息 Tab 在推入详情后隐藏） -->
       <section
         class="flex min-h-0 w-full md:w-80 shrink-0 flex-col border-r border-line bg-surface"
         :class="
-          activeTab === 'plaza' || activeTab === 'moments' || (mobileDetailOpen && activeTab === 'messages')
+          activeTab !== 'messages' || mobileDetailOpen
             ? 'hidden md:flex'
             : 'flex'
         "
@@ -354,33 +477,17 @@ onUnmounted(() => {
         <!-- 朋友圈 Tab 好友筛选与隐私提示 -->
         <MomentsSidebar v-else-if="activeTab === 'moments'" @open-composer="momentsMainRef?.openComposer()" />
 
-        <!-- 通讯录 / 我的 Tab 概览（阶段 5 将填充对应完整内容） -->
-        <div v-else class="flex flex-1 flex-col gap-[var(--space-2)] p-[var(--space-2)]">
-          <div class="rounded-[var(--radius-md)] border border-line bg-canvas p-[var(--space-2)]">
-            <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
-              {{ navItems.find(n => n.key === activeTab)?.label }}
-            </h2>
-            <p class="mt-[var(--space-1)] mb-0 text-[length:var(--text-sm)] text-ink-2">
-              <template v-if="activeTab === 'contacts'">
-                好友分组管理、好友申请与群聊目录将在阶段 5 完整展开。
-              </template>
-              <template v-else>
-                当前已登录：{{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），完整个人中心与通知将在阶段 5 接入。
-              </template>
-            </p>
-          </div>
-          <AppButton variant="secondary" @click="switchTab('messages')">返回真实消息会话</AppButton>
-        </div>
+        <!-- 通讯录 Tab 功能入口与好友分组 -->
+        <ContactsSidebar v-else-if="activeTab === 'contacts'" />
+
+        <!-- 我的 Tab 个人菜单 -->
+        <MeSidebar v-else v-model:section="meSection" />
       </section>
 
       <!-- 右侧内容区 -->
       <main
         class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
-        :class="
-          activeTab === 'plaza' || activeTab === 'moments' || (mobileDetailOpen && activeTab === 'messages')
-            ? 'flex'
-            : 'hidden md:flex'
-        "
+        :class="activeTab !== 'messages' || mobileDetailOpen ? 'flex' : 'hidden md:flex'"
       >
         <template v-if="activeTab === 'messages' && store.activeConversation">
           <!-- 会话头部 -->
@@ -530,14 +637,32 @@ onUnmounted(() => {
         <!-- 独立朋友圈时间线（仅双向好友可见，与广场严格隔离） -->
         <MomentsMain v-else-if="activeTab === 'moments'" ref="momentsMainRef" />
 
-        <!-- 空态 / 阶段占位视图 -->
+        <!-- 通讯录主体（好友分组、新朋友与群邀请、群聊目录、找人、用户档案） -->
+        <ContactsMain
+          v-else-if="activeTab === 'contacts'"
+          @open-dm="openDmConversation"
+          @open-group="openGroupConversation"
+          @open-moments="openFriendMoments"
+          @open-create-group="createGroupOpen = true"
+        />
+
+        <!-- 我的 / 个人中心与嵌入式通知中心 -->
+        <MeMain
+          v-else-if="activeTab === 'me'"
+          v-model:section="meSection"
+          @logout="handleLogout"
+          @open-plaza="openPlazaScope"
+          @navigate-notification="handleNotificationNavigate"
+        />
+
+        <!-- 空态 -->
         <div v-else class="flex flex-1 flex-col items-center justify-center gap-[var(--space-2)] p-[var(--space-4)] text-center">
           <AppBrandLogo size="lg" />
           <h2 class="m-0 text-[length:var(--text-lg)] font-semibold text-ink-1">
-            {{ activeTab === 'messages' ? '选择左侧会话开始聊天' : '阶段 4 朋友圈已就绪' }}
+            选择左侧会话开始聊天
           </h2>
           <p class="m-0 max-w-md text-[length:var(--text-sm)] text-ink-2">
-            当前登录账号 {{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），所有会话与朋友圈数据均来自真实 SQLite 后端接口。
+            当前登录账号 {{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），所有业务数据均来自真实 SQLite 后端接口。
           </p>
         </div>
       </main>
@@ -567,8 +692,24 @@ onUnmounted(() => {
           class="absolute top-0 right-4"
           :count="store.totalMessageUnread"
         />
+        <AppBadge
+          v-else-if="item.key === 'contacts' && contactsStore.pendingCount > 0"
+          class="absolute top-0 right-4"
+          :count="contactsStore.pendingCount"
+        />
+        <AppBadge
+          v-else-if="item.key === 'me' && notificationsStore.unread > 0"
+          class="absolute top-0 right-4"
+          :count="notificationsStore.unread"
+        />
       </button>
     </nav>
+
+    <!-- 全局通知中心抽屉 -->
+    <NotificationsDrawer
+      v-model:open="notificationsOpen"
+      @navigate="handleNotificationNavigate"
+    />
 
     <!-- 发起群聊弹窗 & 群详情抽屉 -->
     <CreateGroupDialog

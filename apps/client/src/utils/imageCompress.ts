@@ -127,3 +127,34 @@ export async function compressImageToJpeg(
     quality: chosenQuality,
   };
 }
+
+/**
+ * 头像居中裁剪并压缩为 PNG（平台服务端限定 1–256px PNG，base64 <= 190000 字符）
+ */
+export async function compressImageToAvatarPng(
+  file: Blob,
+  maxBase64Length = 185000
+): Promise<{ base64: string; dataUrl: string; size: number }> {
+  const img = await loadBitmap(file);
+  const srcWidth = img.naturalWidth || img.width || 1;
+  const srcHeight = img.naturalHeight || img.height || 1;
+  const cropSide = Math.min(srcWidth, srcHeight);
+  const sx = Math.floor((srcWidth - cropSide) / 2);
+  const sy = Math.floor((srcHeight - cropSide) / 2);
+
+  for (const targetSize of [192, 128, 96, 64]) {
+    const canvas = document.createElement('canvas');
+    canvas.width = targetSize;
+    canvas.height = targetSize;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('浏览器画布初始化失败，无法处理头像。');
+    ctx.drawImage(img, sx, sy, cropSide, cropSide, 0, 0, targetSize, targetSize);
+    const dataUrl = canvas.toDataURL('image/png');
+    const commaIdx = dataUrl.indexOf(',');
+    const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : '';
+    if (base64.length >= 64 && base64.length <= maxBase64Length) {
+      return { base64, dataUrl, size: targetSize };
+    }
+  }
+  throw new Error('头像图片过大，请换一张细节更简洁的图片。');
+}

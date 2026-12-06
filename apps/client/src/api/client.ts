@@ -9,11 +9,13 @@ import {
   columnsResponseSchema,
   createColumnResponseSchema,
   createFeedPostResponseSchema,
+  createFriendCategoryResponseSchema,
   createGroupResponseSchema,
   directMessagesResponseSchema,
   dmSettingsResponseSchema,
   feedCommentsResponseSchema,
   feedResponseSchema,
+  feedSearchResponseSchema,
   feedSinglePostResponseSchema,
   followResponseSchema,
   friendsResponseSchema,
@@ -23,9 +25,11 @@ import {
   groupsResponseSchema,
   leaveGroupResponseSchema,
   likeFeedResponseSchema,
+  markNotificationsReadResponseSchema,
   mentionsResponseSchema,
   momentsSummaryResponseSchema,
   notificationCountSchema,
+  notificationsResponseSchema,
   okResponseSchema,
   plazaMetaResponseSchema,
   plazaTopicsResponseSchema,
@@ -36,6 +40,7 @@ import {
   repostResponseSchema,
   sendGroupMessageResponseSchema,
   sessionResponseSchema,
+  userProfileResponseSchema,
 } from './schemas';
 
 export const platformApi = {
@@ -537,6 +542,86 @@ export const platformApi = {
     return apiRequest(`/api/moments/timeline${qs ? '?' + qs : ''}`, {
       method: 'GET',
       schema: feedResponseSchema,
+    });
+  },
+
+  /** 上传或清空当前账号 PNG 头像 */
+  uploadAvatar(avatarBase64: string | null) {
+    return apiRequest('/api/platform/avatar', {
+      method: 'POST',
+      body: { avatar: avatarBase64 },
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 获取指定 UID 用户的社区档案 */
+  getUserProfile(uid: number) {
+    return apiRequest(`/api/community/profile?uid=${encodeURIComponent(String(uid))}`, {
+      method: 'GET',
+      schema: userProfileResponseSchema,
+    });
+  },
+
+  /** 搜索全站用户与公开动态 */
+  searchCommunity(q: string) {
+    return apiRequest(`/api/feed/search?q=${encodeURIComponent(q)}`, {
+      method: 'GET',
+      schema: feedSearchResponseSchema,
+    });
+  },
+
+  /** 好友关系与分组管理 */
+  manageFriend(payload: {
+    action: 'request' | 'accept' | 'remove' | 'move-category';
+    uid: number;
+    categoryId?: number | null;
+  }) {
+    return apiRequest('/api/community/friends', {
+      method: 'POST',
+      body: payload,
+      schema: okResponseSchema,
+    });
+  },
+
+  createFriendCategory(name: string) {
+    return apiRequest('/api/community/friends', {
+      method: 'POST',
+      body: { action: 'create-category', name },
+      schema: createFriendCategoryResponseSchema,
+    });
+  },
+
+  renameFriendCategory(categoryId: number, name: string) {
+    return apiRequest('/api/community/friends', {
+      method: 'POST',
+      body: { action: 'rename-category', categoryId, name },
+      schema: okResponseSchema,
+    });
+  },
+
+  deleteFriendCategory(categoryId: number) {
+    return apiRequest('/api/community/friends', {
+      method: 'POST',
+      body: { action: 'delete-category', categoryId },
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 获取通知中心列表 */
+  getNotifications(category?: 'all' | 'space' | 'friend') {
+    const qs = category && category !== 'all' ? `?category=${encodeURIComponent(category)}` : '';
+    return apiRequest(`/api/feed/notifications${qs}`, {
+      method: 'GET',
+      schema: notificationsResponseSchema,
+    });
+  },
+
+  /** 标记单条、分类或全部通知为已读 */
+  markNotificationsRead(payload: { id?: number; category?: 'space' | 'friend' } = {}) {
+    return apiRequest('/api/feed/notifications/read', {
+      method: 'POST',
+      body: payload,
+      schema: markNotificationsReadResponseSchema,
     });
   },
 };

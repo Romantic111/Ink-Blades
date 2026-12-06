@@ -15,6 +15,7 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(null);
   const serverUrl = ref<string>(getApiBaseUrl());
   const rememberedQq = ref<string>('');
+  const avatarVersion = ref(0);
   const initialized = ref(false);
   const loading = ref(false);
 
@@ -160,15 +161,26 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function refreshSession(): Promise<void> {
+    clearMediaCache();
+    avatarVersion.value += 1;
+    const res = await platformApi.getSession();
+    if (res.user) {
+      user.value = res.user;
+    }
+  }
+
   return {
     user,
     token,
     serverUrl,
     rememberedQq,
+    avatarVersion,
     initialized,
     loading,
     updateServerUrl,
     restoreSession,
+    refreshSession,
     login,
     register,
     logout,

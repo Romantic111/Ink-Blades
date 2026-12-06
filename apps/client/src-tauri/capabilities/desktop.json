@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-extras",
+  "description": "Desktop-only capabilities for autostart and multi-window actions",
+  "platforms": ["windows", "macOS", "linux"],
+  "windows": ["main", "popout-*"],
+  "permissions": [
+    "autostart:default"
+  ]
+}

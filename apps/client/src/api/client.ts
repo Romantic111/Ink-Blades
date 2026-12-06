@@ -3,6 +3,7 @@ import {
   authResponseSchema,
   bindTopicsResponseSchema,
   bookmarkFeedResponseSchema,
+  chatAttachmentResponseSchema,
   chatMetaResponseSchema,
   chatStateResponseSchema,
   columnDetailResponseSchema,
@@ -294,6 +295,22 @@ export const platformApi = {
       method: 'POST',
       body: payload,
       schema: mentionsResponseSchema,
+    });
+  },
+
+  /** 上传聊天图片或文件附件（按会话范围隔离读取权限） */
+  uploadChatAttachment(payload: {
+    scope: 'public' | 'group' | 'dm';
+    channelId?: number;
+    kind: 'image' | 'file';
+    filename: string;
+    mime: string;
+    contentBase64: string;
+  }) {
+    return apiRequest('/api/chat/attachments', {
+      method: 'POST',
+      body: payload,
+      schema: chatAttachmentResponseSchema,
     });
   },
 

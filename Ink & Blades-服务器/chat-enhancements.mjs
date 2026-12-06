@@ -45,9 +45,9 @@ function parseScope(raw, allowed) {
   return raw;
 }
 
-async function readJsonBody(request) {
+async function readJsonBody(request, maxBytes = 32768) {
   const text = await request.text();
-  if (text.length > 32768) {
+  if (text.length > maxBytes) {
     fail(413, '请求体过大。', 'PAYLOAD_TOO_LARGE');
   }
   if (!text.trim()) return {};
@@ -61,6 +61,15 @@ async function readJsonBody(request) {
     if (err instanceof ChatHttpError) throw err;
     fail(400, '请求体 JSON 解析失败。', 'INVALID_JSON');
   }
+}
+
+function sanitizeAttachmentName(rawName, fallback = 'file.bin') {
+  const base = String(rawName || '')
+    .replace(/.*[\\/]/g, '')
+    .replace(/[\u0000-\u001f\]:]/g, '_')
+    .trim();
+  const safe = base || fallback;
+  return safe.length > 140 ? safe.slice(0, 140) : safe;
 }
 
 function findUserByUid(db, uidRaw) {
@@ -279,11 +288,128 @@ export async function chatEnhancementsApi(db, request, env, url) {
       });
     }
 
+    if (request.method === 'GET' && route.startsWith('attachment/')) {
+      const id = parsePositiveInt(route.slice('attachment/'.length), '附件编号');
+      const att = first(
+        db,
+        'SELECT id, scope, channel_id, uploader_id, kind, filename, mime, size, content FROM chat_attachment WHERE id=?',
+        id,
+      );
+      if (!att) {
+        fail(404, '附件不存在。', 'ATTACHMENT_NOT_FOUND');
+      }
+      if (att.scope === 'group') {
+        ensureGroupMember(db, Number(att.channel_id), user.id);
+      } else if (att.scope === 'dm') {
+        if (user.id !== att.uploader_id && Number(user.uid) !== Number(att.channel_id)) {
+          fail(403, '无权查看该私聊附件。', 'ATTACHMENT_FORBIDDEN');
+        }
+      }
+
+      const safeContentType = att.kind === 'image' && /^image\/(jpeg|png|webp|gif)$/i.test(att.mime)
+        ? att.mime
+        : 'application/octet-stream';
+      const headers = {
+        'Content-Type': safeContentType,
+        'Content-Length': String(att.size),
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, max-age=86400',
+      };
+      if (att.kind === 'file') {
+        headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(att.filename)}`;
+      }
+      return new Response(att.content, { status: 200, headers });
+    }
+
     if (request.method !== 'POST') {
       fail(405, '不支持该请求方式。', 'METHOD_NOT_ALLOWED');
     }
     if (request.headers.get('x-sjd-request') !== '1') {
       fail(403, '请从客户端或本站页面操作。', 'FORBIDDEN_HEADER');
+    }
+
+    if (route === 'attachments') {
+      const body = await readJsonBody(request, 3_600_000);
+      const scope = parseScope(body.scope, ['public', 'group', 'dm']);
+      const kind = body.kind === 'image' || body.kind === 'file' ? body.kind : null;
+      if (!kind) {
+        fail(400, '附件类型仅支持 image 或 file。', 'INVALID_ATTACHMENT_KIND');
+      }
+
+      let channelId = 0;
+      if (scope === 'group') {
+        channelId = parsePositiveInt(body.channelId, '群聊编号');
+        ensureGroupMember(db, channelId, user.id);
+      } else if (scope === 'dm') {
+        const peer = findUserByUid(db, body.channelId);
+        ensureAcceptedFriend(db, user.id, peer.id);
+        channelId = Number(peer.uid);
+      }
+
+      const rawBase64 = typeof body.contentBase64 === 'string'
+        ? body.contentBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '')
+        : '';
+      if (!rawBase64 || !/^[A-Za-z0-9+/=]+$/.test(rawBase64)) {
+        fail(400, '附件编码内容无效。', 'INVALID_ATTACHMENT_DATA');
+      }
+      if (kind === 'image' && rawBase64.length > 260_000) {
+        fail(413, '图片体积超过 250KB 上限，请压缩后再发送。', 'ATTACHMENT_TOO_LARGE');
+      }
+      if (kind === 'file' && rawBase64.length > 2_850_000) {
+        fail(413, '文件体积超过 2MB 上限。', 'ATTACHMENT_TOO_LARGE');
+      }
+
+      const buffer = Buffer.from(rawBase64, 'base64');
+      if (buffer.byteLength < 1) {
+        fail(400, '附件内容不能为空。', 'EMPTY_ATTACHMENT');
+      }
+      if (kind === 'image' && buffer.byteLength > 250 * 1024) {
+        fail(413, '图片体积超过 250KB 上限。', 'ATTACHMENT_TOO_LARGE');
+      }
+      if (kind === 'file' && buffer.byteLength > 2 * 1024 * 1024) {
+        fail(413, '文件体积超过 2MB 上限。', 'ATTACHMENT_TOO_LARGE');
+      }
+
+      const rawMime = typeof body.mime === 'string' ? body.mime.trim().slice(0, 120) : '';
+      let mime = rawMime || (kind === 'image' ? 'image/jpeg' : 'application/octet-stream');
+      if (kind === 'image') {
+        if (!/^image\/(jpeg|jpg|png|webp|gif)$/i.test(mime)) {
+          fail(400, '仅支持 JPG/PNG/WebP/GIF 格式图片。', 'UNSUPPORTED_IMAGE_TYPE');
+        }
+        if (mime.toLowerCase() === 'image/jpg') mime = 'image/jpeg';
+      }
+
+      const filename = sanitizeAttachmentName(
+        body.filename,
+        kind === 'image' ? 'image.jpg' : 'attachment.bin',
+      );
+      const now = Date.now();
+      const result = run(
+        db,
+        'INSERT INTO chat_attachment(scope, channel_id, uploader_id, kind, filename, mime, size, content, created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+        scope,
+        channelId,
+        user.id,
+        kind,
+        filename,
+        mime,
+        buffer.byteLength,
+        buffer,
+        now,
+      );
+      const id = Number(result.lastInsertRowid);
+      const token = kind === 'image'
+        ? `[[img:${id}:${filename}]]`
+        : `[[file:${id}:${filename}:${buffer.byteLength}]]`;
+      return jsonResponse({
+        id,
+        kind,
+        filename,
+        mime,
+        size: buffer.byteLength,
+        url: `/api/chat/attachment/${id}`,
+        token,
+      }, 201);
     }
 
     const body = await readJsonBody(request);

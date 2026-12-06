@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import { isDesktopTauri } from '@/adapters/desktop';
 import { platformApi } from '@/api/client';
 import type {
   ChatMetaResponse,
@@ -12,12 +13,24 @@ import type {
   GroupReader,
   NotificationCounts,
 } from '@/api/schemas';
+import { compressImageToJpeg } from '@/utils/imageCompress';
 import { useAuthStore } from './auth';
+import { useDesktopStore } from './desktop';
 
 export type ConversationType = 'public' | 'group' | 'dm';
 
 const RECALL_LIMIT_MS = 120_000;
 const RECALLED_TEXT = '[该消息已撤回]';
+
+/** 将聊天附件占位符转换为列表摘要与通知可读文案 */
+export function summarizeChatBody(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\[\[img:(\d+):([^\]]+)\]\]/g, '[图片]')
+    .replace(/\[\[file:(\d+):([^\]:]+):(\d+)\]\]/g, (_m, _id, name) => `[文件] ${name}`)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 export interface ConversationItem {
   key: string;
@@ -235,7 +248,7 @@ export const useConversationsStore = defineStore('conversations', () => {
 
       // 1. 全站公共聊天室
       const lastPublic = publicRes.messages.at(-1);
-      const pubPreview = meta.publicMeta.lastRecalled ? RECALLED_TEXT : lastPublic?.body;
+      const pubPreview = meta.publicMeta.lastRecalled ? RECALLED_TEXT : summarizeChatBody(lastPublic?.body ?? '');
       items.push({
         key: 'public:0',
         type: 'public',
@@ -255,7 +268,7 @@ export const useConversationsStore = defineStore('conversations', () => {
       // 2. 已加入群聊
       for (const g of groupsRes.groups as GroupItem[]) {
         const gMeta = meta.groupMeta[String(g.id)];
-        const lastBodyText = gMeta?.lastRecalled ? RECALLED_TEXT : g.lastBody;
+        const lastBodyText = gMeta?.lastRecalled ? RECALLED_TEXT : summarizeChatBody(g.lastBody ?? '');
         items.push({
           key: `group:${g.id}`,
           type: 'group',
@@ -281,12 +294,13 @@ export const useConversationsStore = defineStore('conversations', () => {
       // 3. 双向好友私聊
       for (const f of acceptedFriends.value) {
         const dMeta = meta.dmMeta[String(f.uid)];
+        const dmPreview = dMeta?.lastBody ? summarizeChatBody(dMeta.lastBody) : '';
         items.push({
           key: `dm:${f.uid}`,
           type: 'dm',
           id: f.uid,
           title: f.nickname,
-          subtitle: dMeta?.lastBody || `UID ${f.uid} · Lv${f.level}`,
+          subtitle: dmPreview || `UID ${f.uid} · Lv${f.level}`,
           lastPosted: dMeta?.lastPosted ?? 0,
           unread: f.unread,
           unreadMentions: 0,
@@ -306,7 +320,25 @@ export const useConversationsStore = defineStore('conversations', () => {
         return b.lastPosted - a.lastPosted;
       });
 
+      const prevUnreadByKey = new Map(conversations.value.map((c) => [c.key, c.unread]));
       conversations.value = items;
+
+      if (options.silent && prevUnreadByKey.size > 0) {
+        const desktop = useDesktopStore();
+        const isHidden = typeof document !== 'undefined' && document.visibilityState !== 'visible';
+        for (const item of items) {
+          if (item.muted) continue;
+          const prev = prevUnreadByKey.get(item.key) ?? 0;
+          if (item.unread > prev && (isHidden || item.key !== activeKey.value)) {
+            void desktop.notifyIncomingMessage(
+              item.key,
+              item.title,
+              item.subtitle || `收到 ${item.unread} 条新消息`,
+            );
+            break;
+          }
+        }
+      }
     } catch (error) {
       if (!options.silent) {
         listError.value = error instanceof Error ? error.message : '加载会话列表失败。';
@@ -600,6 +632,83 @@ export const useConversationsStore = defineStore('conversations', () => {
     }
   }
 
+  /** 将 File 读取为 Base64 字符串 */
+  async function readFileAsBase64(file: File): Promise<string> {
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  /** 压缩图片/校验普通文件后上传至受保护附件接口，并合并为消息体发送 */
+  async function sendWithAttachments(
+    text: string,
+    files: File[],
+    mentionUids: number[] = [],
+  ): Promise<void> {
+    const conv = activeConversation.value;
+    if (!conv) return;
+    if (!files.length) {
+      await sendToActive(text, mentionUids);
+      return;
+    }
+
+    sending.value = true;
+    messageError.value = '';
+    try {
+      const tokens: string[] = [];
+      for (const file of files) {
+        const isImage = file.type.startsWith('image/');
+        if (isImage) {
+          const compressed = await compressImageToJpeg(file, {
+            maxLongEdge: 1920,
+            quality: 0.85,
+            maxBase64Length: 240_000,
+          });
+          const jpgName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+          const uploaded = await platformApi.uploadChatAttachment({
+            scope: conv.type,
+            ...(conv.type === 'public' ? {} : { channelId: conv.id }),
+            kind: 'image',
+            filename: jpgName || 'pasted.jpg',
+            mime: 'image/jpeg',
+            contentBase64: compressed.base64,
+          });
+          tokens.push(uploaded.token);
+        } else {
+          if (file.size <= 0) {
+            throw new Error(`文件 "${file.name}" 内容为空。`);
+          }
+          if (file.size > 2 * 1024 * 1024) {
+            throw new Error(`文件 "${file.name}" 超过 2 MB 限制。`);
+          }
+          const contentBase64 = await readFileAsBase64(file);
+          const uploaded = await platformApi.uploadChatAttachment({
+            scope: conv.type,
+            ...(conv.type === 'public' ? {} : { channelId: conv.id }),
+            kind: 'file',
+            filename: file.name || 'attachment.bin',
+            mime: file.type || 'application/octet-stream',
+            contentBase64,
+          });
+          tokens.push(uploaded.token);
+        }
+      }
+
+      const combined = [text.trim(), ...tokens].filter(Boolean).join('\n');
+      await sendToActive(combined, mentionUids);
+    } catch (error) {
+      messageError.value = error instanceof Error ? error.message : '附件发送失败。';
+      throw error;
+    } finally {
+      sending.value = false;
+    }
+  }
+
   /** 撤回指定消息 */
   async function recallMessage(msgId: number): Promise<void> {
     const conv = activeConversation.value;
@@ -695,13 +804,14 @@ export const useConversationsStore = defineStore('conversations', () => {
   }
 
   async function pollTick(): Promise<void> {
-    if (pollInFlight || document.visibilityState !== 'visible') return;
+    if (pollInFlight) return;
+    if (!isDesktopTauri() && document.visibilityState !== 'visible') return;
     const auth = useAuthStore();
     if (!auth.user) return;
     pollInFlight = true;
     try {
       await loadConversations({ silent: true });
-      if (activeConversation.value) {
+      if (activeConversation.value && document.visibilityState === 'visible') {
         await loadActiveMessages({ silent: true, markRead: false });
       }
     } finally {
@@ -778,6 +888,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     loadActiveMessages,
     loadOlderMessages,
     sendToActive,
+    sendWithAttachments,
     recallMessage,
     togglePin,
     toggleMute,

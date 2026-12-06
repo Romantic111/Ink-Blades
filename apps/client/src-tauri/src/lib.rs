@@ -1,9 +1,215 @@
+#[cfg(desktop)]
+use tauri::{
+    image::Image,
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
+
+#[cfg(target_os = "windows")]
+fn build_badge_rgba(count: u32) -> Vec<u8> {
+    // 绘制 32x32 红色任务栏角标（含白色外环，小数字 1-9 绘制简洁数字，9+ 绘制白点）
+    let size = 32usize;
+    let mut rgba = vec![0u8; size * size * 4];
+    let center = 15.5f32;
+    let outer_r = 14.5f32;
+    let inner_r = 12.0f32;
+
+    for y in 0..size {
+        for x in 0..size {
+            let dx = x as f32 - center;
+            let dy = y as f32 - center;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let idx = (y * size + x) * 4;
+            if dist <= inner_r {
+                // 朱红强调色 #9E2A2B
+                rgba[idx] = 0x9E;
+                rgba[idx + 1] = 0x2A;
+                rgba[idx + 2] = 0x2B;
+                rgba[idx + 3] = 0xFF;
+            } else if dist <= outer_r {
+                rgba[idx] = 0xFF;
+                rgba[idx + 1] = 0xFF;
+                rgba[idx + 2] = 0xFF;
+                rgba[idx + 3] = 0xF0;
+            }
+        }
+    }
+
+    // 中心白色未读指示点（大尺寸下清晰可读）
+    for y in 11..=20 {
+        for x in 11..=20 {
+            let dx = x as f32 - center;
+            let dy = y as f32 - center;
+            if (dx * dx + dy * dy).sqrt() <= if count > 9 { 4.2 } else { 3.5 } {
+                let idx = (y * size + x) * 4;
+                rgba[idx] = 0xFF;
+                rgba[idx + 1] = 0xFF;
+                rgba[idx + 2] = 0xFF;
+                rgba[idx + 3] = 0xFF;
+            }
+        }
+    }
+    rgba
+}
+
+#[cfg(desktop)]
+fn show_and_focus_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg(desktop)]
+fn sanitize_window_label(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("popout-{}", cleaned.trim_matches('-'))
+}
+
+#[tauri::command]
+fn set_taskbar_badge(app: tauri::AppHandle, count: u32) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(window) = app.get_webview_window("main") {
+            if count == 0 {
+                window.set_overlay_icon(None).map_err(|e| e.to_string())?;
+            } else {
+                let icon = Image::new_owned(build_badge_rgba(count), 32, 32);
+                window
+                    .set_overlay_icon(Some(icon))
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, count);
+    Ok(())
+}
+
+#[tauri::command]
+fn focus_main_window(app: tauri::AppHandle, route_hash: Option<String>) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        show_and_focus_main(&app);
+        if let Some(target) = route_hash.filter(|s| !s.is_empty()) {
+            let _ = app.emit("desktop:navigate", target);
+        }
+    }
+    #[cfg(not(desktop))]
+    let _ = (app, route_hash);
+    Ok(())
+}
+
+#[tauri::command]
+fn open_chat_window(
+    app: tauri::AppHandle,
+    key: String,
+    title: String,
+    x: Option<f64>,
+    y: Option<f64>,
+) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let label = sanitize_window_label(&key);
+        if let Some(existing) = app.get_webview_window(&label) {
+            let _ = existing.unminimize();
+            let _ = existing.show();
+            let _ = existing.set_focus();
+            return Ok(());
+        }
+
+        let target_url = format!("index.html#/popout/{}", key);
+        let mut builder = WebviewWindowBuilder::new(&app, label, WebviewUrl::App(target_url.into()))
+            .title(if title.trim().is_empty() {
+                "Ink & Blades 会话".to_string()
+            } else {
+                title
+            })
+            .inner_size(520.0, 680.0)
+            .min_inner_size(360.0, 480.0);
+
+        if let (Some(pos_x), Some(pos_y)) = (x, y) {
+            builder = builder.position(pos_x, pos_y);
+        }
+        builder.build().map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(desktop))]
+    let _ = (app, key, title, x, y);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init());
+
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--autostart"]),
+        ))
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .setup(|app| {
+            let show_item =
+                MenuItem::with_id(app, "show", "打开 Ink & Blades", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
+                .menu(&menu)
+                .tooltip("Ink & Blades")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => show_and_focus_main(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_and_focus_main(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            tray_builder.build(app)?;
+            Ok(())
+        });
+
+    builder
+        .invoke_handler(tauri::generate_handler![
+            set_taskbar_badge,
+            focus_main_window,
+            open_chat_window
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Ink & Blades application");
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { AtSign, Copy, RotateCcw } from 'lucide-vue-next';
+import { computed, reactive, ref, watch } from 'vue';
+import { AtSign, Copy, Download, FileText, RotateCcw } from 'lucide-vue-next';
+import { downloadAuthorizedFile, fetchAuthorizedMedia } from '@/adapters/media';
 import AppBadge from './AppBadge.vue';
 
 const props = withDefaults(
@@ -31,26 +32,97 @@ const emit = defineEmits<{
   recall: [];
   mention: [];
   copy: [];
+  previewImage: [payload: { src: string; filename: string }];
 }>();
 
 const showReaders = ref(false);
 const copied = ref(false);
+const imageSrcMap = reactive<Record<number, string>>({});
+const imageFailedMap = reactive<Record<number, boolean>>({});
+const downloadingId = ref<number | null>(null);
 
-interface BodySegment {
-  text: string;
-  isMention: boolean;
-}
+type BodyPart =
+  | { kind: 'text'; text: string; isMention: boolean }
+  | { kind: 'image'; id: number; filename: string }
+  | { kind: 'file'; id: number; filename: string; size: number };
 
-/** 安全切分正文中的 @昵称 片段，禁止拼接 HTML 字符串 */
-const bodySegments = computed<BodySegment[]>(() => {
-  const parts = props.body.split(/(@[^\s@]{1,24})/g);
-  return parts
+const TOKEN_RE = /(\[\[img:\d+:[^\]]+\]\]|\[\[file:\d+:[^\]:]+:\d+\]\])/g;
+
+function splitTextMentions(text: string): BodyPart[] {
+  if (!text) return [];
+  return text
+    .split(/(@[^\s@]{1,24})/g)
     .filter((p) => p.length > 0)
     .map((p) => ({
+      kind: 'text',
       text: p,
       isMention: p.startsWith('@') && p.length > 1,
     }));
+}
+
+/** 安全切分正文中的 @昵称、图片附件 token 与文件卡片 token，禁止拼接 HTML 字符串 */
+const bodyParts = computed<BodyPart[]>(() => {
+  const parts: BodyPart[] = [];
+  const chunks = props.body.split(TOKEN_RE);
+  for (const chunk of chunks) {
+    if (!chunk) continue;
+    const imgMatch = chunk.match(/^\[\[img:(\d+):([^\]]+)\]\]$/);
+    if (imgMatch) {
+      parts.push({
+        kind: 'image',
+        id: Number(imgMatch[1]),
+        filename: imgMatch[2],
+      });
+      continue;
+    }
+    const fileMatch = chunk.match(/^\[\[file:(\d+):([^\]:]+):(\d+)\]\]$/);
+    if (fileMatch) {
+      parts.push({
+        kind: 'file',
+        id: Number(fileMatch[1]),
+        filename: fileMatch[2],
+        size: Number(fileMatch[3]),
+      });
+      continue;
+    }
+    parts.push(...splitTextMentions(chunk));
+  }
+  return parts;
 });
+
+watch(
+  bodyParts,
+  (parts) => {
+    for (const part of parts) {
+      if (part.kind !== 'image') continue;
+      if (imageSrcMap[part.id] || imageFailedMap[part.id]) continue;
+      void fetchAuthorizedMedia(`/api/chat/attachment/${part.id}`).then((url) => {
+        if (url) {
+          imageSrcMap[part.id] = url;
+        } else {
+          imageFailedMap[part.id] = true;
+        }
+      });
+    }
+  },
+  { immediate: true }
+);
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function handleDownloadFile(id: number, filename: string): Promise<void> {
+  if (downloadingId.value === id) return;
+  downloadingId.value = id;
+  try {
+    await downloadAuthorizedFile(`/api/chat/attachment/${id}`, filename);
+  } finally {
+    downloadingId.value = null;
+  }
+}
 
 function handleCopy(): void {
   if (navigator.clipboard?.writeText) {
@@ -92,7 +164,7 @@ function handleCopy(): void {
 
       <div class="flex items-end gap-[var(--space-1)]" :class="mine ? 'flex-row-reverse' : 'flex-row'">
         <div
-          class="rounded-[var(--radius-md)] px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] whitespace-pre-wrap break-words"
+          class="rounded-[var(--radius-md)] px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] whitespace-pre-wrap break-words space-y-[var(--space-1)]"
           :class="[
             mine
               ? 'bg-accent text-accent-ink shadow-sm'
@@ -101,16 +173,67 @@ function handleCopy(): void {
                 : 'bg-surface text-ink-1 border border-line shadow-sm',
           ]"
         >
-          <template v-for="(seg, idx) in bodySegments" :key="idx">
+          <template v-for="(part, idx) in bodyParts" :key="idx">
+            <div v-if="part.kind === 'image'" class="pt-[var(--space-half)]" data-testid="chat-bubble-image">
+              <button
+                v-if="imageSrcMap[part.id]"
+                type="button"
+                class="block overflow-hidden rounded-[var(--radius-sm)] border border-line bg-canvas cursor-pointer"
+                :title="part.filename"
+                @click="emit('previewImage', { src: imageSrcMap[part.id], filename: part.filename })"
+              >
+                <img
+                  :src="imageSrcMap[part.id]"
+                  :alt="part.filename"
+                  class="max-h-56 max-w-64 object-contain"
+                />
+              </button>
+              <span
+                v-else-if="imageFailedMap[part.id]"
+                class="inline-block rounded-[var(--radius-sm)] bg-subtle px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3"
+              >
+                [图片加载失败：{{ part.filename }}]
+              </span>
+              <span
+                v-else
+                class="inline-block rounded-[var(--radius-sm)] bg-subtle px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3"
+              >
+                正在加载图片...
+              </span>
+            </div>
+
+            <div
+              v-else-if="part.kind === 'file'"
+              class="flex min-w-52 items-center justify-between gap-[var(--space-2)] rounded-[var(--radius-sm)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-1)] text-ink-1"
+              data-testid="chat-bubble-file"
+            >
+              <div class="flex min-w-0 items-center gap-[var(--space-1)]">
+                <FileText class="size-4 shrink-0 text-accent" />
+                <div class="min-w-0">
+                  <div class="truncate text-[length:var(--text-sm)] font-medium">{{ part.filename }}</div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3">{{ formatFileSize(part.size) }}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-1 hover:bg-subtle cursor-pointer"
+                :disabled="downloadingId === part.id"
+                @click="handleDownloadFile(part.id, part.filename)"
+              >
+                <Download class="size-3.5 text-accent" />
+                <span>{{ downloadingId === part.id ? '下载中' : '下载' }}</span>
+              </button>
+            </div>
+
             <span
-              v-if="seg.isMention"
+              v-else-if="part.isMention"
               :class="
                 mine
                   ? 'font-semibold underline underline-offset-2'
                   : 'rounded-[var(--radius-sm)] bg-accent-soft px-1 font-semibold text-accent'
               "
-            >{{ seg.text }}</span>
-            <template v-else>{{ seg.text }}</template>
+            >{{ part.text }}</span>
+            <template v-else>{{ part.text }}</template>
           </template>
         </div>
 

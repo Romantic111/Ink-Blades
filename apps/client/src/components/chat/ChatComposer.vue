@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
-import { AtSign, Lock, Send, Smile } from 'lucide-vue-next';
+import { computed, nextTick, onUnmounted, ref } from 'vue';
+import { AtSign, FileText, Lock, Paperclip, Send, Smile, X } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import type { MentionCandidate } from '@/stores/conversations';
+import { useDesktopStore } from '@/stores/desktop';
+
+interface PendingAttachmentItem {
+  id: string;
+  file: File;
+  isImage: boolean;
+  previewUrl: string | null;
+}
 
 const props = withDefaults(
   defineProps<{
@@ -21,28 +29,35 @@ const props = withDefaults(
     sending: false,
     allowMentions: true,
     candidates: () => [],
-    placeholder: '输入消息，支持 @ 提醒成员...',
+    placeholder: '输入消息，支持 @ 提醒、Ctrl+V 贴图或拖拽发送文件...',
     maxlength: 1000,
   }
 );
 
 const emit = defineEmits<{
-  send: [payload: { text: string; mentionUids: number[] }];
+  send: [payload: { text: string; files: File[]; mentionUids: number[] }];
 }>();
 
+const desktop = useDesktopStore();
 const emojis = ['👍', '🔥', '👏', '😂', '🤔', '❤️', '⚔️', '🛡️', '🐎', '🎴', '🎉', '🙏'];
 
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const fileInputRef = ref<HTMLInputElement | null>(null);
 const draft = ref('');
-const enterToSend = ref(true);
 const showEmojiPicker = ref(false);
 const selectedMentions = ref<Array<{ uid: number; label: string }>>([]);
+const pendingFiles = ref<PendingAttachmentItem[]>([]);
+const attachError = ref('');
 
 // @ 自动补全状态
 const mentionOpen = ref(false);
 const mentionQuery = ref('');
 const mentionAnchorPos = ref(-1);
 const mentionActiveIndex = ref(0);
+
+const canSubmit = computed(
+  () => !props.disabled && !props.sending && (draft.value.trim().length > 0 || pendingFiles.value.length > 0)
+);
 
 const filteredCandidates = computed(() => {
   if (!props.allowMentions || !props.candidates.length) return [];
@@ -88,6 +103,75 @@ function updateMentionTrigger(): void {
 function handleInput(): void {
   resizeTextarea();
   updateMentionTrigger();
+}
+
+function addExternalFiles(incoming: FileList | File[]): void {
+  if (props.disabled) return;
+  attachError.value = '';
+  const list = Array.from(incoming);
+  for (const file of list) {
+    if (pendingFiles.value.length >= 6) {
+      attachError.value = '单次最多附带 6 个文件或图片。';
+      break;
+    }
+    const isImage = file.type.startsWith('image/');
+    if (!isImage && file.size > 2 * 1024 * 1024) {
+      attachError.value = `文件「${file.name}」超过 2 MB 上限。`;
+      continue;
+    }
+    if (file.size <= 0) {
+      attachError.value = `文件「${file.name}」为空文件。`;
+      continue;
+    }
+    pendingFiles.value.push({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      file,
+      isImage,
+      previewUrl: isImage ? URL.createObjectURL(file) : null,
+    });
+  }
+}
+
+function removePendingFile(id: string): void {
+  const idx = pendingFiles.value.findIndex((item) => item.id === id);
+  if (idx < 0) return;
+  const [removed] = pendingFiles.value.splice(idx, 1);
+  if (removed?.previewUrl) {
+    URL.revokeObjectURL(removed.previewUrl);
+  }
+}
+
+function clearPendingFiles(): void {
+  for (const item of pendingFiles.value) {
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  }
+  pendingFiles.value = [];
+}
+
+function handleFileInputChange(event: Event): void {
+  const input = event.target as HTMLInputElement | null;
+  if (input?.files?.length) {
+    addExternalFiles(input.files);
+    input.value = '';
+  }
+}
+
+function handlePaste(event: ClipboardEvent): void {
+  if (props.disabled) return;
+  const items = event.clipboardData?.items;
+  if (!items) return;
+  const pastedImages: File[] = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item.kind === 'file' && item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      if (file) pastedImages.push(file);
+    }
+  }
+  if (pastedImages.length > 0) {
+    event.preventDefault();
+    addExternalFiles(pastedImages);
+  }
 }
 
 function selectCandidate(candidate: MentionCandidate): void {
@@ -138,14 +222,22 @@ function appendEmoji(emoji: string): void {
   });
 }
 
+function toggleSendHotkey(): void {
+  const next = desktop.sendHotkey === 'enter' ? 'ctrl_enter' : 'enter';
+  void desktop.setSendHotkey(next);
+}
+
 function submitMessage(): void {
+  if (!canSubmit.value) return;
   const text = draft.value.trim();
-  if (!text || props.disabled || props.sending) return;
+  const files = pendingFiles.value.map((p) => p.file);
   const activeUids = selectedMentions.value
     .filter((m) => text.includes(`@${m.label}`))
     .map((m) => m.uid);
-  emit('send', { text, mentionUids: activeUids });
+  emit('send', { text, files, mentionUids: activeUids });
   draft.value = '';
+  clearPendingFiles();
+  attachError.value = '';
   selectedMentions.value = [];
   mentionOpen.value = false;
   showEmojiPicker.value = false;
@@ -179,7 +271,8 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 
   if (event.key === 'Enter') {
-    const shouldSend = enterToSend.value ? !event.shiftKey : event.ctrlKey || event.metaKey;
+    const enterOnly = desktop.sendHotkey === 'enter';
+    const shouldSend = enterOnly ? !event.shiftKey && !event.ctrlKey && !event.metaKey : event.ctrlKey || event.metaKey;
     if (shouldSend) {
       event.preventDefault();
       submitMessage();
@@ -193,7 +286,11 @@ function insertMention(candidate: MentionCandidate): void {
   selectCandidate(candidate);
 }
 
-defineExpose({ insertMention });
+onUnmounted(() => {
+  clearPendingFiles();
+});
+
+defineExpose({ insertMention, addExternalFiles });
 </script>
 
 <template>
@@ -252,9 +349,48 @@ defineExpose({ insertMention });
     </div>
 
     <div v-else class="flex flex-col gap-[var(--space-1)]">
+      <!-- 待发送图片与文件队列 -->
+      <div v-if="pendingFiles.length > 0" class="flex flex-wrap gap-[var(--space-1)] pb-[var(--space-half)]">
+        <div
+          v-for="item in pendingFiles"
+          :key="item.id"
+          class="relative flex items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-1"
+          data-testid="chat-pending-attachment"
+        >
+          <img
+            v-if="item.isImage && item.previewUrl"
+            :src="item.previewUrl"
+            :alt="item.file.name"
+            class="size-9 rounded-[var(--radius-sm)] object-cover"
+          />
+          <FileText v-else class="size-4 shrink-0 text-accent" />
+          <span class="max-w-36 truncate">{{ item.file.name }}</span>
+          <button
+            type="button"
+            class="inline-flex size-5 items-center justify-center rounded-[var(--radius-full)] text-ink-3 hover:bg-subtle hover:text-accent cursor-pointer"
+            aria-label="移除附件"
+            @click="removePendingFile(item.id)"
+          >
+            <X class="size-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <p v-if="attachError" class="m-0 text-[length:var(--text-xs)] text-accent">
+        {{ attachError }}
+      </p>
+
       <!-- 工具栏 -->
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-[var(--space-half)]">
+          <input
+            ref="fileInputRef"
+            type="file"
+            multiple
+            class="hidden"
+            data-testid="chat-file-input"
+            @change="handleFileInputChange"
+          />
           <button
             type="button"
             class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
@@ -263,6 +399,16 @@ defineExpose({ insertMention });
           >
             <Smile class="size-4" />
             <span>表情</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+            aria-label="上传图片或文件"
+            data-testid="chat-attach-btn"
+            @click="fileInputRef?.click()"
+          >
+            <Paperclip class="size-4" />
+            <span>图片/文件</span>
           </button>
           <button
             v-if="allowMentions && candidates.length > 0"
@@ -283,9 +429,10 @@ defineExpose({ insertMention });
         <button
           type="button"
           class="rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3 hover:bg-subtle hover:text-ink-1 cursor-pointer"
-          @click="enterToSend = !enterToSend"
+          data-testid="chat-hotkey-toggle"
+          @click="toggleSendHotkey"
         >
-          {{ enterToSend ? 'Enter 发送 · Shift+Enter 换行' : 'Ctrl+Enter 发送' }}
+          {{ desktop.sendHotkey === 'enter' ? 'Enter 发送 · Shift+Enter 换行' : 'Ctrl+Enter 发送 · Enter 换行' }}
         </button>
       </div>
 
@@ -301,11 +448,12 @@ defineExpose({ insertMention });
           class="max-h-36 min-h-10 flex-1 resize-none rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
           @input="handleInput"
           @keydown="handleKeydown"
+          @paste="handlePaste"
         />
         <AppButton
           type="button"
           :loading="sending"
-          :disabled="!draft.trim()"
+          :disabled="!canSubmit"
           data-testid="chat-send-button"
           @click="submitMessage"
         >

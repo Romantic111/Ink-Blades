@@ -1,24 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import {
+  Bell,
   Camera,
   Compass,
   Heart,
+  Keyboard,
   LogOut,
   MessageCircle,
   Monitor,
   Moon,
+  Power,
   RefreshCw,
   Server,
   Sun,
   Trash2,
 } from 'lucide-vue-next';
+import { sendDesktopNotification } from '@/adapters/desktop';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { platformApi } from '@/api/client';
 import type { FeedPost, UserProfile } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
+import { useDesktopStore } from '@/stores/desktop';
 import { useThemeStore, type ThemePreference } from '@/stores/theme';
 import { compressImageToAvatarPng } from '@/utils/imageCompress';
 import type { MeSection } from './MeSidebar.vue';
@@ -34,7 +39,27 @@ const emit = defineEmits<{
 }>();
 
 const auth = useAuthStore();
+const desktop = useDesktopStore();
 const theme = useThemeStore();
+const desktopNoticeStatus = ref('');
+
+async function handleToggleAutostart(): Promise<void> {
+  if (!desktop.isDesktop()) {
+    desktopNoticeStatus.value = '开机自启仅在 Windows / 桌面安装版客户端生效。';
+    return;
+  }
+  const next = await desktop.toggleAutostart(!desktop.autostartEnabled);
+  desktopNoticeStatus.value = next ? '已开启开机自动启动。' : '已关闭开机自动启动。';
+}
+
+async function handleTestNotification(): Promise<void> {
+  const sent = await sendDesktopNotification(
+    'Ink & Blades 通知测试',
+    '点击系统通知可直接聚焦主窗口并定位到消息。',
+    'chat:public:0',
+  );
+  desktopNoticeStatus.value = sent ? '已发送系统通知（支持点击跳转）。' : '当前环境通知权限未授予或暂不可用。';
+}
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const profile = ref<UserProfile | null>(null);
@@ -160,6 +185,7 @@ watch(
 );
 
 onMounted(() => {
+  void desktop.initDesktopSettings();
   void loadOverview();
   if (props.section === 'my-posts') {
     void loadMyPosts();
@@ -335,6 +361,102 @@ onMounted(() => {
                 <span>当前连接服务端：{{ auth.serverUrl }}</span>
               </span>
               <span class="text-ink-3">Bearer 令牌持久化已启用</span>
+            </div>
+
+            <!-- 桌面端快捷键、通知与开机自启 -->
+            <div class="space-y-[var(--space-1)] rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 text-[length:var(--text-sm)] font-medium text-ink-1">
+                  <Keyboard class="size-4 text-ink-3" />
+                  <span>消息发送快捷键</span>
+                </span>
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="rounded-[var(--radius-sm)] border px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] cursor-pointer"
+                    :class="
+                      desktop.sendHotkey === 'enter'
+                        ? 'border-accent bg-accent-soft text-accent font-medium'
+                        : 'border-line bg-surface text-ink-2'
+                    "
+                    data-testid="me-hotkey-enter"
+                    @click="desktop.setSendHotkey('enter')"
+                  >
+                    Enter 发送
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-[var(--radius-sm)] border px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] cursor-pointer"
+                    :class="
+                      desktop.sendHotkey === 'ctrl_enter'
+                        ? 'border-accent bg-accent-soft text-accent font-medium'
+                        : 'border-line bg-surface text-ink-2'
+                    "
+                    data-testid="me-hotkey-ctrl-enter"
+                    @click="desktop.setSendHotkey('ctrl_enter')"
+                  >
+                    Ctrl+Enter 发送
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-[var(--space-half)]">
+                <span class="flex items-center gap-1.5 text-[length:var(--text-sm)] font-medium text-ink-1">
+                  <Bell class="size-4 text-ink-3" />
+                  <span>新消息桌面系统通知</span>
+                </span>
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="rounded-[var(--radius-sm)] border px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] cursor-pointer"
+                    :class="
+                      desktop.notificationsEnabled
+                        ? 'border-accent bg-accent-soft text-accent font-medium'
+                        : 'border-line bg-surface text-ink-2'
+                    "
+                    data-testid="me-notify-toggle"
+                    @click="desktop.setNotificationsEnabled(!desktop.notificationsEnabled)"
+                  >
+                    {{ desktop.notificationsEnabled ? '已开启' : '已关闭' }}
+                  </button>
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    data-testid="me-notify-test"
+                    @click="handleTestNotification"
+                  >
+                    测试通知
+                  </AppButton>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-[var(--space-half)]">
+                <span class="flex items-center gap-1.5 text-[length:var(--text-sm)] font-medium text-ink-1">
+                  <Power class="size-4 text-ink-3" />
+                  <span>开机自动启动</span>
+                </span>
+                <button
+                  type="button"
+                  class="rounded-[var(--radius-sm)] border px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] cursor-pointer"
+                  :class="
+                    desktop.autostartEnabled
+                      ? 'border-accent bg-accent-soft text-accent font-medium'
+                      : 'border-line bg-surface text-ink-2'
+                  "
+                  data-testid="me-autostart-toggle"
+                  @click="handleToggleAutostart"
+                >
+                  {{
+                    desktop.isDesktop()
+                      ? (desktop.autostartEnabled ? '已开启' : '未开启')
+                      : '仅桌面安装端可用'
+                  }}
+                </button>
+              </div>
+
+              <p v-if="desktopNoticeStatus" class="m-0 pt-[var(--space-half)] text-[length:var(--text-xs)] text-accent">
+                {{ desktopNoticeStatus }}
+              </p>
             </div>
 
             <div class="flex justify-end pt-[var(--space-1)]">

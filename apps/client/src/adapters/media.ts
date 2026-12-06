@@ -65,3 +65,32 @@ export function clearMediaCache(): void {
   }
   objectUrlCache.clear();
 }
+
+/** 带 Bearer 鉴权下载聊天附件并触发本地保存 */
+export async function downloadAuthorizedFile(relativePath: string, filename: string): Promise<boolean> {
+  const token = getAuthToken();
+  const base = getApiBaseUrl();
+  const fullUrl = relativePath.startsWith('http://') || relativePath.startsWith('https://')
+    ? relativePath
+    : `${base}${relativePath}`;
+
+  try {
+    const fetcher = await getPlatformFetch();
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetcher(fullUrl, { headers, cache: 'no-store' });
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename || 'attachment';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+    return true;
+  } catch {
+    return false;
+  }
+}

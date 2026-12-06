@@ -28,6 +28,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   recall: [msgId: number];
   mention: [msg: ChatBubbleMessage];
+  previewImage: [payload: { src: string; filename: string }];
 }>();
 
 type VirtualRow =
@@ -250,6 +251,7 @@ defineExpose({
               :read-by-names="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.readByNames"
               @recall="emit('recall', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
               @mention="emit('mention', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+              @preview-image="emit('previewImage', $event)"
             >
               <template #avatar>
                 <AppAvatar

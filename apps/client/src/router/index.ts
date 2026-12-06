@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import LoginView from '@/views/LoginView.vue';
+import PopoutChatView from '@/views/PopoutChatView.vue';
 import WorkspaceView from '@/views/WorkspaceView.vue';
 import { useAuthStore } from '@/stores/auth';
 
@@ -8,6 +9,7 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/login', name: 'login', component: LoginView },
+    { path: '/popout/:key', name: 'popout', component: PopoutChatView, meta: { requiresAuth: true } },
     { path: '/', name: 'workspace', component: WorkspaceView, meta: { requiresAuth: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

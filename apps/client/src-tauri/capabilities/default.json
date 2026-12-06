@@ -2,11 +2,12 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for Ink & Blades desktop and mobile windows",
-  "windows": ["main"],
+  "windows": ["main", "popout-*"],
   "permissions": [
     "core:default",
     "opener:default",
     "store:default",
+    "notification:default",
     {
       "identifier": "http:default",
       "allow": [

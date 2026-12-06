@@ -3,10 +3,12 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
+  Bell,
   BellOff,
   Camera,
   Check,
   Compass,
+  ExternalLink,
   LogOut,
   MessageSquare,
   Moon,
@@ -16,10 +18,12 @@ import {
   Search,
   Settings2,
   Sun,
+  Upload,
   User,
   Users,
   X,
 } from 'lucide-vue-next';
+import { openPopoutChatWindow } from '@/adapters/desktop';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
 import CreateGroupDialog from '@/components/chat/CreateGroupDialog.vue';
 import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
@@ -45,6 +49,7 @@ import {
   type ConversationItem,
 } from '@/stores/conversations';
 import { useMomentsStore } from '@/stores/moments';
+import { useDesktopStore } from '@/stores/desktop';
 import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
@@ -55,6 +60,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const store = useConversationsStore();
 const contactsStore = useContactsStore();
+const desktopStore = useDesktopStore();
 const momentsStore = useMomentsStore();
 const notificationsStore = useNotificationsStore();
 const plazaStore = usePlazaStore();
@@ -66,6 +72,8 @@ const searchQuery = ref('');
 const mobileDetailOpen = ref(false);
 const createGroupOpen = ref(false);
 const groupDrawerOpen = ref(false);
+const chatDragActive = ref(false);
+const previewLightbox = ref<{ src: string; filename: string } | null>(null);
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 const plazaMainRef = ref<InstanceType<typeof PlazaMain> | null>(null);
 const momentsMainRef = ref<InstanceType<typeof MomentsMain> | null>(null);
@@ -150,11 +158,68 @@ async function openPlazaScope(scope: 'blog' | 'bookmarks'): Promise<void> {
   await plazaStore.selectChannel(scope);
 }
 
-async function handleSend(payload: { text: string; mentionUids: number[] }): Promise<void> {
+async function handleSend(payload: { text: string; files: File[]; mentionUids: number[] }): Promise<void> {
   try {
-    await store.sendToActive(payload.text, payload.mentionUids);
+    await store.sendWithAttachments(payload.text, payload.files, payload.mentionUids);
   } catch {
     // 错误状态由 store.messageError 统一展示
+  }
+}
+
+async function handlePopoutConversation(
+  conv: ConversationItem,
+  x?: number,
+  y?: number
+): Promise<void> {
+  await openPopoutChatWindow(conv.key, conv.title, x, y);
+}
+
+function handleConversationDragEnd(conv: ConversationItem, event: DragEvent): void {
+  const outsideWindow =
+    event.clientX < 0 ||
+    event.clientY < 0 ||
+    event.clientX > window.innerWidth ||
+    event.clientY > window.innerHeight;
+  if (outsideWindow) {
+    void handlePopoutConversation(conv, event.screenX, event.screenY);
+  }
+}
+
+function handleChatDragOver(event: DragEvent): void {
+  if (activeTab.value !== 'messages' || !store.activeConversation) return;
+  if (event.dataTransfer?.types.includes('Files')) {
+    event.preventDefault();
+    chatDragActive.value = true;
+  }
+}
+
+function handleChatDragLeave(event: DragEvent): void {
+  if (event.currentTarget === event.target) {
+    chatDragActive.value = false;
+  }
+}
+
+function handleChatDrop(event: DragEvent): void {
+  if (activeTab.value !== 'messages' || !store.activeConversation) return;
+  event.preventDefault();
+  chatDragActive.value = false;
+  if (event.dataTransfer?.files?.length) {
+    composerRef.value?.addExternalFiles(event.dataTransfer.files);
+  }
+}
+
+async function handleDesktopNavigate(routeTarget: string): Promise<void> {
+  if (routeTarget.startsWith('chat:')) {
+    const key = routeTarget.slice(5);
+    activeTab.value = 'messages';
+    mobileDetailOpen.value = true;
+    await store.selectConversation(key);
+  } else if (routeTarget === 'plaza') {
+    activeTab.value = 'plaza';
+  } else if (routeTarget === 'moments') {
+    activeTab.value = 'moments';
+  } else if (routeTarget === 'contacts') {
+    activeTab.value = 'contacts';
   }
 }
 
@@ -201,7 +266,18 @@ watch(
   { deep: true }
 );
 
+watch(
+  () => store.totalMessageUnread,
+  (unreadCount) => {
+    void desktopStore.syncTaskbarBadge(unreadCount);
+  },
+  { immediate: true }
+);
+
 onMounted(async () => {
+  await desktopStore.initDesktopSettings((routeTarget) => {
+    void handleDesktopNavigate(routeTarget);
+  });
   await Promise.all([
     store.loadConversations(),
     contactsStore.loadContacts(),
@@ -320,7 +396,7 @@ onUnmounted(() => {
           </button>
         </nav>
         <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3">
-          v0.5
+          v0.6
         </div>
       </aside>
 
@@ -411,6 +487,8 @@ onUnmounted(() => {
             :unread="conv.unread"
             :mention-count="conv.unreadMentions"
             :tag="conv.tag"
+            draggable="true"
+            @dragend="handleConversationDragEnd(conv, $event)"
             @select="openConversation(conv.key)"
           >
             <template #leading>
@@ -451,8 +529,11 @@ onUnmounted(() => {
 
       <!-- 右侧内容区 -->
       <main
-        class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
         :class="activeTab !== 'messages' || mobileDetailOpen ? 'flex' : 'hidden md:flex'"
+        @dragover="handleChatDragOver"
+        @dragleave="handleChatDragLeave"
+        @drop="handleChatDrop"
       >
         <template v-if="activeTab === 'messages' && store.activeConversation">
           <!-- 会话头部 -->
@@ -538,6 +619,16 @@ onUnmounted(() => {
               <AppButton
                 variant="ghost"
                 size="sm"
+                title="独立窗口打开"
+                aria-label="独立窗口打开"
+                data-testid="chat-popout-btn"
+                @click="handlePopoutConversation(store.activeConversation)"
+              >
+                <ExternalLink class="size-4" />
+              </AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
                 :loading="store.loadingMessages"
                 aria-label="刷新消息"
                 @click="store.loadActiveMessages({ markRead: true })"
@@ -576,6 +667,7 @@ onUnmounted(() => {
             :on-load-older="store.loadOlderMessages"
             @recall="handleRecall"
             @mention="handleBubbleMention"
+            @preview-image="previewLightbox = $event"
           />
 
           <!-- 消息输入区（支持 @ 自动补全、表情、Enter/Ctrl+Enter 切换） -->
@@ -628,6 +720,16 @@ onUnmounted(() => {
           <p class="m-0 max-w-md text-[length:var(--text-sm)] text-ink-2">
             当前登录账号 {{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），所有业务数据均来自真实 SQLite 后端接口。
           </p>
+        </div>
+
+        <!-- 拖拽发文件蒙层 -->
+        <div
+          v-if="chatDragActive && activeTab === 'messages' && store.activeConversation"
+          class="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-[var(--space-1)] border-2 border-dashed border-accent bg-surface/90 text-accent"
+          data-testid="chat-drop-overlay"
+        >
+          <Upload class="size-8" />
+          <p class="m-0 text-[length:var(--text-md)] font-semibold">松开即可添加到待发送附件（≤ 2 MB）</p>
         </div>
       </main>
     </div>
@@ -694,5 +796,30 @@ onUnmounted(() => {
       :on-invite="store.inviteToGroup"
       :on-leave-or-kick="store.leaveOrKickGroup"
     />
+
+    <!-- 聊天图片灯箱预览 -->
+    <div
+      v-if="previewLightbox"
+      class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-[var(--space-2)] bg-ink-1/80 p-[var(--space-3)]"
+      data-testid="chat-image-lightbox"
+      @click.self="previewLightbox = null"
+    >
+      <div class="flex w-full max-w-3xl items-center justify-between text-accent-ink">
+        <span class="truncate text-[length:var(--text-sm)]">{{ previewLightbox.filename }}</span>
+        <button
+          type="button"
+          class="inline-flex size-8 items-center justify-center rounded-[var(--radius-full)] bg-surface/20 hover:bg-surface/40 cursor-pointer"
+          aria-label="关闭预览"
+          @click="previewLightbox = null"
+        >
+          <X class="size-4" />
+        </button>
+      </div>
+      <img
+        :src="previewLightbox.src"
+        :alt="previewLightbox.filename"
+        class="max-h-[80vh] max-w-full rounded-[var(--radius-md)] object-contain shadow-lg"
+      />
+    </div>
   </div>
 </template>

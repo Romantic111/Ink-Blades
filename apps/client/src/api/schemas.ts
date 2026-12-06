@@ -543,3 +543,14 @@ export const notificationsResponseSchema = z.object({
 export const markNotificationsReadResponseSchema = z.object({
   unread: z.number().default(0),
 });
+
+export const chatAttachmentResponseSchema = z.object({
+  id: z.number(),
+  kind: z.enum(['image', 'file']),
+  filename: z.string(),
+  mime: z.string(),
+  size: z.number(),
+  url: z.string(),
+  token: z.string(),
+});
+export type ChatAttachmentResponse = z.infer<typeof chatAttachmentResponseSchema>;

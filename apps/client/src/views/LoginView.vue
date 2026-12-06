@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { Check, Moon, Plus, Server, Sun, X } from 'lucide-vue-next';
+import { Check, Plus, Server, X } from 'lucide-vue-next';
 import { setDesktopWindowMode } from '@/adapters/desktop';
 import { DEFAULT_SERVER_URL } from '@/adapters/http';
+import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -11,10 +12,22 @@ import AppInput from '@/components/ui/AppInput.vue';
 import { loginInputSchema, registerInputSchema } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { useThemeStore } from '@/stores/theme';
+import { useUpdaterStore } from '@/stores/updater';
 
 const router = useRouter();
 const auth = useAuthStore();
 const theme = useThemeStore();
+const updaterStore = useUpdaterStore();
+
+const pixelThemeOptions = computed(() => ({
+  checked: theme.resolvedTheme === 'light',
+  sound: false,
+  onCheckedChange: (nextLight: boolean) => {
+    if (nextLight !== (theme.resolvedTheme === 'light')) {
+      void theme.toggleQuickTheme();
+    }
+  },
+}));
 
 const mode = ref<'login' | 'register'>('login');
 const manualAccountMode = ref(false);
@@ -135,6 +148,7 @@ async function onSubmit(): Promise<void> {
 
 onMounted(async () => {
   await Promise.all([setDesktopWindowMode('login'), auth.loadSavedAccounts()]);
+  void updaterStore.checkAndAutoApplyOnStartup();
 });
 </script>
 
@@ -168,15 +182,13 @@ onMounted(async () => {
           >
             <Server class="size-3.5" />
           </AppButton>
-          <AppButton
-            variant="ghost"
-            size="sm"
-            :aria-label="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
-            @click="theme.toggleQuickTheme()"
+          <div
+            class="w-[54px] shrink-0"
+            :title="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
+            data-testid="login-theme-toggle"
           >
-            <Sun v-if="theme.resolvedTheme === 'dark'" class="size-3.5" />
-            <Moon v-else class="size-3.5" />
-          </AppButton>
+            <PixelToggle :options="pixelThemeOptions" />
+          </div>
         </div>
       </header>
 

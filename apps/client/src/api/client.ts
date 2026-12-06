@@ -69,6 +69,7 @@ export const platformApi = {
       method: 'POST',
       body: payload,
       schema: authResponseSchema,
+      anonymous: true,
       skipUnauthorizedHook: true,
     });
   },
@@ -79,6 +80,7 @@ export const platformApi = {
       method: 'POST',
       body: payload,
       schema: authResponseSchema,
+      anonymous: true,
       skipUnauthorizedHook: true,
     });
   },

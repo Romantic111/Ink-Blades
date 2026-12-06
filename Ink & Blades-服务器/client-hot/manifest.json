@@ -2,7 +2,7 @@
   "uiVersion": "1.0.3",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "3bf2b990974e5129",
-  "notes": "接入 LeiBox 墨水轮播、折边表情选择器与规则滚动目录组件",
-  "publishedAt": 1796555059821
+  "hash": "a8c711d142d9ab40",
+  "notes": "修复独立窗口卡死与托盘退出、升级启动自动静默热更新，接入像素日夜开关/流体侧栏/玻璃底栏",
+  "publishedAt": 1796556329481
 }

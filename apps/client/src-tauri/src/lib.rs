@@ -1,4 +1,8 @@
+mod hot_ui;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
+
+static QUITTING: AtomicBool = AtomicBool::new(false);
 
 #[cfg(desktop)]
 use tauri::{
@@ -114,7 +118,7 @@ fn focus_main_window(app: tauri::AppHandle, route_hash: Option<String>) -> Resul
 }
 
 #[tauri::command]
-fn open_chat_window(
+async fn open_chat_window(
     app: tauri::AppHandle,
     key: String,
     title: String,
@@ -131,13 +135,18 @@ fn open_chat_window(
             return Ok(());
         }
 
-        let target_url = format!("index.html#/popout/{}", key);
-        let mut builder = WebviewWindowBuilder::new(&app, label, WebviewUrl::App(target_url.into()))
+        // 在异步命令线程创建子窗口，并注入初始化路由，避免阻塞 Windows WebView2 主线程并兼容热更新跳转
+        let key_json = serde_json::to_string(&key).map_err(|e| e.to_string())?;
+        let init_script = format!(
+            "if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {{ window.location.hash = '#/popout/' + encodeURIComponent({key_json}); }}"
+        );
+        let mut builder = WebviewWindowBuilder::new(&app, label, WebviewUrl::App("index.html".into()))
             .title(if title.trim().is_empty() {
                 "Ink & Blades 会话".to_string()
             } else {
                 title
             })
+            .initialization_script(&init_script)
             .inner_size(520.0, 680.0)
             .min_inner_size(360.0, 480.0);
 
@@ -176,29 +185,29 @@ fn set_window_mode(app: tauri::AppHandle, mode: String) -> Result<(), String> {
 }
 
 fn is_allowed_hot_update_url(parsed: &tauri::Url) -> bool {
-    let path_ok = parsed.path().starts_with("/client-hot/");
+    let path_ok = parsed.path() == "/client-hot/index.html"
+        && parsed.username().is_empty()
+        && parsed.password().is_none();
     if !path_ok {
         return false;
     }
     let host = parsed.host_str().unwrap_or_default();
     (parsed.scheme() == "https" && host == "8.137.193.142")
-        || (parsed.scheme() == "http" && host == "127.0.0.1")
+        || (cfg!(debug_assertions) && parsed.scheme() == "http" && host == "127.0.0.1")
 }
 
 #[tauri::command]
-fn apply_hot_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
+async fn apply_hot_update(app: tauri::AppHandle, url: String, hash: String) -> Result<(), String> {
     let parsed = tauri::Url::parse(&url).map_err(|e| format!("热更新地址无效：{e}"))?;
     if !is_allowed_hot_update_url(&parsed) {
         return Err("仅允许从受信任服务端加载 /client-hot/ 热更新包。".to_string());
     }
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "未找到主窗口".to_string())?;
-    window.navigate(parsed).map_err(|e| e.to_string())
+    hot_ui::install(&app, parsed, hash).await
 }
 
 #[tauri::command]
 fn reset_to_bundled_ui(app: tauri::AppHandle) -> Result<(), String> {
+    hot_ui::reset(&app)?;
     #[cfg(any(target_os = "windows", target_os = "android"))]
     let raw_url = "http://tauri.localhost/index.html";
     #[cfg(not(any(target_os = "windows", target_os = "android")))]
@@ -228,12 +237,20 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
+                    if !QUITTING.load(Ordering::SeqCst) {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
                 }
             }
-        })
-        .setup(|app| {
+        });
+
+    let builder = builder.setup(|app| {
+        // 资源提供器就绪后再创建首窗，保证冷启动能读到已启用的离线版本。
+        let config = app.config().app.windows.first().ok_or("缺少主窗口配置")?;
+        tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
+        #[cfg(desktop)]
+        {
             let show_item =
                 MenuItem::with_id(app, "show", "打开 Ink & Blades", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
@@ -245,7 +262,18 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_and_focus_main(app),
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        QUITTING.store(true, Ordering::SeqCst);
+                        for (label, win) in app.webview_windows() {
+                            if label != "main" {
+                                let _ = win.destroy();
+                            }
+                        }
+                        if let Some(main_win) = app.get_webview_window("main") {
+                            let _ = main_win.destroy();
+                        }
+                        app.exit(0);
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -263,9 +291,12 @@ pub fn run() {
                 tray_builder = tray_builder.icon(icon);
             }
             tray_builder.build(app)?;
-            Ok(())
-        });
+        }
+        Ok(())
+    });
 
+    let mut context = tauri::generate_context!();
+    context.assets = Box::new(hot_ui::CachedAssets::new(context.assets));
     builder
         .invoke_handler(tauri::generate_handler![
             set_taskbar_badge,
@@ -275,6 +306,6 @@ pub fn run() {
             apply_hot_update,
             reset_to_bundled_ui
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Ink & Blades application");
 }

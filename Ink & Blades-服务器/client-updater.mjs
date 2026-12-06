@@ -1,5 +1,6 @@
 // 客户端热更新清单与静态包分发模块（服务 /api/client/update 与 /client-hot/*）
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +26,8 @@ const MIME_MAP = {
   '.txt': 'text/plain; charset=utf-8',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
+
+let cachedFileIndex = null;
 
 function readJsonSafe(file) {
   if (!existsSync(file)) return null;
@@ -89,6 +92,26 @@ export async function clientUpdaterApi(request, url) {
           headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
         })
       : jsonResponse(payload, 200);
+  }
+
+  if (url.pathname === '/client-hot/files.json') {
+    const manifest = readJsonSafe(manifestPath);
+    if (!manifest?.hash) return jsonResponse({ error: '热更新资源尚未就绪。' }, 404);
+    if (cachedFileIndex?.hash === manifest.hash) return jsonResponse(cachedFileIndex);
+    const files = [];
+    function collect(dir, prefix) {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = prefix + entry.name;
+        if (entry.isDirectory()) collect(join(dir, entry.name), path + '/');
+        else if (entry.isFile() && path !== 'manifest.json') {
+          const bytes = readFileSync(join(dir, entry.name));
+          files.push({ path, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+        }
+      }
+    }
+    collect(hotRoot, '');
+    cachedFileIndex = { hash: manifest.hash, files };
+    return jsonResponse(cachedFileIndex);
   }
 
   // 分发 /client-hot/* 静态热更新包资源，严格防目录穿越

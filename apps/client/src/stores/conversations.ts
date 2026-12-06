@@ -700,6 +700,7 @@ export const useConversationsStore = defineStore('conversations', () => {
       }
 
       const combined = [text.trim(), ...tokens].filter(Boolean).join('\n');
+      if (activeConversation.value?.key !== conv.key) throw new Error('会话已变化，附件未发送。');
       await sendToActive(combined, mentionUids);
     } catch (error) {
       messageError.value = error instanceof Error ? error.message : '附件发送失败。';

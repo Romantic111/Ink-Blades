@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,6 +45,15 @@ try {
   assert.equal(htmlRes.headers.get('cache-control'), 'no-store');
   const htmlBody = await htmlRes.text();
   assert.ok(htmlBody.includes('./assets/'), 'Hot update HTML must use relative ./assets/ paths');
+
+  const index = await (await fetch(base + '/client-hot/files.json')).json();
+  assert.equal(index.hash, meta.hotUpdate.hash);
+  assert.ok(index.files.some(file => file.path === 'index.html'));
+  for (const file of index.files) {
+    const bytes = Buffer.from(await (await fetch(base + '/client-hot/' + file.path)).arrayBuffer());
+    assert.equal(bytes.length, file.size);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256);
+  }
 
   // 2. 路径穿越拦截校验
   const travRes = await fetch(`${base}/client-hot/..%2Fserver.mjs`);

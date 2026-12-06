@@ -20,11 +20,11 @@ function touchCache(key: string, url: string): void {
 
 /** 带 Bearer 鉴权拉取受保护的图片（头像、群头像、动态图片）并转为可复用的 Blob URL */
 export async function fetchAuthorizedMedia(relativePath: string): Promise<string | null> {
-  const token = getAuthToken();
   const base = getApiBaseUrl();
   const fullUrl = relativePath.startsWith('http://') || relativePath.startsWith('https://')
     ? relativePath
     : `${base}${relativePath}`;
+  const token = new URL(fullUrl).origin === new URL(base).origin ? getAuthToken() : null;
   const cacheKey = `${token ?? 'guest'}::${fullUrl}`;
 
   const cached = objectUrlCache.get(cacheKey);
@@ -68,11 +68,11 @@ export function clearMediaCache(): void {
 
 /** 带 Bearer 鉴权下载聊天附件并触发本地保存 */
 export async function downloadAuthorizedFile(relativePath: string, filename: string): Promise<boolean> {
-  const token = getAuthToken();
   const base = getApiBaseUrl();
   const fullUrl = relativePath.startsWith('http://') || relativePath.startsWith('https://')
     ? relativePath
     : `${base}${relativePath}`;
+  const token = new URL(fullUrl).origin === new URL(base).origin ? getAuthToken() : null;
 
   try {
     const fetcher = await getPlatformFetch();

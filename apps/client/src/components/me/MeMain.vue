@@ -479,7 +479,7 @@ onMounted(() => {
                     <AppBadge v-if="updater.isRunningHotUi" variant="accent" label="热更新运行中" />
                   </div>
                   <div class="text-[length:var(--text-xs)] text-ink-3">
-                    原生内核版本：v{{ updater.nativeVersion }}
+                    原生内核版本：v{{ updater.nativeVersion }}（已启用启动自动静默热更新）
                   </div>
                 </div>
 

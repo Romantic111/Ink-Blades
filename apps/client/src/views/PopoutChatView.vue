@@ -19,16 +19,25 @@ const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 const dragActive = ref(false);
 const previewLightbox = ref<{ src: string; filename: string } | null>(null);
 
-const targetKey = computed(() => decodeURIComponent(String(route.params.key || 'public:0')));
+const targetKey = computed(() => {
+  const raw = String(route.params.key ?? '');
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+});
+const target = computed(() => store.activeConversation?.key === targetKey.value ? store.activeConversation : null);
 
 const isComposerDisabled = computed(() => {
-  const conv = store.activeConversation;
+  const conv = target.value;
   if (!conv) return true;
   return conv.type === 'group' && Boolean(conv.muteAll) && !conv.isOwner;
 });
 
 async function handleSend(payload: { text: string; files: File[]; mentionUids: number[] }): Promise<void> {
   try {
+    if (!target.value || isComposerDisabled.value) return;
     await store.sendWithAttachments(payload.text, payload.files, payload.mentionUids);
   } catch {
     // 错误提示由 store.messageError 统一展示
@@ -76,8 +85,7 @@ function handleDrop(event: DragEvent): void {
 onMounted(async () => {
   await desktopStore.initDesktopSettings();
   await store.loadConversations();
-  const exists = store.conversations.some((c) => c.key === targetKey.value);
-  await store.selectConversation(exists ? targetKey.value : (store.conversations[0]?.key ?? 'public:0'));
+  await store.selectConversation(targetKey.value);
   store.startPolling(4000);
 });
 
@@ -99,15 +107,15 @@ onUnmounted(() => {
       <div class="flex min-w-0 items-center gap-[var(--space-1)]">
         <AppBrandLogo size="sm" />
         <AppAvatar
-          v-if="store.activeConversation"
+          v-if="target"
           size="sm"
-          :src="store.activeConversation.avatarPath"
-          :has-image="store.activeConversation.hasAvatar"
-          :name="store.activeConversation.title"
+          :src="target.avatarPath"
+          :has-image="target.hasAvatar"
+          :name="target.title"
         />
         <div class="min-w-0">
           <h1 class="m-0 truncate text-[length:var(--text-md)] font-semibold" data-testid="popout-chat-title">
-            {{ store.activeConversation?.title || '独立会话窗口' }}
+            {{ target?.title || '独立会话窗口' }}
           </h1>
           <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
             独立窗口模式 · 实时同步主会话
@@ -121,7 +129,7 @@ onUnmounted(() => {
           size="sm"
           :loading="store.loadingMessages"
           aria-label="刷新独立窗口消息"
-          @click="store.loadActiveMessages({ markRead: true })"
+          @click="async () => { await store.loadConversations(); await store.selectConversation(targetKey); }"
         >
           <RefreshCw class="size-4" />
         </AppButton>
@@ -143,11 +151,12 @@ onUnmounted(() => {
       {{ store.messageError }}
     </p>
 
+    <p v-if="!target && !store.loadingList" role="status" class="p-4">目标会话不可用，请刷新或返回主窗口。</p>
     <VirtualMessageList
-      v-if="store.activeConversation"
+      v-if="target"
       :messages="store.messages"
-      :conversation-key="store.activeConversation.key"
-      :conversation-type="store.activeConversation.type"
+      :conversation-key="target.key"
+      :conversation-type="target.type"
       :has-more-older="store.hasMoreOlder"
       :loading-older="store.loadingOlder"
       :loading="store.loadingMessages"
@@ -159,14 +168,14 @@ onUnmounted(() => {
     />
 
     <ChatComposer
-      v-if="store.activeConversation"
+      v-if="target"
       ref="composerRef"
       :disabled="isComposerDisabled"
       disabled-reason="本群已开启全员禁言，仅群主可发言"
       :sending="store.sending"
-      :allow-mentions="store.activeConversation.type !== 'dm'"
+      :allow-mentions="target.type !== 'dm'"
       :candidates="store.mentionCandidates"
-      :maxlength="store.activeConversation.type === 'public' ? 500 : 1000"
+      :maxlength="target.type === 'public' ? 500 : 1000"
       @send="handleSend"
     />
 

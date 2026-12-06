@@ -92,6 +92,7 @@ export interface RequestOptions<T> {
   timeoutMs?: number;
   retries?: number;
   skipUnauthorizedHook?: boolean;
+  anonymous?: boolean;
 }
 
 const errorBodySchema = z.object({ error: z.string().optional() }).passthrough();
@@ -104,6 +105,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
   const fullUrl = path.startsWith('http://') || path.startsWith('https://') ? path : `${baseUrl}${path}`;
   const fetcher = await getPlatformFetch();
 
+  const token = !options.anonymous && new URL(fullUrl).origin === new URL(baseUrl).origin ? authToken : null;
   let attempt = 0;
   while (true) {
     const controller = new AbortController();
@@ -114,8 +116,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
         'X-SJD-Request': '1',
         ...(options.headers ?? {}),
       };
-      if (authToken) {
-        headers['Authorization'] = `Bearer ${authToken}`;
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
       }
       if (options.body !== undefined) {
         headers['Content-Type'] = 'application/json';
@@ -125,6 +127,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
         method,
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        credentials: options.anonymous ? 'omit' : undefined,
         cache: 'no-store',
         signal: controller.signal,
       });
@@ -146,7 +149,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
         const message = errParsed.success && errParsed.data.error
           ? errParsed.data.error
           : `请求失败（HTTP ${response.status}）。`;
-        if (response.status === 401 && !options.skipUnauthorizedHook && unauthorizedHandler) {
+        if (response.status === 401 && token === authToken && !options.skipUnauthorizedHook && unauthorizedHandler) {
           unauthorizedHandler();
         }
         const apiErr = new ApiError(mapStatusToCode(response.status), message, response.status);

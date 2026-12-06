@@ -6,26 +6,22 @@ import {
   Bell,
   BellOff,
   Briefcase,
-  Camera,
   Check,
-  Compass,
   ExternalLink,
   LogOut,
-  MessageSquare,
-  Moon,
   Pin,
   Plus,
   RefreshCw,
   Search,
   Settings2,
-  Sun,
-  Trophy,
   Upload,
-  User,
   Users,
   X,
 } from 'lucide-vue-next';
 import { openPopoutChatWindow, setDesktopWindowMode } from '@/adapters/desktop';
+import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-tooltip/FluidTooltipNav.vue';
+import GlassTabMenuNav from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
+import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
 import CreateGroupDialog from '@/components/chat/CreateGroupDialog.vue';
 import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
@@ -97,14 +93,37 @@ const filteredGroupMembers = computed(() => {
   );
 });
 
-const navItems: Array<{ key: NavTab; label: string }> = [
-  { key: 'messages', label: '消息' },
+const desktopNavItems = computed<DesktopNavItem[]>(() => [
+  { key: 'messages', label: '消息', count: store.totalMessageUnread },
   { key: 'contest', label: '赛事' },
-  { key: 'plaza', label: '广场' },
-  { key: 'moments', label: '朋友圈' },
-  { key: 'contacts', label: '通讯录' },
+  { key: 'plaza', label: '广场', dot: notificationsStore.spaceUnread > 0, dotTestId: 'nav-dot-plaza' },
+  { key: 'moments', label: '朋友圈', dot: notificationsStore.hasUnreadMoments, dotTestId: 'nav-dot-moments' },
+  {
+    key: 'contacts',
+    label: '通讯录',
+    count: contactsStore.pendingCount,
+    badgeTestId: 'nav-badge-contacts',
+    dot: notificationsStore.friendUnread > 0,
+    dotTestId: 'nav-dot-contacts',
+  },
   { key: 'me', label: '我的' },
-];
+]);
+
+const pixelThemeOptions = computed(() => ({
+  checked: theme.resolvedTheme === 'light',
+  sound: false,
+  onCheckedChange: (nextLight: boolean) => {
+    if (nextLight !== (theme.resolvedTheme === 'light')) {
+      void theme.toggleQuickTheme();
+    }
+  },
+}));
+
+function checkUpdateFromMobile(): void {
+  switchTab('me');
+  meSection.value = 'profile';
+  void updaterStore.checkForUpdate(false);
+}
 
 const filteredConversations = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -324,7 +343,7 @@ onMounted(async () => {
     await store.selectConversation(first.key);
   }
   store.startPolling(4000);
-  void updaterStore.checkForUpdate(true);
+  void updaterStore.checkAndAutoApplyOnStartup();
 });
 
 onUnmounted(() => {
@@ -370,16 +389,13 @@ onUnmounted(() => {
           <Briefcase class="size-4" />
           <span class="hidden sm:inline">工作台</span>
         </AppButton>
-        <AppButton
-          variant="ghost"
-          size="sm"
-          :aria-label="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
-          @click="theme.toggleQuickTheme()"
+        <div
+          class="w-[60px] shrink-0"
+          :title="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
+          data-testid="top-theme-toggle"
         >
-          <Sun v-if="theme.resolvedTheme === 'dark'" class="size-4" />
-          <Moon v-else class="size-4" />
-          <span class="hidden md:inline">{{ theme.resolvedTheme === 'dark' ? '浅色' : '暗色' }}</span>
-        </AppButton>
+          <PixelToggle :options="pixelThemeOptions" />
+        </div>
         <AppButton variant="secondary" size="sm" @click="handleLogout">
           <LogOut class="size-4" />
           <span class="hidden sm:inline">退出</span>
@@ -426,59 +442,13 @@ onUnmounted(() => {
 
     <!-- 主体区：桌面三栏（>= 768px） + 移动单栏推入与底部 Tab（< 768px） -->
     <div class="flex min-h-0 flex-1 overflow-hidden">
-      <!-- 桌面左侧导航栏 -->
-      <aside class="hidden md:flex w-20 shrink-0 flex-col items-center justify-between border-r border-line bg-surface py-[var(--space-2)]">
-        <nav class="flex w-full flex-col items-center gap-[var(--space-1)] px-[var(--space-1)]" aria-label="主导航">
-          <button
-            v-for="item in navItems"
-            :key="item.key"
-            type="button"
-            class="relative flex w-full flex-col items-center gap-[var(--space-half)] rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
-            :class="activeTab === item.key ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
-            @click="switchTab(item.key)"
-          >
-            <MessageSquare v-if="item.key === 'messages'" class="size-5" />
-            <Trophy v-else-if="item.key === 'contest'" class="size-5" />
-            <Compass v-else-if="item.key === 'plaza'" class="size-5" />
-            <Camera v-else-if="item.key === 'moments'" class="size-5" />
-            <Users v-else-if="item.key === 'contacts'" class="size-5" />
-            <User v-else class="size-5" />
-            <span>{{ item.label }}</span>
-            <AppBadge
-              v-if="item.key === 'messages' && store.totalMessageUnread > 0"
-              class="absolute top-1 right-1"
-              :count="store.totalMessageUnread"
-            />
-            <AppBadge
-              v-else-if="item.key === 'plaza' && notificationsStore.spaceUnread > 0"
-              variant="dot"
-              class="absolute top-2 right-3"
-              data-testid="nav-dot-plaza"
-            />
-            <AppBadge
-              v-else-if="item.key === 'moments' && notificationsStore.hasUnreadMoments"
-              variant="dot"
-              class="absolute top-2 right-3"
-              data-testid="nav-dot-moments"
-            />
-            <AppBadge
-              v-else-if="item.key === 'contacts' && contactsStore.pendingCount > 0"
-              class="absolute top-1 right-1"
-              :count="contactsStore.pendingCount"
-              data-testid="nav-badge-contacts"
-            />
-            <AppBadge
-              v-else-if="item.key === 'contacts' && notificationsStore.friendUnread > 0"
-              variant="dot"
-              class="absolute top-2 right-3"
-              data-testid="nav-dot-contacts"
-            />
-          </button>
-        </nav>
-        <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3">
-          v{{ updaterStore.currentUiVersion }}
-        </div>
-      </aside>
+      <!-- 桌面左侧流体提示导航栏 -->
+      <FluidTooltipNav
+        :items="desktopNavItems"
+        :active-key="activeTab"
+        :ui-version="updaterStore.currentUiVersion"
+        @select="switchTab"
+      />
 
       <!-- 中间列表栏（广场/朋友圈/通讯录/我的在移动端直达主工作区，消息 Tab 在推入详情后隐藏） -->
       <section
@@ -894,53 +864,22 @@ onUnmounted(() => {
       </main>
     </div>
 
-    <!-- 移动端底部 Tab 栏（< 768px 展示） -->
-    <nav
-      class="flex md:hidden shrink-0 items-center justify-around border-t border-line bg-surface pt-[var(--space-1)] pb-[calc(var(--space-1)+env(safe-area-inset-bottom))]"
-      aria-label="底部导航"
-    >
-      <button
-        v-for="item in navItems"
-        :key="item.key"
-        type="button"
-        class="relative flex flex-1 flex-col items-center gap-[var(--space-half)] py-[var(--space-half)] text-[length:var(--text-xs)] font-medium cursor-pointer"
-        :class="activeTab === item.key ? 'text-accent' : 'text-ink-2'"
-        @click="switchTab(item.key)"
-      >
-        <MessageSquare v-if="item.key === 'messages'" class="size-5" />
-        <Trophy v-else-if="item.key === 'contest'" class="size-5" />
-        <Compass v-else-if="item.key === 'plaza'" class="size-5" />
-        <Camera v-else-if="item.key === 'moments'" class="size-5" />
-        <Users v-else-if="item.key === 'contacts'" class="size-5" />
-        <User v-else class="size-5" />
-        <span>{{ item.label }}</span>
-        <AppBadge
-          v-if="item.key === 'messages' && store.totalMessageUnread > 0"
-          class="absolute top-0 right-4"
-          :count="store.totalMessageUnread"
-        />
-        <AppBadge
-          v-else-if="item.key === 'plaza' && notificationsStore.spaceUnread > 0"
-          variant="dot"
-          class="absolute top-1 right-5"
-        />
-        <AppBadge
-          v-else-if="item.key === 'moments' && notificationsStore.hasUnreadMoments"
-          variant="dot"
-          class="absolute top-1 right-5"
-        />
-        <AppBadge
-          v-else-if="item.key === 'contacts' && contactsStore.pendingCount > 0"
-          class="absolute top-0 right-4"
-          :count="contactsStore.pendingCount"
-        />
-        <AppBadge
-          v-else-if="item.key === 'contacts' && notificationsStore.friendUnread > 0"
-          variant="dot"
-          class="absolute top-1 right-5"
-        />
-      </button>
-    </nav>
+    <!-- 移动端玻璃底栏 + 展开六宫格菜单（< 768px 展示） -->
+    <GlassTabMenuNav
+      :active-tab="activeTab"
+      :message-unread="store.totalMessageUnread"
+      :plaza-dot="notificationsStore.spaceUnread > 0"
+      :moments-dot="notificationsStore.hasUnreadMoments"
+      :contacts-pending="contactsStore.pendingCount"
+      :contacts-dot="notificationsStore.friendUnread > 0"
+      :is-dark="theme.resolvedTheme === 'dark'"
+      :has-update="updaterStore.available !== 'none'"
+      @select-tab="switchTab"
+      @open-workstation="openWorkstationShortcut"
+      @create-group="createGroupOpen = true"
+      @toggle-theme="theme.toggleQuickTheme()"
+      @check-update="checkUpdateFromMobile"
+    />
 
     <!-- 发起群聊弹窗 & 群详情抽屉 -->
     <CreateGroupDialog

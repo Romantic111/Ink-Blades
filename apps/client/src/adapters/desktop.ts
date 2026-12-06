@@ -99,11 +99,11 @@ export async function setAutostartEnabled(enabled: boolean): Promise<boolean> {
 }
 
 /** 切换主窗口到远程 /client-hot/ 热更新 UI（Windows 与 Android 通用） */
-export async function applyClientHotUpdate(fullUrl: string): Promise<boolean> {
+export async function applyClientHotUpdate(fullUrl: string, hash: string): Promise<boolean> {
   if (isTauri()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('apply_hot_update', { url: fullUrl });
+      await invoke('apply_hot_update', { url: fullUrl, hash });
       return true;
     } catch {
       return false;

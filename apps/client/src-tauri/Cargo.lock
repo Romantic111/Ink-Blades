@@ -1817,10 +1817,11 @@ dependencies = [
 
 [[package]]
 name = "ink-blades-client"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -1828,6 +1829,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-store",
+ "tempfile",
 ]
 
 [[package]]

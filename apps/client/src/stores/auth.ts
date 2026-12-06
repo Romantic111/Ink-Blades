@@ -82,6 +82,11 @@ export const useAuthStore = defineStore('auth', () => {
   async function updateServerUrl(url: string): Promise<void> {
     const clean = url.trim().replace(/\/+$/, '');
     if (!clean) return;
+    const next = new URL(clean);
+    if (!['https:', 'http:'].includes(next.protocol) || next.username || next.password) {
+      throw new Error('请输入有效的 HTTP 或 HTTPS 服务地址。');
+    }
+    if (new URL(serverUrl.value).origin !== next.origin) await clearLocalAuth();
     serverUrl.value = clean;
     setApiBaseUrl(clean);
     await setStoredItem(SERVER_URL_KEY, clean);
@@ -94,6 +99,7 @@ export const useAuthStore = defineStore('auth', () => {
       const savedUrl = await getStoredItem(SERVER_URL_KEY);
       if (savedUrl) {
         if (isTauri() && savedUrl === 'http://127.0.0.1:8765') {
+          await clearLocalAuth();
           await updateServerUrl(DEFAULT_SERVER_URL);
         } else {
           serverUrl.value = savedUrl;

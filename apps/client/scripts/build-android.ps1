@@ -1,10 +1,18 @@
 ﻿param(
-    [string] $Keystore,
-    [string] $KeyAlias,
-    [string] $KeystorePass = 'android'
+    [string] $Keystore = $env:INK_ANDROID_KEYSTORE,
+    [string] $KeyAlias = $env:INK_ANDROID_KEY_ALIAS,
+    [string] $KeystorePass = $env:INK_ANDROID_KEYSTORE_PASS,
+    [switch] $TestSigning
 )
 
 $ErrorActionPreference = 'Stop'
+if ($TestSigning -and $Keystore) { throw '测试签名与发布签名不能同时指定。' }
+if (-not $TestSigning) {
+    if (-not $Keystore -or -not $KeyAlias -or -not (Test-Path -LiteralPath $Keystore -PathType Leaf)) {
+        throw '发布 APK 需要既有签名证书和别名。请设置 INK_ANDROID_KEYSTORE 与 INK_ANDROID_KEY_ALIAS。仅测试时使用 -TestSigning。'
+    }
+    $Keystore = (Resolve-Path -LiteralPath $Keystore).Path
+}
 $clientDir = Split-Path $PSScriptRoot
 Set-Location $clientDir
 
@@ -85,10 +93,7 @@ $unsignedApk = Join-Path $apkDir 'app-universal-release-unsigned.apk'
 $signedApk = Join-Path $apkDir 'app-universal-release-signed.apk'
 $releaseApk = Join-Path $apkDir 'app-universal-release.apk'
 
-if (Test-Path $releaseApk) {
-    Write-Output "Signed APK ready: $releaseApk"
-    return
-}
+if (!(Test-Path $unsignedApk) -and (Test-Path $releaseApk)) { $unsignedApk = $releaseApk }
 if (-not (Test-Path $unsignedApk)) {
     throw "未找到产物 APK：$unsignedApk"
 }
@@ -103,8 +108,15 @@ if ($LASTEXITCODE -ne 0) { throw 'zipalign failed.' }
 
 if ($Keystore) {
     if (-not $KeyAlias) { throw 'Specify -KeyAlias when -Keystore is set.' }
-    & $apksigner sign --ks $Keystore --ks-key-alias $KeyAlias --ks-pass "pass:$KeystorePass" --out $signedApk $alignedApk
+    $passArgs = @()
+    if ($KeystorePass) {
+        $env:INK_APKSIGNER_PASSWORD = $KeystorePass
+        $passArgs = @('--ks-pass', 'env:INK_APKSIGNER_PASSWORD')
+    }
+    try { & $apksigner sign --ks $Keystore --ks-key-alias $KeyAlias @passArgs --out $signedApk $alignedApk }
+    finally { Remove-Item Env:INK_APKSIGNER_PASSWORD -ErrorAction SilentlyContinue }
 } else {
+    $signedApk = Join-Path $apkDir 'app-universal-test-signed.apk'
     $debugKeystore = Join-Path $clientDir 'src-tauri\gen\android\debug.keystore'
     if (-not (Test-Path $debugKeystore)) {
         & "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore $debugKeystore -storepass android -keypass android `

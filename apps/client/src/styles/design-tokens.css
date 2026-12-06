@@ -81,6 +81,10 @@
   --shadow-md: 0 4px 12px color-mix(in oklab, var(--ink-1) 10%, transparent);
   --shadow-lg: 0 12px 28px color-mix(in oklab, var(--ink-1) 14%, transparent);
 
+  /* LeiBox 像素日夜开关辅助渐变色 Token */
+  --pixel-toggle-rim: color-mix(in oklab, white 18%, transparent);
+  --pixel-toggle-sun-shadow: #fff0d9;
+
   /* 字体与原生表单强调色 */
   --font-sans: 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;

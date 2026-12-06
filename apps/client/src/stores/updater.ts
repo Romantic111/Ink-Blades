@@ -7,11 +7,15 @@ import {
 } from '@/adapters/desktop';
 import { getApiBaseUrl, getPlatformFetch } from '@/adapters/http';
 import { getStoredItem, removeStoredItem, setStoredItem } from '@/adapters/storage';
+import { isTauri } from '@/adapters/runtime';
+import { getVersion } from '@tauri-apps/api/app';
 import { platformApi } from '@/api/client';
 import type { ClientUpdateInfo } from '@/api/schemas';
 
 const HOT_UI_VERSION_KEY = 'ink-blades-hot-ui-version';
 const HOT_UI_HASH_KEY = 'ink-blades-hot-ui-hash';
+const HOT_AUTO_ATTEMPTED_KEY = 'ink-blades-hot-auto-attempted-hash';
+const attemptedAutoHashes = new Set<string>();
 
 /** 比较形如 1.0.1 的三段式版本号，a > b 返回 1，a < b 返回 -1，相等返回 0 */
 export function compareSemver(a: string, b: string): number {
@@ -30,9 +34,10 @@ export function compareSemver(a: string, b: string): number {
 export type UpdateKind = 'none' | 'hot' | 'native';
 
 export const useUpdaterStore = defineStore('updater', () => {
-  const nativeVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.1';
+  const uiVersion = __APP_VERSION__;
+  const nativeVersion = ref(isTauri() ? '' : uiVersion);
   const isRunningHotUi = computed(
-    () => typeof window !== 'undefined' && window.location.pathname.includes('/client-hot/')
+    () => typeof window !== 'undefined' && /^\/(?:client-hot|_ink)\//.test(window.location.pathname)
   );
 
   const hotUiVersion = ref('');
@@ -45,7 +50,7 @@ export const useUpdaterStore = defineStore('updater', () => {
   const statusMessage = ref('');
 
   const currentUiVersion = computed(() =>
-    isRunningHotUi.value && hotUiVersion.value ? hotUiVersion.value : nativeVersion
+    uiVersion
   );
 
   async function loadStoredHotState(): Promise<void> {
@@ -62,12 +67,13 @@ export const useUpdaterStore = defineStore('updater', () => {
     checking.value = true;
     if (!silent) statusMessage.value = '';
     try {
+      if (isTauri()) nativeVersion.value = await getVersion();
       await loadStoredHotState();
       const info = await platformApi.getClientUpdate();
       remoteInfo.value = info;
 
       // 原生壳低于服务端要求最低版本时，提示下载安装新版安装包
-      if (compareSemver(info.minNativeVersion, nativeVersion) > 0) {
+      if (compareSemver(info.minNativeVersion, nativeVersion.value) > 0) {
         available.value = 'native';
         dismissedBanner.value = false;
         if (!silent) {
@@ -83,7 +89,7 @@ export const useUpdaterStore = defineStore('updater', () => {
           Boolean(info.hotUpdate.hash) &&
           (isRunningHotUi.value
             ? info.hotUpdate.hash !== hotUiHash.value
-            : info.hotUpdate.uiVersion !== nativeVersion || Boolean(hotUiHash.value && info.hotUpdate.hash !== hotUiHash.value));
+            : info.hotUpdate.uiVersion !== uiVersion || Boolean(hotUiHash.value && info.hotUpdate.hash !== hotUiHash.value));
 
         if (newerVersion || hashChanged) {
           available.value = 'hot';
@@ -122,12 +128,16 @@ export const useUpdaterStore = defineStore('updater', () => {
       const targetUrl = info.hotUpdate.entryUrl.startsWith('http')
         ? info.hotUpdate.entryUrl
         : `${base}${info.hotUpdate.entryUrl}`;
-      const fetcher = await getPlatformFetch();
-      const probe = await fetcher(targetUrl, { method: 'GET', cache: 'no-store' });
-      if (!probe.ok) {
-        throw new Error(`热更新包暂不可用（HTTP ${probe.status}）`);
+      if (!isTauri()) {
+        const fetcher = await getPlatformFetch();
+        const probe = await fetcher(targetUrl, { method: 'GET', cache: 'no-store' });
+        if (!probe.ok) {
+          throw new Error(`热更新包暂不可用（HTTP ${probe.status}）`);
+        }
       }
 
+      const installed = await applyClientHotUpdate(targetUrl, info.hotUpdate.hash);
+      if (!installed) throw new Error('热更新安装失败，当前界面仍可使用。');
       await Promise.all([
         setStoredItem(HOT_UI_VERSION_KEY, info.hotUpdate.uiVersion),
         setStoredItem(HOT_UI_HASH_KEY, info.hotUpdate.hash),
@@ -135,9 +145,8 @@ export const useUpdaterStore = defineStore('updater', () => {
       hotUiVersion.value = info.hotUpdate.uiVersion;
       hotUiHash.value = info.hotUpdate.hash;
 
-      const navigated = await applyClientHotUpdate(targetUrl);
-      if (!navigated) {
-        throw new Error('热更新地址未通过客户端安全校验。');
+      if (isTauri() && typeof window?.location?.replace === 'function') {
+        window.location.replace('/index.html' + window.location.hash);
       }
       return true;
     } catch (err) {
@@ -150,6 +159,10 @@ export const useUpdaterStore = defineStore('updater', () => {
 
   /** 回退到安装包内嵌的本地 UI */
   async function resetToBundled(): Promise<void> {
+    if (isTauri() && !await resetClientToBundledUi()) {
+      statusMessage.value = '回退失败，请重试。';
+      return;
+    }
     await Promise.all([
       removeStoredItem(HOT_UI_VERSION_KEY),
       removeStoredItem(HOT_UI_HASH_KEY),
@@ -157,7 +170,36 @@ export const useUpdaterStore = defineStore('updater', () => {
     hotUiVersion.value = '';
     hotUiHash.value = '';
     available.value = 'none';
-    await resetClientToBundledUi();
+    if (!isTauri()) await resetClientToBundledUi();
+  }
+
+  /** 启动静默检查并在存在有效热更新时自动无感应用（同一 hash 仅尝试一次防循环） */
+  async function checkAndAutoApplyOnStartup(): Promise<UpdateKind> {
+    const kind = await checkForUpdate(true);
+    if (kind !== 'hot' || !isTauri()) return kind;
+    const hash = remoteInfo.value?.hotUpdate.hash || '';
+    if (!hash) return kind;
+
+    let attempted = attemptedAutoHashes.has(hash);
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage?.getItem(HOT_AUTO_ATTEMPTED_KEY) === hash) {
+        attempted = true;
+      }
+    } catch {
+      // 忽略受限存储环境
+    }
+    if (attempted) return kind;
+
+    attemptedAutoHashes.add(hash);
+    try {
+      if (typeof window !== 'undefined') {
+        window.sessionStorage?.setItem(HOT_AUTO_ATTEMPTED_KEY, hash);
+      }
+    } catch {
+      // 忽略受限存储环境
+    }
+    await applyHotUpdateNow();
+    return kind;
   }
 
   function downloadNativeUpdate(): void {
@@ -186,6 +228,7 @@ export const useUpdaterStore = defineStore('updater', () => {
     available,
     statusMessage,
     checkForUpdate,
+    checkAndAutoApplyOnStartup,
     applyHotUpdateNow,
     resetToBundled,
     downloadNativeUpdate,

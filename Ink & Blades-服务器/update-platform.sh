@@ -29,6 +29,9 @@ mkdir "$backup/program"
 for file in "${files[@]}"; do
   if [[ -e "$app_dir/$file" ]]; then cp -a -- "$app_dir/$file" "$backup/program/"; fi
 done
+if [[ -d "$app_dir/client-hot" ]]; then
+  cp -a -- "$app_dir/client-hot" "$backup/program/client-hot"
+fi
 systemctl stop "$service"
 
 restore_program() {
@@ -37,6 +40,12 @@ restore_program() {
   for file in "${files[@]}"; do
     if [[ -e "$backup/program/$file" ]]; then cp -a -- "$backup/program/$file" "$app_dir/"; else rm -f -- "$app_dir/$file"; fi
   done
+  if [[ -d "$backup/program/client-hot" ]]; then
+    rm -rf -- "$app_dir/client-hot"
+    cp -a -- "$backup/program/client-hot" "$app_dir/client-hot"
+  else
+    rm -rf -- "$app_dir/client-hot"
+  fi
   if [[ -f "$backup/data/competition.sqlite" ]]; then
     for file in competition.sqlite competition.sqlite-wal competition.sqlite-shm; do
       if [[ -e "$data_dir/$file" ]]; then mv -- "$data_dir/$file" "$backup/failed-$file"; fi
@@ -55,6 +64,7 @@ done
 if [[ -d "$source_dir/client-hot" ]]; then
   rm -rf -- "$app_dir/client-hot"
   cp -a -- "$source_dir/client-hot" "$app_dir/client-hot"
+  chmod -R a+rX -- "$app_dir/client-hot"
 fi
 systemctl start "$service"
 healthy=false

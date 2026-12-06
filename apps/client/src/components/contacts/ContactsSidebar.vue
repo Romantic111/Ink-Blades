@@ -15,8 +15,10 @@ import {
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useContactsStore, type ContactsSection } from '@/stores/contacts';
+import { useNotificationsStore } from '@/stores/notifications';
 
 const store = useContactsStore();
+const notifications = useNotificationsStore();
 
 const newCategoryName = ref('');
 const showNewCategory = ref(false);
@@ -118,6 +120,10 @@ async function handleRenameCategory(catId: number): Promise<void> {
           <AppBadge
             v-if="sec.key === 'requests' && store.pendingCount > 0"
             :count="store.pendingCount"
+          />
+          <AppBadge
+            v-else-if="sec.key === 'requests' && notifications.friendUnread > 0"
+            variant="dot"
           />
           <AppBadge
             v-else-if="sec.key === 'friends'"

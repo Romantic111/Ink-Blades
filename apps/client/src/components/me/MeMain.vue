@@ -13,14 +13,12 @@ import {
   Sun,
   Trash2,
 } from 'lucide-vue-next';
-import NotificationsList from '@/components/notifications/NotificationsList.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { platformApi } from '@/api/client';
-import type { FeedPost, NotificationItem, UserProfile } from '@/api/schemas';
+import type { FeedPost, UserProfile } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
-import { useNotificationsStore } from '@/stores/notifications';
 import { useThemeStore, type ThemePreference } from '@/stores/theme';
 import { compressImageToAvatarPng } from '@/utils/imageCompress';
 import type { MeSection } from './MeSidebar.vue';
@@ -33,12 +31,10 @@ const emit = defineEmits<{
   'update:section': [value: MeSection];
   logout: [];
   openPlaza: [scope: 'blog' | 'bookmarks'];
-  navigateNotification: [item: NotificationItem];
 }>();
 
 const auth = useAuthStore();
 const theme = useThemeStore();
-const notifications = useNotificationsStore();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const profile = ref<UserProfile | null>(null);
@@ -85,7 +81,6 @@ const themeOptions: Array<{ key: ThemePreference; label: string }> = [
 
 const mobileSections: Array<{ key: MeSection; label: string }> = [
   { key: 'profile', label: '资料设置' },
-  { key: 'notifications', label: '通知中心' },
   { key: 'my-posts', label: '我的动态' },
 ];
 
@@ -158,9 +153,7 @@ async function handleClearAvatar(): Promise<void> {
 watch(
   () => [props.section, postSubTab.value] as const,
   ([sec]) => {
-    if (sec === 'notifications') {
-      void notifications.loadNotifications();
-    } else if (sec === 'my-posts') {
+    if (sec === 'my-posts') {
       void loadMyPosts();
     }
   }
@@ -168,9 +161,7 @@ watch(
 
 onMounted(() => {
   void loadOverview();
-  if (props.section === 'notifications') {
-    void notifications.loadNotifications();
-  } else if (props.section === 'my-posts') {
+  if (props.section === 'my-posts') {
     void loadMyPosts();
   }
 });
@@ -181,8 +172,7 @@ onMounted(() => {
     <!-- 顶部栏 -->
     <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
-        <template v-if="section === 'notifications'">通知中心</template>
-        <template v-else-if="section === 'my-posts'">我的动态与收藏</template>
+        <template v-if="section === 'my-posts'">我的动态与收藏</template>
         <template v-else>个人中心与设置</template>
       </h2>
 
@@ -191,7 +181,7 @@ onMounted(() => {
         size="sm"
         aria-label="刷新个人资料"
         :loading="loadingOverview"
-        @click="loadOverview(); notifications.loadNotifications()"
+        @click="loadOverview()"
       >
         <RefreshCw class="size-4" />
       </AppButton>
@@ -208,7 +198,6 @@ onMounted(() => {
         @click="emit('update:section', item.key)"
       >
         <span>{{ item.label }}</span>
-        <AppBadge v-if="item.key === 'notifications' && notifications.unread > 0" :count="notifications.unread" />
       </button>
     </div>
 
@@ -357,15 +346,7 @@ onMounted(() => {
           </section>
         </template>
 
-        <!-- 2. 嵌入式通知中心 -->
-        <section
-          v-else-if="section === 'notifications'"
-          class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm"
-        >
-          <NotificationsList @navigate="emit('navigateNotification', $event)" />
-        </section>
-
-        <!-- 3. 我的动态与收藏 -->
+        <!-- 2. 我的动态与收藏 -->
         <section v-else class="space-y-[var(--space-2)]">
           <div class="flex flex-wrap items-center justify-between gap-[var(--space-1)]">
             <div class="flex items-center gap-1">

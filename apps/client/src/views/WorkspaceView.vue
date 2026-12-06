@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
-  Bell,
   BellOff,
   Camera,
   Check,
@@ -31,7 +30,6 @@ import MeMain from '@/components/me/MeMain.vue';
 import MeSidebar, { type MeSection } from '@/components/me/MeSidebar.vue';
 import MomentsMain from '@/components/moments/MomentsMain.vue';
 import MomentsSidebar from '@/components/moments/MomentsSidebar.vue';
-import NotificationsDrawer from '@/components/notifications/NotificationsDrawer.vue';
 import PlazaMain from '@/components/plaza/PlazaMain.vue';
 import PlazaSidebar from '@/components/plaza/PlazaSidebar.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
@@ -39,8 +37,6 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppListItem from '@/components/ui/AppListItem.vue';
-import { platformApi } from '@/api/client';
-import type { NotificationItem } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { useContactsStore } from '@/stores/contacts';
 import {
@@ -70,7 +66,6 @@ const searchQuery = ref('');
 const mobileDetailOpen = ref(false);
 const createGroupOpen = ref(false);
 const groupDrawerOpen = ref(false);
-const notificationsOpen = ref(false);
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 const plazaMainRef = ref<InstanceType<typeof PlazaMain> | null>(null);
 const momentsMainRef = ref<InstanceType<typeof MomentsMain> | null>(null);
@@ -119,8 +114,14 @@ function switchTab(tab: NavTab): void {
   mobileDetailOpen.value = false;
   if (tab === 'contacts') {
     void contactsStore.loadContacts();
-  } else if (tab === 'me') {
-    void notificationsStore.loadNotifications();
+  } else if (tab === 'moments') {
+    void momentsStore.loadSummary().then(() => {
+      const latest = Math.max(0, ...momentsStore.friendSummaries.map((f) => f.latestPosted ?? 0));
+      notificationsStore.syncLatestMoment(latest);
+      void notificationsStore.markMomentsSeen(latest);
+    });
+  } else if (tab === 'plaza' && notificationsStore.spaceUnread > 0) {
+    void notificationsStore.loadNotifications('space');
   }
 }
 
@@ -140,54 +141,13 @@ async function openFriendMoments(uid: number): Promise<void> {
   activeTab.value = 'moments';
   mobileDetailOpen.value = false;
   await momentsStore.selectFilter('friend', uid);
+  await notificationsStore.markMomentsSeen();
 }
 
 async function openPlazaScope(scope: 'blog' | 'bookmarks'): Promise<void> {
   activeTab.value = 'plaza';
   mobileDetailOpen.value = false;
   await plazaStore.selectChannel(scope);
-}
-
-async function handleNotificationNavigate(item: NotificationItem): Promise<void> {
-  if (item.kind === 'dm') {
-    await openDmConversation(item.actorUid);
-    return;
-  }
-  if (item.kind === 'friend_req') {
-    activeTab.value = 'contacts';
-    contactsStore.activeSection = 'requests';
-    contactsStore.closeProfile();
-    await contactsStore.loadContacts();
-    return;
-  }
-  if (item.kind === 'friend_ok') {
-    await openDmConversation(item.actorUid);
-    return;
-  }
-  if (item.kind === 'follow') {
-    activeTab.value = 'contacts';
-    await contactsStore.loadProfile(item.actorUid);
-    return;
-  }
-  if (item.targetId) {
-    try {
-      const res = await platformApi.getFeedPost(item.targetId);
-      if (res.post.scope === 'friends') {
-        activeTab.value = 'moments';
-        await momentsStore.loadTimeline();
-        return;
-      }
-      activeTab.value = 'plaza';
-      plazaStore.channel = 'blog';
-      plazaStore.closeColumnDetail();
-      plazaStore.posts = [res.post];
-      plazaStore.hasMore = false;
-      return;
-    } catch {
-      // 目标可能已删除，回退到公开广场
-    }
-  }
-  activeTab.value = 'plaza';
 }
 
 async function handleSend(payload: { text: string; mentionUids: number[] }): Promise<void> {
@@ -234,10 +194,11 @@ async function handleLogout(): Promise<void> {
 }
 
 watch(
-  () => store.counts.unread,
-  (nextUnread) => {
-    notificationsStore.unread = nextUnread;
-  }
+  () => store.counts,
+  (nextCounts) => {
+    notificationsStore.syncFromCounts(nextCounts);
+  },
+  { deep: true }
 );
 
 onMounted(async () => {
@@ -245,7 +206,11 @@ onMounted(async () => {
     store.loadConversations(),
     contactsStore.loadContacts(),
     notificationsStore.loadNotifications(),
+    momentsStore.loadSummary(),
   ]);
+  const latestMoment = Math.max(0, ...momentsStore.friendSummaries.map((f) => f.latestPosted ?? 0));
+  notificationsStore.syncLatestMoment(latestMoment);
+
   const first = store.conversations[0];
   if (first && !store.activeKey) {
     await store.selectConversation(first.key);
@@ -287,20 +252,6 @@ onUnmounted(() => {
       </div>
 
       <div class="flex items-center gap-[var(--space-1)]">
-        <button
-          type="button"
-          class="relative inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-[length:var(--text-sm)] font-medium text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
-          aria-label="打开通知中心"
-          data-testid="header-notifications-btn"
-          @click="notificationsOpen = true"
-        >
-          <Bell class="size-4" />
-          <span class="hidden md:inline">通知</span>
-          <AppBadge
-            v-if="notificationsStore.unread > 0"
-            :count="notificationsStore.unread"
-          />
-        </button>
         <AppButton
           variant="ghost"
           size="sm"
@@ -343,14 +294,28 @@ onUnmounted(() => {
               :count="store.totalMessageUnread"
             />
             <AppBadge
+              v-else-if="item.key === 'plaza' && notificationsStore.spaceUnread > 0"
+              variant="dot"
+              class="absolute top-2 right-3"
+              data-testid="nav-dot-plaza"
+            />
+            <AppBadge
+              v-else-if="item.key === 'moments' && notificationsStore.hasUnreadMoments"
+              variant="dot"
+              class="absolute top-2 right-3"
+              data-testid="nav-dot-moments"
+            />
+            <AppBadge
               v-else-if="item.key === 'contacts' && contactsStore.pendingCount > 0"
               class="absolute top-1 right-1"
               :count="contactsStore.pendingCount"
+              data-testid="nav-badge-contacts"
             />
             <AppBadge
-              v-else-if="item.key === 'me' && notificationsStore.unread > 0"
-              class="absolute top-1 right-1"
-              :count="notificationsStore.unread"
+              v-else-if="item.key === 'contacts' && notificationsStore.friendUnread > 0"
+              variant="dot"
+              class="absolute top-2 right-3"
+              data-testid="nav-dot-contacts"
             />
           </button>
         </nav>
@@ -646,13 +611,12 @@ onUnmounted(() => {
           @open-create-group="createGroupOpen = true"
         />
 
-        <!-- 我的 / 个人中心与嵌入式通知中心 -->
+        <!-- 我的 / 个人中心 -->
         <MeMain
           v-else-if="activeTab === 'me'"
           v-model:section="meSection"
           @logout="handleLogout"
           @open-plaza="openPlazaScope"
-          @navigate-notification="handleNotificationNavigate"
         />
 
         <!-- 空态 -->
@@ -693,23 +657,27 @@ onUnmounted(() => {
           :count="store.totalMessageUnread"
         />
         <AppBadge
+          v-else-if="item.key === 'plaza' && notificationsStore.spaceUnread > 0"
+          variant="dot"
+          class="absolute top-1 right-5"
+        />
+        <AppBadge
+          v-else-if="item.key === 'moments' && notificationsStore.hasUnreadMoments"
+          variant="dot"
+          class="absolute top-1 right-5"
+        />
+        <AppBadge
           v-else-if="item.key === 'contacts' && contactsStore.pendingCount > 0"
           class="absolute top-0 right-4"
           :count="contactsStore.pendingCount"
         />
         <AppBadge
-          v-else-if="item.key === 'me' && notificationsStore.unread > 0"
-          class="absolute top-0 right-4"
-          :count="notificationsStore.unread"
+          v-else-if="item.key === 'contacts' && notificationsStore.friendUnread > 0"
+          variant="dot"
+          class="absolute top-1 right-5"
         />
       </button>
     </nav>
-
-    <!-- 全局通知中心抽屉 -->
-    <NotificationsDrawer
-      v-model:open="notificationsOpen"
-      @navigate="handleNotificationNavigate"
-    />
 
     <!-- 发起群聊弹窗 & 群详情抽屉 -->
     <CreateGroupDialog

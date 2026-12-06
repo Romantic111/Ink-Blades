@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Lock, Plus, RefreshCw, Search, User, Users } from 'lucide-vue-next';
+import { Plus, RefreshCw, Search, User, Users } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -49,17 +49,6 @@ function handleSearch(): void {
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-2)]">
-      <!-- 隐私作用域说明卡片 -->
-      <div class="rounded-[var(--radius-md)] border border-line bg-canvas p-[var(--space-2)] space-y-1">
-        <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-accent">
-          <Lock class="size-3.5" />
-          <span>私人空间 · 仅双向好友</span>
-        </div>
-        <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
-          已连接 {{ store.friendCount }} 位双向好友，与公开广场完全隔离，不可转发扩散。
-        </p>
-      </div>
-
       <!-- 视角筛选 -->
       <section class="space-y-0.5">
         <button

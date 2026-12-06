@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import {
   ArrowLeft,
   Camera,
@@ -17,6 +17,7 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useContactsStore, type ContactsSection } from '@/stores/contacts';
+import { useNotificationsStore } from '@/stores/notifications';
 
 const emit = defineEmits<{
   openDm: [uid: number];
@@ -26,6 +27,7 @@ const emit = defineEmits<{
 }>();
 
 const store = useContactsStore();
+const notifications = useNotificationsStore();
 const directUidInput = ref('');
 const actionMessage = ref('');
 const confirmRemoveUid = ref<number | null>(null);
@@ -79,6 +81,21 @@ async function handleFriendCategoryChange(uid: number, event: Event): Promise<vo
   const val = (event.target as HTMLSelectElement).value;
   await store.moveFriendCategory(uid, val ? Number(val) : null);
 }
+
+watch(
+  () => store.activeSection,
+  (sec) => {
+    if (sec === 'requests' && notifications.friendUnread > 0) {
+      void notifications.markCategoryRead('friend');
+    }
+  }
+);
+
+onMounted(() => {
+  if (store.activeSection === 'requests' && notifications.friendUnread > 0) {
+    void notifications.markCategoryRead('friend');
+  }
+});
 </script>
 
 <template>
@@ -145,6 +162,7 @@ async function handleFriendCategoryChange(uid: number, event: Event): Promise<vo
       >
         <span>{{ sec.label }}</span>
         <AppBadge v-if="sec.key === 'requests' && store.pendingCount > 0" :count="store.pendingCount" />
+        <AppBadge v-else-if="sec.key === 'requests' && notifications.friendUnread > 0" variant="dot" />
       </button>
     </div>
 

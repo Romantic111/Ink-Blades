@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { Bell, BookmarkCheck, User } from 'lucide-vue-next';
+import { BookmarkCheck, User } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import { useAuthStore } from '@/stores/auth';
-import { useNotificationsStore } from '@/stores/notifications';
 
-export type MeSection = 'profile' | 'notifications' | 'my-posts';
+export type MeSection = 'profile' | 'my-posts';
 
 defineProps<{
   section: MeSection;
@@ -16,11 +15,9 @@ const emit = defineEmits<{
 }>();
 
 const auth = useAuthStore();
-const notifications = useNotificationsStore();
 
 const items: Array<{ key: MeSection; label: string }> = [
   { key: 'profile', label: '个人资料与设置' },
-  { key: 'notifications', label: '通知中心' },
   { key: 'my-posts', label: '我的动态与收藏' },
 ];
 </script>
@@ -54,21 +51,14 @@ const items: Array<{ key: MeSection; label: string }> = [
         v-for="item in items"
         :key="item.key"
         type="button"
-        class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
+        class="flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
         :class="section === item.key ? 'bg-accent-soft text-accent' : 'text-ink-1 hover:bg-subtle'"
         :data-testid="`me-nav-${item.key}`"
         @click="emit('update:section', item.key)"
       >
-        <span class="flex items-center gap-[var(--space-1)]">
-          <User v-if="item.key === 'profile'" class="size-4 shrink-0" />
-          <Bell v-else-if="item.key === 'notifications'" class="size-4 shrink-0" />
-          <BookmarkCheck v-else class="size-4 shrink-0" />
-          <span>{{ item.label }}</span>
-        </span>
-        <AppBadge
-          v-if="item.key === 'notifications' && notifications.unread > 0"
-          :count="notifications.unread"
-        />
+        <User v-if="item.key === 'profile'" class="size-4 shrink-0" />
+        <BookmarkCheck v-else class="size-4 shrink-0" />
+        <span>{{ item.label }}</span>
       </button>
     </nav>
   </div>

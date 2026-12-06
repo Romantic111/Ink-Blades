@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { Flame, Hash, PenSquare, RefreshCw, Sparkles, X } from 'lucide-vue-next';
+import { Bell, Flame, Hash, PenSquare, RefreshCw, Sparkles, X } from 'lucide-vue-next';
+import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import ColumnsView from './ColumnsView.vue';
@@ -8,13 +9,17 @@ import PlazaPostCard from './PlazaPostCard.vue';
 import PostComposerDialog from './PostComposerDialog.vue';
 import ReportDialog from './ReportDialog.vue';
 import RepostDialog from './RepostDialog.vue';
-import type { FeedPost } from '@/api/schemas';
+import type { FeedPost, NotificationItem } from '@/api/schemas';
 import { platformApi } from '@/api/client';
+import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore, type PlazaChannel } from '@/stores/plaza';
 
 const store = usePlazaStore();
+const notifications = useNotificationsStore();
 
 const composerOpen = ref(false);
+const showSpaceUpdates = ref(false);
+const spaceUpdateItems = ref<NotificationItem[]>([]);
 const repostSource = ref<FeedPost | null>(null);
 const repostOpen = ref(false);
 const reportTarget = ref<{ targetType: 'post' | 'comment'; targetId: number; preview: string } | null>(null);
@@ -72,6 +77,29 @@ function openLightbox(src: string): void {
 
 function closeLightbox(): void {
   lightboxRef.value?.close();
+}
+
+function spaceKindText(kind: NotificationItem['kind']): string {
+  if (kind === 'like') return '赞了你的动态';
+  if (kind === 'comment') return '评论了你的动态';
+  if (kind === 'reply') return '回复了你';
+  if (kind === 'follow') return '关注了你';
+  return '新互动';
+}
+
+async function handleOpenSpaceUpdates(): Promise<void> {
+  if (showSpaceUpdates.value) {
+    showSpaceUpdates.value = false;
+    return;
+  }
+  await notifications.loadNotifications('space');
+  spaceUpdateItems.value = notifications.items.filter(
+    (n) => !n.read && ['like', 'comment', 'reply', 'follow'].includes(n.kind)
+  );
+  showSpaceUpdates.value = true;
+  if (notifications.spaceUnread > 0) {
+    await notifications.markCategoryRead('space');
+  }
 }
 
 onMounted(async () => {
@@ -220,6 +248,52 @@ defineExpose({ openComposer });
         >
           {{ store.feedError }}
         </p>
+
+        <!-- 微信/QQ 式动态新互动居中气泡（有新赞/评/关注时出现，点击查看后消除广场红点） -->
+        <div v-if="notifications.spaceUnread > 0" class="flex justify-center">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border border-accent bg-accent-soft px-[var(--space-2)] py-1 text-[length:var(--text-xs)] font-medium text-accent shadow-sm hover:opacity-90 cursor-pointer"
+            data-testid="plaza-new-interactions-pill"
+            @click="handleOpenSpaceUpdates"
+          >
+            <Bell class="size-3.5" />
+            <span>{{ notifications.spaceUnread }} 条新互动 · 点击查看</span>
+          </button>
+        </div>
+
+        <div
+          v-if="showSpaceUpdates"
+          class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-1)]"
+          data-testid="plaza-interactions-panel"
+        >
+          <div class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
+            <span class="font-semibold text-ink-1">最新广场互动</span>
+            <button type="button" class="text-ink-3 hover:text-ink-1 cursor-pointer" @click="showSpaceUpdates = false">
+              收起
+            </button>
+          </div>
+          <p v-if="!spaceUpdateItems.length" class="m-0 text-[length:var(--text-xs)] text-ink-3">
+            已标记所有广场互动为已读
+          </p>
+          <div v-else class="space-y-1">
+            <div
+              v-for="item in spaceUpdateItems"
+              :key="item.id"
+              class="flex items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] bg-canvas px-[var(--space-1)] py-1 text-[length:var(--text-xs)]"
+            >
+              <AppAvatar
+                size="sm"
+                :src="item.actorHasAvatar ? `/api/platform/avatar/${item.actorUid}` : null"
+                :has-image="item.actorHasAvatar"
+                :name="item.actorNickname"
+              />
+              <span class="font-medium text-ink-1">{{ item.actorNickname }}</span>
+              <span class="text-ink-2">{{ spaceKindText(item.kind) }}</span>
+              <span v-if="item.snippet" class="ml-auto max-w-44 truncate text-ink-3">{{ item.snippet }}</span>
+            </div>
+          </div>
+        </div>
 
         <!-- 作者专栏列表 / 详情 -->
         <ColumnsView v-if="store.channel === 'columns'" @open-post="handleFocusSinglePost" />

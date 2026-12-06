@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { BookOpen, Download } from 'lucide-vue-next';
 import { getApiBaseUrl } from '@/adapters/http';
 import { openExternalUrl } from '@/adapters/opener';
 import { isTauri } from '@/adapters/runtime';
+import SailingToc from '@/components/leibox/sailing-toc/SailingToc.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 
 interface RuleSection {
@@ -217,6 +218,44 @@ function scrollToRule(id: string): void {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+const tocItems = sections.map((item) => ({
+  id: item.id,
+  label: `${item.no} ${item.title}`,
+}));
+
+const tocOptions = computed(() => ({
+  title: '规则目录',
+  items: tocItems,
+  activeId: activeAnchor.value,
+  onSelect: (id: string) => scrollToRule(id),
+}));
+
+let sectionObserver: IntersectionObserver | null = null;
+
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return;
+  sectionObserver = new IntersectionObserver(
+    (entries) => {
+      const visible = entries
+        .filter((e) => e.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (visible[0]?.target?.id) {
+        activeAnchor.value = visible[0].target.id;
+      }
+    },
+    { rootMargin: '-12% 0px -65% 0px', threshold: 0.05 }
+  );
+  for (const sec of sections) {
+    const el = document.getElementById(sec.id);
+    if (el) sectionObserver.observe(el);
+  }
+});
+
+onUnmounted(() => {
+  sectionObserver?.disconnect();
+  sectionObserver = null;
+});
+
 function downloadRulesDocx(): void {
   if (isTauri()) {
     const base = getApiBaseUrl();
@@ -249,10 +288,13 @@ function downloadRulesDocx(): void {
     </section>
 
     <div class="grid gap-[var(--space-2)] lg:grid-cols-[220px_1fr]">
-      <!-- 规则目录 -->
+      <!-- 规则目录：桌面端使用帆船动态导航目录，移动端保留横向快捷条 -->
       <aside class="h-fit rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] lg:sticky lg:top-[var(--space-2)]">
-        <div class="mb-2 text-[length:var(--text-xs)] font-semibold text-ink-3">规则目录</div>
-        <div class="flex flex-row gap-1 overflow-x-auto lg:flex-col">
+        <div class="hidden lg:block" data-testid="rules-sailing-toc">
+          <SailingToc :options="tocOptions" />
+        </div>
+        <div class="mb-1.5 text-[length:var(--text-xs)] font-semibold text-ink-3 lg:hidden">规则目录</div>
+        <div class="flex flex-row gap-1 overflow-x-auto lg:hidden">
           <button
             v-for="item in sections"
             :key="item.id"

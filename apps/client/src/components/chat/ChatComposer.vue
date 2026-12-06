@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref } from 'vue';
 import { AtSign, FileText, Lock, Paperclip, Send, Smile, X } from 'lucide-vue-next';
+import FoldedEmojiScroll from '@/components/leibox/folded-emoji-scroll/FoldedEmojiScroll.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import type { MentionCandidate } from '@/stores/conversations';
@@ -39,7 +40,10 @@ const emit = defineEmits<{
 }>();
 
 const desktop = useDesktopStore();
-const emojis = ['👍', '🔥', '👏', '😂', '🤔', '❤️', '⚔️', '🛡️', '🐎', '🎴', '🎉', '🙏'];
+const emojiPickerOptions = {
+  foldSize: 36,
+  onSelect: (emoji: string) => appendEmoji(emoji),
+};
 
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -323,20 +327,13 @@ defineExpose({ insertMention, addExternalFiles });
       </button>
     </div>
 
-    <!-- 表情选择浮层 -->
+    <!-- 折边滚动表情选择器浮层 -->
     <div
       v-if="showEmojiPicker"
-      class="absolute bottom-full left-[var(--space-2)] z-20 mb-[var(--space-1)] grid grid-cols-6 gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-1)] shadow-lg"
+      class="absolute bottom-full left-[var(--space-2)] z-20 mb-[var(--space-1)] w-72 overflow-hidden rounded-[var(--radius-md)] shadow-lg"
+      data-testid="chat-emoji-popover"
     >
-      <button
-        v-for="emoji in emojis"
-        :key="emoji"
-        type="button"
-        class="flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-[length:var(--text-md)] hover:bg-subtle cursor-pointer"
-        @click="appendEmoji(emoji)"
-      >
-        {{ emoji }}
-      </button>
+      <FoldedEmojiScroll :options="emojiPickerOptions" />
     </div>
 
     <!-- 禁言遮罩提示 -->
@@ -395,6 +392,7 @@ defineExpose({ insertMention, addExternalFiles });
             type="button"
             class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
             aria-label="插入表情"
+            data-testid="chat-emoji-trigger"
             @click="showEmojiPicker = !showEmojiPicker"
           >
             <Smile class="size-4" />

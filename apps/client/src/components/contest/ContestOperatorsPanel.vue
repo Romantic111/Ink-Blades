@@ -4,6 +4,7 @@ import vyronImg from '@/assets/contest/operator-vyron.jpg';
 import clawImg from '@/assets/contest/operator-claw.jpg';
 import uluruImg from '@/assets/contest/operator-uluru.jpg';
 import medicImg from '@/assets/contest/operator-medic.jpg';
+import InkSpreadCarousel from '@/components/leibox/ink-spread-carousel/InkSpreadCarousel.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 
 interface OperatorItem {
@@ -66,6 +67,26 @@ const activeOperator = computed(
   () => operators.find((item) => item.key === selectedKey.value) ?? operators[0]
 );
 
+const selectedIndex = computed(() =>
+  Math.max(0, operators.findIndex((item) => item.key === selectedKey.value))
+);
+
+const carouselSlides = operators.map((item) => ({
+  src: item.image,
+  alt: `${item.name}立绘`,
+}));
+
+const carouselOptions = computed(() => ({
+  images: carouselSlides,
+  index: selectedIndex.value,
+  duration: 760,
+  roughness: 0.65,
+  onIndexChange: (nextIdx: number) => {
+    const item = operators[nextIdx];
+    if (item) selectedKey.value = item.key;
+  },
+}));
+
 function handleKeydown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null;
   if (target?.closest('input, textarea, select')) return;
@@ -127,13 +148,12 @@ onUnmounted(() => {
       </div>
 
       <!-- 当前干员详情 -->
-      <div class="grid gap-[var(--space-3)] rounded-[var(--radius-md)] border border-line bg-canvas p-[var(--space-2)] md:grid-cols-[240px_1fr]">
-        <div class="overflow-hidden rounded-[var(--radius-sm)] border border-line bg-surface">
-          <img
-            :src="activeOperator.image"
-            :alt="`${activeOperator.name}立绘`"
-            class="h-64 w-full object-cover md:h-full"
-          />
+      <div class="grid gap-[var(--space-3)] rounded-[var(--radius-md)] border border-line bg-canvas p-[var(--space-2)] md:grid-cols-[260px_1fr]">
+        <div
+          class="mx-auto w-60 max-w-full overflow-hidden rounded-[var(--radius-md)]"
+          data-testid="operator-ink-carousel"
+        >
+          <InkSpreadCarousel :options="carouselOptions" />
         </div>
         <div class="flex flex-col justify-between gap-[var(--space-2)]">
           <div class="space-y-[var(--space-2)]">

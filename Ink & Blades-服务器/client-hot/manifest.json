@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.2",
-  "nativeVersion": "1.0.2",
+  "uiVersion": "1.0.3",
+  "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "a4a8d5a4bc00c280",
-  "notes": "新增完整赛事中心与赛事工作台，网页/桌面/安卓三端全功能互通",
-  "publishedAt": 1796551625102
+  "hash": "3bf2b990974e5129",
+  "notes": "接入 LeiBox 墨水轮播、折边表情选择器与规则滚动目录组件",
+  "publishedAt": 1796555059821
 }

@@ -46,7 +46,23 @@ export async function getPlatformFetch(): Promise<FetchLike> {
 
 export const DEFAULT_SERVER_URL = 'https://8.137.193.142';
 
-let baseUrl = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || DEFAULT_SERVER_URL).replace(/\/+$/, '');
+function resolveDefaultBaseUrl(): string {
+  const envUrl = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '').trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+  // 浏览器访问已部署的服务端网页入口时，默认同源发起请求（排除 Vite 本地开发端口）
+  if (
+    !isTauri() &&
+    typeof window !== 'undefined' &&
+    /^https?:$/i.test(window.location?.protocol || '') &&
+    window.location.origin &&
+    !['1420', '5173'].includes(window.location.port)
+  ) {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+  return DEFAULT_SERVER_URL;
+}
+
+let baseUrl = resolveDefaultBaseUrl();
 let authToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
 

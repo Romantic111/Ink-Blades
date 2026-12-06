@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { BookmarkCheck, Shield, User } from 'lucide-vue-next';
+import { BookmarkCheck, User } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import { useAuthStore } from '@/stores/auth';
 
-export type MeSection = 'profile' | 'team' | 'my-posts';
+export type MeSection = 'profile' | 'my-posts';
 
 defineProps<{
   section: MeSection;
@@ -18,7 +18,6 @@ const auth = useAuthStore();
 
 const items: Array<{ key: MeSection; label: string }> = [
   { key: 'profile', label: '个人资料与设置' },
-  { key: 'team', label: '我的队伍' },
   { key: 'my-posts', label: '我的动态与收藏' },
 ];
 </script>
@@ -58,7 +57,6 @@ const items: Array<{ key: MeSection; label: string }> = [
         @click="emit('update:section', item.key)"
       >
         <User v-if="item.key === 'profile'" class="size-4 shrink-0" />
-        <Shield v-else-if="item.key === 'team'" class="size-4 shrink-0" />
         <BookmarkCheck v-else class="size-4 shrink-0" />
         <span>{{ item.label }}</span>
       </button>

@@ -31,7 +31,6 @@ import { useThemeStore, type ThemePreference } from '@/stores/theme';
 import { useUpdaterStore } from '@/stores/updater';
 import { compressImageToAvatarPng } from '@/utils/imageCompress';
 import type { MeSection } from './MeSidebar.vue';
-import MeTeamPanel from './MeTeamPanel.vue';
 
 const props = defineProps<{
   section: MeSection;
@@ -67,7 +66,6 @@ async function handleTestNotification(): Promise<void> {
   desktopNoticeStatus.value = sent ? '已发送系统通知（支持点击跳转）。' : '当前环境通知权限未授予或暂不可用。';
 }
 
-const teamPanelRef = ref<InstanceType<typeof MeTeamPanel> | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const profile = ref<UserProfile | null>(null);
 const friendCount = ref(0);
@@ -113,7 +111,6 @@ const themeOptions: Array<{ key: ThemePreference; label: string }> = [
 
 const mobileSections: Array<{ key: MeSection; label: string }> = [
   { key: 'profile', label: '资料设置' },
-  { key: 'team', label: '我的队伍' },
   { key: 'my-posts', label: '我的动态' },
 ];
 
@@ -207,7 +204,6 @@ onMounted(() => {
     <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
         <template v-if="section === 'my-posts'">我的动态与收藏</template>
-        <template v-else-if="section === 'team'">我的队伍</template>
         <template v-else>个人中心与设置</template>
       </h2>
 
@@ -216,7 +212,7 @@ onMounted(() => {
         size="sm"
         aria-label="刷新当前面板"
         :loading="loadingOverview"
-        @click="section === 'team' ? teamPanelRef?.loadTeam() : loadOverview()"
+        @click="loadOverview()"
       >
         <RefreshCw class="size-4" />
       </AppButton>
@@ -545,10 +541,7 @@ onMounted(() => {
           </section>
         </template>
 
-        <!-- 2. 我的队伍（与网页版队长转让 / 退队 / 解散 / 干员同步） -->
-        <MeTeamPanel v-else-if="section === 'team'" ref="teamPanelRef" />
-
-        <!-- 3. 我的动态与收藏 -->
+        <!-- 2. 我的动态与收藏 -->
         <section v-else class="space-y-[var(--space-2)]">
           <div class="flex flex-wrap items-center justify-between gap-[var(--space-1)]">
             <div class="flex items-center gap-1">

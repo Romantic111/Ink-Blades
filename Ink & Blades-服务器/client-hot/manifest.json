@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.4",
+  "uiVersion": "1.0.5",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "6a102e2937fbd382",
-  "notes": "移除顶栏工作台按钮、升级界面版本至 v1.0.4 触发热更新（含流体侧栏对齐、聊天列表清理、骨架屏与下拉刷新）",
-  "publishedAt": 1796582315351
+  "hash": "13af6816c905d20a",
+  "notes": "移除我的页面重复队伍入口，并统一网页版 UI 与交互为 PC 客户端架构（v1.0.5）",
+  "publishedAt": 1796582860194
 }

@@ -9,7 +9,7 @@ import { backfillGroupNumbers } from './group-chat.mjs';
 import { chatEnhancementsApi } from './chat-enhancements.mjs';
 import { plazaEnhancementsApi } from './plaza-enhancements.mjs';
 import { momentsApi } from './moments-api.mjs';
-import { clientUpdaterApi } from './client-updater.mjs';
+import { clientUpdaterApi, serveUnifiedWebUi } from './client-updater.mjs';
 import { startDaqiaoBot } from './ai-bot.mjs';
 
 const directory = process.env.TRID_DATA || './data';
@@ -235,15 +235,23 @@ const server=createServer(async(incoming,outgoing)=>{
       method,headers:incoming.headers,
       ...(['GET','HEAD'].includes(method)?{}:{body:Readable.toWeb(incoming),duplex:'half'}),
     });
-    const response = url.pathname === '/api/client/update' || url.pathname === '/client-hot' || url.pathname.startsWith('/client-hot/')
-      ? await clientUpdaterApi(request, url)
-      : url.pathname.startsWith('/api/chat/')
-        ? await chatEnhancementsApi(session, request, environment, url)
-        : url.pathname.startsWith('/api/plaza/')
-          ? await plazaEnhancementsApi(session, request, environment, url)
-          : url.pathname.startsWith('/api/moments/')
-            ? await momentsApi(session, request, environment, url)
-            : await site.fetch(request, environment);
+    const isSpecialRoute =
+      url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/review') ||
+      url.pathname === '/client-hot' ||
+      url.pathname.startsWith('/client-hot/');
+    const unifiedWebRes = isSpecialRoute ? null : await serveUnifiedWebUi(request, url);
+    const response = unifiedWebRes
+      ? unifiedWebRes
+      : url.pathname === '/api/client/update' || url.pathname === '/client-hot' || url.pathname.startsWith('/client-hot/')
+        ? await clientUpdaterApi(request, url)
+        : url.pathname.startsWith('/api/chat/')
+          ? await chatEnhancementsApi(session, request, environment, url)
+          : url.pathname.startsWith('/api/plaza/')
+            ? await plazaEnhancementsApi(session, request, environment, url)
+            : url.pathname.startsWith('/api/moments/')
+              ? await momentsApi(session, request, environment, url)
+              : await site.fetch(request, environment);
     writeResponseHeaders(outgoing, response.headers, corsHeaders);
     outgoing.statusCode = response.status;
     if(response.body)Readable.fromWeb(response.body).pipe(outgoing);

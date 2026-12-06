@@ -157,3 +157,52 @@ export async function clientUpdaterApi(request, url) {
 
   return jsonResponse({ error: '热更新接口不存在。', code: 'NOT_FOUND' }, 404);
 }
+
+/**
+ * 统一网页端入口静态资源分发：直接从 client-hot/ 提供与 PC/移动端一致的新版 Vue 前端，不污染 site.mjs。
+ * 仅在命中 `/`、`/index.html` 或 `client-hot/` 下真实存在的静态资源时返回 Response；其余路径返回 null 交回 site.mjs 处理。
+ */
+export async function serveUnifiedWebUi(request, url) {
+  const method = request.method || 'GET';
+  if (method !== 'GET' && method !== 'HEAD') return null;
+  if (!existsSync(join(hotRoot, 'index.html'))) return null;
+
+  let rawRel = url.pathname === '/' || url.pathname === '/index.html'
+    ? 'index.html'
+    : url.pathname.replace(/^\/+/, '');
+  try {
+    rawRel = decodeURIComponent(rawRel);
+  } catch {
+    return null;
+  }
+  if (!rawRel || rawRel === 'manifest.json' || rawRel === 'files.json' || rawRel.includes('\0') || rawRel.split(/[\\/]/).includes('..')) {
+    return null;
+  }
+
+  const candidate = resolve(hotRoot, rawRel);
+  if (candidate !== hotRoot && !candidate.startsWith(hotRoot + sep)) {
+    return null;
+  }
+  if (!existsSync(candidate) || !statSync(candidate).isFile()) {
+    return null;
+  }
+
+  const ext = extname(candidate).toLowerCase();
+  const contentType = MIME_MAP[ext] || 'application/octet-stream';
+  const isImmutableAsset = rawRel.startsWith('assets/') || rawRel.startsWith('assets\\');
+  const cacheControl = ext === '.html'
+    ? 'no-store'
+    : isImmutableAsset
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=300';
+
+  const body = method === 'HEAD' ? null : readFileSync(candidate);
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': contentType,
+      'Cache-Control': cacheControl,
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}

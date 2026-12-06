@@ -109,7 +109,8 @@ export async function applyClientHotUpdate(fullUrl: string, hash: string): Promi
       return false;
     }
   }
-  window.location.assign(fullUrl);
+  // 统一网页端直接刷新当前根页面即可获取服务端最新静态资源
+  window.location.reload();
   return true;
 }
 

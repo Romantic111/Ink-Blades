@@ -61,7 +61,7 @@ if(phase==='open'){
   await request('/api/registration',{data:{team:'双人',operator:'威龙',teammate1:alice.qq},cookie,status:400});
   await request('/api/registration',{data:{team:'单人',operator:'威龙',teamName:'测试队伍'},cookie});
   assert.equal((await request('/api/registration',{cookie})).json.registration.status,'pending');
-} else await request('/api/registration',{data:{team:'单人',operator:'威龙'},cookie,status:403});
+} else await request('/api/registration',{data:{team:'单人',operator:'威龙'},cookie,status:409});
 
 const community='/api/community/';
 const member=(await request(p+'session',{cookie})).json.user;

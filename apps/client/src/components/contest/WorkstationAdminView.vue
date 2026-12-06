@@ -281,8 +281,8 @@ async function executePhaseAction(): Promise<void> {
   try {
     const { match, round } = gameState.value;
     if (action === 'gameStart') {
-      await platformApi.reviewPost('gameStart', {});
-      statusMessage.value = '已随机分配出生点，第 1 轮开始。';
+      const { startedMatches, waitingTeams } = await platformApi.reviewPost<{ startedMatches: number; waitingTeams: number }>('gameStart');
+      statusMessage.value = `已开启 ${startedMatches} 局，${waitingTeams} 队继续等待。`;
     } else if (action === 'lock') {
       await platformApi.reviewPost('lock', { round });
       statusMessage.value = '已锁稿，评委可开始阅卷。';
@@ -597,11 +597,11 @@ onUnmounted(() => {
         </label>
       </div>
       <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
-        每轮选格限时 24 小时；每局最多 8 队、至少 13 人，超时未选留在原地。
+        每轮选格限时 24 小时；每局 6–8 队，无总人数限制。超时未选留在原地。
       </p>
 
       <div class="flex flex-wrap gap-[var(--space-1)]">
-        <AppButton v-if="gameState?.phase === 'waiting'" size="sm" @click="confirmPhaseAction = 'gameStart'">
+        <AppButton v-if="gameState" size="sm" @click="confirmPhaseAction = 'gameStart'">
           一键开赛并分配出生点
         </AppButton>
         <AppButton v-if="gameState?.phase === 'submission'" variant="danger" size="sm" @click="confirmPhaseAction = 'lock'">
@@ -621,7 +621,7 @@ onUnmounted(() => {
         class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]"
       >
         <span class="text-[length:var(--text-sm)] text-ink-1">
-          <template v-if="confirmPhaseAction === 'gameStart'">确认开赛？将把已通过审核的选手按队伍随机分配出生点并开启第 1 轮。</template>
+          <template v-if="confirmPhaseAction === 'gameStart'">确认开赛？将为符合 6–8 队要求的对局分配出生点并开启第 1 轮，剩余队伍继续等待。</template>
           <template v-else-if="confirmPhaseAction === 'lock'">确认锁稿？锁稿后选手不可再修改本轮投稿，并向评委开放阅卷。</template>
           <template v-else-if="confirmPhaseAction === 'gameSettle'">确认结算？将按当前评分结算本轮现金与物资奖励。</template>
           <template v-else-if="confirmPhaseAction === 'gameNext'">确认关闭操作窗口？将结算丢包撤离与救援、发放侦察情报并推进轮次。</template>

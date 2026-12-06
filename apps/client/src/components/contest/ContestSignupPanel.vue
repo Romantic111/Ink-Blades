@@ -52,14 +52,14 @@ let clockTimer: ReturnType<typeof setInterval> | null = null;
 function updateCountdown(): void {
   const now = Date.now();
   const start = Date.parse('2026-12-03T00:00:00+08:00');
-  const end = Date.parse('2026-12-08T00:00:00+08:00');
+  const end = Date.parse('2026-12-07T00:00:00+08:00');
   if (now < start) {
     countdownText.value = '2026 年 12 月 3 日 00:00（北京时间）开放报名';
     return;
   }
   const remain = end - now;
   if (remain <= 0) {
-    countdownText.value = '报名窗口已于 2026-12-08 00:00 截止';
+    countdownText.value = '报名窗口已于 2026-12-07 00:00（北京时间）截止';
     return;
   }
   const days = Math.floor(remain / 86_400_000);

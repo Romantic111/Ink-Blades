@@ -17,7 +17,7 @@ const chatOnline = document.querySelector('#chat-online');
 
 const ROLE_LABELS = { member: '已注册用户', player: '参赛选手', judge: '赛事评委', admin: '主办方' };
 const REG_START = Date.parse('2026-12-03T00:00:00+08:00');
-const REG_END = Date.parse('2026-12-08T00:00:00+08:00');
+const REG_END = Date.parse('2026-12-07T00:00:00+08:00');
 
 let member = null;
 let chatLastId = null;

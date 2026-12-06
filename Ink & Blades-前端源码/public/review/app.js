@@ -1154,7 +1154,6 @@ async function loadGame(reloadForm = false) {
       }
       byId('game-match-label').hidden = matches.length === 0;
       for (const [id, visible] of Object.entries({
-        'game-start': phase === 'waiting',
         'game-lock': phase === 'submission',
         'game-settle': phase === 'review',
         'game-next': phase === 'settled',
@@ -1191,7 +1190,7 @@ async function loadGame(reloadForm = false) {
 }
 
 for (const [control, route, title, confirmText, message] of [
-  ['game-start', 'gameStart', '确认开赛', '将把所有已通过审核的选手按队伍分组并随机分配出生点，开启第 1 轮。确认开赛？', '已随机分配出生点，第 1 轮开始。'],
+  ['game-start', 'gameStart', '确认开赛', '将为符合 6–8 队要求的对局分配出生点并开启第 1 轮，剩余队伍继续等待。确认开赛？', '已随机分配出生点，第 1 轮开始。'],
   ['game-lock', 'lock', '确认锁稿', '锁稿后选手将无法再修改本轮投稿，并正式向评委开放阅卷。继续吗？', '已锁稿，评委可开始阅卷。'],
   ['game-settle', 'gameSettle', '确认结算', '将按当前评分结算本轮现金与物资奖励，结算后不可再修改评分。继续吗？', '本轮资金与物资已结算。'],
   ['game-next', 'gameNext', '关闭本轮操作窗口', '将统一结算丢包撤离与救援，发放瞭望情报，随后开启下一轮或结束本局。继续吗？', '本轮操作已结算。'],
@@ -1201,9 +1200,9 @@ for (const [control, route, title, confirmText, message] of [
     const { match, round } = gameState;
     const ok = await window.SJD.confirmAction({ title, message: confirmText, okText: '确认执行', danger: control === 'game-lock' || control === 'game-settle' });
     if (!ok) return;
-    await api(route, route === 'lock' ? { round } : route === 'gameStart' ? {} : { match, round });
+    const result = await api(route, route === 'lock' ? { round } : route === 'gameStart' ? {} : { match, round });
     await Promise.all([loadAdmin(), loadGame()]);
-    status(message, 'success');
+    status(route === 'gameStart' ? '已开启 ' + result.startedMatches + ' 局，' + result.waitingTeams + ' 队继续等待。' : message, 'success');
   });
 }
 

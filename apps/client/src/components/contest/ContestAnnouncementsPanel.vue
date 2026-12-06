@@ -13,7 +13,7 @@ const copied = ref(false);
 const scheduleItems = computed(() => {
   const now = Date.now();
   const regStart = Date.parse('2026-12-03T00:00:00+08:00');
-  const regEnd = Date.parse('2026-12-08T00:00:00+08:00');
+  const regEnd = Date.parse('2026-12-07T00:00:00+08:00');
   const gameStart = Date.parse('2026-12-07T00:00:00+08:00');
   const gameEnd = Date.parse('2027-01-15T00:00:00+08:00');
 
@@ -26,7 +26,7 @@ const scheduleItems = computed(() => {
   return [
     {
       stage: '报名阶段',
-      dateRange: '2026-12-03 至 2026-12-07',
+      dateRange: '2026-12-03 至 2026-12-07 00:00（北京时间）',
       desc: '在「比赛报名」提交报名，支持单人、双人或三人组队（队内干员不可重复）。',
       status: resolveStatus(regStart, regEnd),
     },

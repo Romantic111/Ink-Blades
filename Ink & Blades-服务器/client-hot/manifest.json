@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.6",
+  "uiVersion": "1.0.7",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "acc6c7c13ffeeac9",
-  "notes": "更新 Android 客户端（含自动静默热更新），并在网页端新增 PC / Android 客户端下载入口（v1.0.6）",
-  "publishedAt": 1796583441581
+  "hash": "ef672bc227b3957d",
+  "notes": "报名于12月7日零点截止，P1按每局6至8队分批开赛",
+  "publishedAt": 1796584611428
 }

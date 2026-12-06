@@ -42,10 +42,10 @@ function sendInvite(db,team,u){
 export function organizerAddMember(db,teamId,uid,selectedOperator){
   if(!Number.isSafeInteger(teamId)||teamId<1)fail(400,'请选择有效队伍。');
   return db.transaction(()=>{
-    if(didStart(db))fail(409,'赛事已开赛，无法调整队伍。');
     const team=one(db,'SELECT * FROM contest_team WHERE id=?',teamId);
     if(!team)fail(404,'队伍不存在，请刷新名单。');
     const members=memberList(db,team.id);
+    if(members.some(member=>one(db,'SELECT 1 FROM game_player WHERE token=?',member.token)))fail(409,'该队伍已开赛，无法调整队伍。');
     const captain=members.find(member=>member.id===team.captain);
     if(!captain||!['pending','approved'].includes(registration(db,captain.token)?.status))
       fail(409,'仅可调整待审核或已通过的队伍。');
@@ -243,11 +243,12 @@ export function managedRoster(db,legacyPlayers){
   const membership=rows(db,`SELECT ${tokenOf} AS token FROM contest_member m JOIN platform_user u ON u.id=m.user_id`);
   const managed=new Set(membership.map(m=>m.token));
   const ready=rows(db,`SELECT t.* FROM contest_team t JOIN platform_user u ON u.id=t.captain
-    JOIN registration r ON r.token=${tokenOf} WHERE r.status='approved' ORDER BY t.id`);
+    JOIN registration r ON r.token=${tokenOf} WHERE r.status='approved'
+    AND NOT EXISTS(SELECT 1 FROM game_player p WHERE p.token=r.token) ORDER BY t.id`);
   const statements=[];
-  const groups=ready.map(team=>{
+  const groups=ready.flatMap(team=>{
     const members=memberList(db,team.id);
-    if(members.length!==team.size)fail(409,'队伍「'+team.name+'」尚未满员，请先在报名页调整人数或补齐队友。');
+    if(members.length!==team.size)return [];
     for(const u of members){
       if(!canEnter(db,{...u,organizer:one(db,'SELECT organizer FROM platform_user WHERE id=?',u.id).organizer}))fail(409,'队伍含有主办或评委账号。');
       const peers=members.filter(v=>v.id!==u.id).map(v=>v.qq);
@@ -258,7 +259,7 @@ export function managedRoster(db,legacyPlayers){
       statements.push(stmt(db,`INSERT INTO account(token,role,name) SELECT token,'player',nickname||'（报名 '||id||'）'
         FROM registration WHERE token=? ON CONFLICT(token) DO NOTHING`,u.token));
     }
-    return members.map(u=>({...u,teamName:team.name}));
+    return [members.map(u=>({...u,teamName:team.name}))];
   });
   return {groups,statements,legacy:legacyPlayers.filter(p=>!managed.has(p.token)&&!one(db,"SELECT 1 FROM registration WHERE token=? AND status<>'approved'",p.token))};
 }

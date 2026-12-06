@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.9",
+  "uiVersion": "1.0.10",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "346b82bb98a6ecaa",
-  "notes": "主办按北京时间选择选格截止日期和时间",
-  "publishedAt": 1796585552105
+  "hash": "37cc87d2c5afff89",
+  "notes": "局内地图悬停显示选手名单",
+  "publishedAt": 1796585647100
 }

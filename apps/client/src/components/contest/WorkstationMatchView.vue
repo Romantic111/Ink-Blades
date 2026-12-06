@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { TooltipContent, TooltipPortal, TooltipProvider, TooltipRoot, TooltipTrigger } from 'reka-ui';
 import matchMap from '@/assets/contest/match-map.png';
 import legacyMap from '@/assets/contest/map.png';
 import type { GameStatusResponse } from '@/api/schemas';
@@ -9,14 +10,16 @@ const legacy = computed(() => props.state?.mapVersion === 1);
 const players = computed(() => props.state?.boardPlayers ?? []);
 const statusLabel = { active: '在场', downed: '濒死', eliminated: '淘汰', withdrawn: '撤离' };
 const positions = computed(() => {
-  const counts = new Map<string, number>();
+  const byCell = new Map<string, typeof players.value>();
   for (const player of players.value) {
     if (player.status === 'withdrawn' || player.status === 'eliminated') continue;
-    counts.set(player.cell, (counts.get(player.cell) ?? 0) + 1);
+    const occupants = byCell.get(player.cell);
+    if (occupants) occupants.push(player);
+    else byCell.set(player.cell, [player]);
   }
-  return [...counts].map(([cell, count]) => ({
+  return [...byCell].map(([cell, occupants]) => ({
     cell,
-    count,
+    occupants,
     gridColumn: cell.charCodeAt(0) - (legacy.value ? 68 : 64),
     gridRow: Number(cell.slice(1)),
   }));
@@ -31,12 +34,37 @@ const positions = computed(() => {
       <div class="relative mx-auto max-w-xl">
         <img :src="legacy ? legacyMap : matchMap" class="block w-full rounded-[var(--radius-sm)]" alt="比赛地图" />
         <div class="pointer-events-none absolute inset-0 grid grid-rows-9" :class="legacy ? 'grid-cols-9' : 'grid-cols-11'">
-          <span
-            v-for="position in positions" :key="position.cell"
-            :style="{ gridColumn: position.gridColumn, gridRow: position.gridRow }"
-            :aria-label="position.cell + ' 有 ' + position.count + ' 名选手'"
-            class="m-auto flex size-5 items-center justify-center rounded-full bg-surface text-[length:var(--text-xs)] font-bold text-accent ring-1 ring-accent sm:size-7"
-          >{{ position.count }}</span>
+          <TooltipProvider :delay-duration="150">
+            <TooltipRoot v-for="position in positions" :key="position.cell">
+              <TooltipTrigger as-child>
+                <button
+                  type="button"
+                  :style="{ gridColumn: position.gridColumn, gridRow: position.gridRow }"
+                  :aria-label="position.cell + ' 有 ' + position.occupants.length + ' 名选手'"
+                  class="pointer-events-auto grid cursor-help place-items-center rounded-sm outline-none hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <span class="flex size-5 items-center justify-center rounded-full bg-surface text-[length:var(--text-xs)] font-bold text-accent ring-1 ring-accent sm:size-7">
+                    {{ position.occupants.length }}
+                  </span>
+                </button>
+              </TooltipTrigger>
+              <TooltipPortal>
+                <TooltipContent
+                  side="top"
+                  :side-offset="5"
+                  :collision-padding="8"
+                  class="z-50 max-h-[var(--reka-tooltip-content-available-height)] max-w-[min(16rem,calc(100vw-1rem))] overflow-auto rounded-[var(--radius-sm)] border border-line bg-surface px-3 py-2 text-[length:var(--text-sm)] text-ink-1 shadow-md"
+                >
+                  <p class="m-0 font-semibold">{{ position.cell }} · {{ position.occupants.length }} 人</p>
+                  <ul class="mt-1 list-none space-y-1 p-0">
+                    <li v-for="(player, index) in position.occupants" :key="index" class="break-words">
+                      {{ player.nickname }} <span class="text-ink-2">· {{ player.teamName || player.team }}</span>
+                    </li>
+                  </ul>
+                </TooltipContent>
+              </TooltipPortal>
+            </TooltipRoot>
+          </TooltipProvider>
         </div>
       </div>
       <div class="overflow-x-auto">

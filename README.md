@@ -93,6 +93,10 @@ pnpm --dir apps/client tauri dev
 
 ---
 
+## 管理员重置密码
+
+部署最新版本后，在服务器的交互式终端运行 `sudo ink-admin reset-password 12345`，将 `12345` 替换为账号的 UID。可先用 `sudo ink-admin users` 查询 UID。按提示输入两次新密码，输入不会回显，该账号的现有登录会话将在重置后失效。
+
 ## 打包命令
 
 ```powershell

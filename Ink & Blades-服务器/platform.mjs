@@ -2,6 +2,11 @@ import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'nod
 import { promisify } from 'node:util';
 
 const derive = promisify(scrypt);
+export const isPlatformPassword = password => typeof password === 'string' && password.length >= 8 && password.length <= 128;
+export async function hashPlatformPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  return salt + ':' + (await derive(password, salt, 64)).toString('hex');
+}
 const digest = value => createHash('sha256').update(value).digest('hex');
 const day = 86400000;
 const cookieName = '__Host-sjd-session';
@@ -68,14 +73,21 @@ function cookie(value, seconds) {
   return cookieName + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Strict' + maxAge;
 }
 
-async function newSession(request, env, id, remember) {
+async function newSession(request, env, id, remember, passwordHash) {
   const secret = randomBytes(32).toString('hex');
   const current = sessionId(request);
   if(current) await sql(env,'DELETE FROM platform_session WHERE digest=?',digest(current)).run();
   await sql(env,'DELETE FROM platform_session WHERE expires<=?',Date.now()).run();
   const age = remember ? 30 * day : day;
   const expiresAt = Date.now() + age;
-  await sql(env,'INSERT INTO platform_session VALUES (?,?,?)',digest(secret),id,expiresAt).run();
+  const token = digest(secret);
+  if(passwordHash===undefined){
+    await sql(env,'INSERT INTO platform_session VALUES (?,?,?)',token,id,expiresAt).run();
+  }else{
+    const result=await sql(env,`INSERT INTO platform_session(digest,user_id,expires)
+      SELECT ?,id,? FROM platform_user WHERE id=? AND password_hash=?`,token,expiresAt,id,passwordHash).run();
+    if(!result.meta.changes)fail(401,'QQ 或密码错误，请重新登录。');
+  }
   return Response.json({ok:true, token:secret, expiresAt}, {headers:{'Set-Cookie':cookie(secret,remember?age/1000:undefined),'Cache-Control':'no-store'}});
 }
 
@@ -94,14 +106,14 @@ export async function platformApi(request, env, route, readBody) {
   if(request.method==='POST' && ['register','login'].includes(route)) {
     throttle(request, 'auth', 18);
     const {qq,password,nickname,remember,legacy}=await readBody(request);
-    if(!isQQ(qq)||typeof password!=='string'||password.length<8||password.length>128) fail(400,'请输入有效 QQ 号和 8–128 位密码。');
+    if(!isQQ(qq)||!isPlatformPassword(password)) fail(400,'请输入有效 QQ 号和 8–128 位密码。');
     if(route==='login') {
       throttle(request,'login',8,qq);
       const user=await sql(env,'SELECT id,password_hash FROM platform_user WHERE qq=?',qq).first();
       const [salt,expected]=(user?.password_hash??('0'.repeat(32)+':'+ '0'.repeat(128))).split(':');
       const actual=await derive(password,salt,64);
       if(!user||!timingSafeEqual(actual,Buffer.from(expected,'hex'))) fail(401,'QQ 号或密码错误。');
-      return newSession(request,env,user.id,remember===true);
+      return newSession(request,env,user.id,remember===true,user.password_hash);
     }
     const name=typeof nickname==='string'?nickname.trim().normalize('NFKC'):'';
     if(!name||Array.from(name).length>24||/[\p{Cc}]|(?![\u200D\uFE0E\uFE0F])\p{Cf}/u.test(name)) fail(400,'昵称须为 1–24 字，且不能包含控制字符。');
@@ -109,8 +121,7 @@ export async function platformApi(request, env, route, readBody) {
     if(/^[0-9]+$/.test(key))fail(400,'昵称须包含至少一个非数字字符。');
     if (legacy !== undefined) fail(400,'旧站口令入口已关闭。');
     const id=randomBytes(32).toString('hex');
-    const salt=randomBytes(16).toString('hex');
-    const passwordHash=salt+':'+(await derive(password,salt,64)).toString('hex');
+    const passwordHash=await hashPlatformPassword(password);
     const occupied=new Set(sql(env,'SELECT uid FROM platform_user').all().results.map(row=>row.uid));
     const uid=name==='阴雨天'?8888:allocateUid(occupied);
     const result=await sql(env,`INSERT INTO platform_user(id,qq,nickname,nickname_key,password_hash,legacy_token,organizer,uid)

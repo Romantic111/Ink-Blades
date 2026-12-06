@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -98,6 +98,35 @@ try {
 
   const afterLogout = await fetch(base + '/api/platform/session', { headers: bearerHeaders });
   assert.equal((await afterLogout.json()).user, null);
+
+  const login = password => fetch(base + '/api/platform/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-SJD-Request': '1' },
+    body: JSON.stringify({ qq: '55566677', password }),
+  });
+  const oldLogin = await login('bearer-pass-88');
+  assert.equal(oldLogin.status, 200);
+  const oldToken = (await oldLogin.json()).token;
+  const oldCookie = oldLogin.headers.get('set-cookie').split(';')[0];
+  const reset = spawnSync(process.execPath, ['Ink & Blades-服务器/reset-password.mjs', String(sessionJson.user.uid)], {
+    env: { ...process.env, TRID_DATA: dir },
+    input: 'updated-test-pass-89',
+    encoding: 'utf8',
+  });
+  assert.equal(reset.status, 0, reset.stderr);
+  assert.doesNotMatch(reset.stdout, /updated-test-pass-89/);
+  for (const headers of [{ Authorization: 'Bearer ' + oldToken }, { Cookie: oldCookie }]) {
+    const revoked = await fetch(base + '/api/platform/session', { headers });
+    assert.equal((await revoked.json()).user, null);
+  }
+  assert.equal((await login('bearer-pass-88')).status, 401);
+  const newLogin = await login('updated-test-pass-89');
+  assert.equal(newLogin.status, 200);
+  const newSession = await fetch(base + '/api/platform/session', {
+    headers: { Authorization: 'Bearer ' + (await newLogin.json()).token },
+  });
+  assert.equal((await newSession.json()).user.uid, sessionJson.user.uid);
+  console.log('PASS 管理员重置密码，旧密码及 Cookie / Bearer 会话失效，新密码可登录。');
 
   console.log('PASS CORS preflight, Bearer token login/register, authenticated endpoints, avatar stream and logout revocation.');
 } finally {

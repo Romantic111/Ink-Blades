@@ -6,6 +6,7 @@ usage() {
 用法
   sudo ink-admin update                       部署 GitHub main 的最新版本
   sudo ink-admin users [UID]                  显示注册人数及 UID、昵称，或查询指定 UID
+  sudo ink-admin reset-password UID           交互式设置新密码，退出该账号的现有会话
   sudo ink-admin groups                       列出群号和群名
   sudo ink-admin chat 群号 [条数] [早于消息ID]  查看群聊记录，默认 50 条，最多 500 条
 
@@ -16,7 +17,7 @@ EOF
 
 case "${1:-help}" in
   help|-h|--help) usage; exit 0 ;;
-  update|users|groups|chat) ;;
+  update|users|groups|chat|reset-password) ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -45,6 +46,25 @@ fi
 
 node_bin=/opt/sjd-action/runtime/bin/node
 if [[ ! -x "$node_bin" ]]; then node_bin="$(command -v node)"; fi
+if [[ "$1" == reset-password ]]; then
+  set +x
+  if (( $# != 2 )) || [[ ! "$2" =~ ^[0-9]+$ ]]; then usage >&2; exit 2; fi
+  if ! { exec 3<>/dev/tty; } 2>/dev/null; then
+    echo '请在交互式终端运行密码重置命令。' >&2
+    exit 1
+  fi
+  IFS= read -r -s -p '新密码（8–128 位）：' password <&3 || exit 1
+  printf '\n' >&3
+  IFS= read -r -s -p '再次输入新密码：' confirmation <&3 || exit 1
+  printf '\n' >&3
+  if [[ "$password" != "$confirmation" ]]; then
+    echo '两次输入的密码不一致。' >&2
+    exit 1
+  fi
+  printf '%s' "$password" | "$node_bin" /opt/sjd-action/reset-password.mjs "$2"
+  exit 0
+fi
+
 "$node_bin" --input-type=module - "$@" <<'NODE'
 import { DatabaseSync } from 'node:sqlite';
 

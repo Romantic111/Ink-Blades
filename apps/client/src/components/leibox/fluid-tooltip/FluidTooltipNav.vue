@@ -34,13 +34,14 @@ const itemRefs = ref<Array<HTMLButtonElement | null>>([]);
 const activeTooltipIndex = ref(-1);
 const tooltipTop = ref(0);
 const capsuleWidth = ref(68);
+const ITEM_HEIGHT = 32;
 
 const tooltipVisible = computed(() => activeTooltipIndex.value >= 0 && activeTooltipIndex.value < props.items.length);
 
 // 根据中文字符数推算胶囊宽度，配合横竖平滑动效产生流体变宽效果
 function computeLabelWidth(label: string): number {
   const charCount = [...label].length;
-  return Math.max(56, 28 + charCount * 13);
+  return Math.max(60, 28 + charCount * 14);
 }
 
 function showTooltipAt(index: number): void {
@@ -131,28 +132,32 @@ function handleKeydown(event: KeyboardEvent, index: number): void {
         />
       </button>
 
-      <!-- 流体提示胶囊：仅单一浮层随激活/悬停图标纵移、变宽并裁切切换文字 -->
+      <!-- 流体提示胶囊：使用显式像素行高与内层裁切盒，确保与根字号解耦无偏移 -->
       <div
         role="tooltip"
         aria-hidden="true"
-        class="pointer-events-none absolute left-[calc(100%+8px)] top-0 z-50 h-8 overflow-hidden rounded-[var(--radius-full)] border border-line bg-ink-1 text-surface shadow-md transition-[transform,width,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        class="fluid-tooltip-shell pointer-events-none absolute left-[calc(100%+8px)] top-0 z-50 rounded-[var(--radius-full)] border border-line bg-ink-1 text-surface shadow-md transition-[transform,width,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
         :style="{
           width: `${capsuleWidth}px`,
           opacity: tooltipVisible ? 1 : 0,
-          transform: `translate3d(${tooltipVisible ? '0px' : '-6px'}, ${Math.round(tooltipTop - 16)}px, 0) scale(${tooltipVisible ? 1 : 0.94})`,
+          transform: `translate3d(${tooltipVisible ? '0px' : '-6px'}, ${Math.round(tooltipTop - (ITEM_HEIGHT + 2) / 2)}px, 0) scale(${tooltipVisible ? 1 : 0.94})`,
         }"
         data-testid="desktop-fluid-tooltip"
       >
-        <div
-          class="flex flex-col transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          :style="{ transform: `translate3d(0, ${Math.max(0, activeTooltipIndex) * -32}px, 0)` }"
-        >
+        <div class="w-full overflow-hidden rounded-[var(--radius-full)]" :style="{ height: `${ITEM_HEIGHT}px` }">
           <div
-            v-for="item in items"
-            :key="item.key"
-            class="flex h-8 shrink-0 items-center justify-center whitespace-nowrap px-3 text-[length:var(--text-xs)] font-semibold tracking-wide"
+            class="fluid-tooltip-track flex flex-col transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            :style="{ transform: `translate3d(0, ${Math.max(0, activeTooltipIndex) * -ITEM_HEIGHT}px, 0)` }"
           >
-            {{ item.label }}
+            <div
+              v-for="item in items"
+              :key="item.key"
+              class="flex shrink-0 items-center justify-center whitespace-nowrap px-3 text-[length:var(--text-xs)] font-semibold tracking-wide"
+              :style="{ height: `${ITEM_HEIGHT}px`, lineHeight: `${ITEM_HEIGHT}px` }"
+              :data-testid="`desktop-fluid-label-${item.key}`"
+            >
+              {{ item.label }}
+            </div>
           </div>
         </div>
       </div>
@@ -163,3 +168,12 @@ function handleKeydown(event: KeyboardEvent, index: number): void {
     </div>
   </aside>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: reduce) {
+  .fluid-tooltip-shell,
+  .fluid-tooltip-track {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>

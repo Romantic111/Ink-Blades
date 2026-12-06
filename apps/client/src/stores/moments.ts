@@ -29,6 +29,7 @@ export const useMomentsStore = defineStore('moments', () => {
   const loadingMore = ref(false);
   const loadingSummary = ref(false);
   const publishing = ref(false);
+  const hasLoadedTimeline = ref(false);
   const error = ref('');
 
   async function loadSummary(): Promise<void> {
@@ -54,7 +55,10 @@ export const useMomentsStore = defineStore('moments', () => {
     return undefined;
   }
 
-  async function loadTimeline(): Promise<void> {
+  async function loadTimeline(): Promise<{ ok: boolean; updatedCount: number }> {
+    const prevSignatures = new Map(
+      posts.value.map((p) => [p.id, `${p.likes}:${p.comments}:${p.body.length}`])
+    );
     loading.value = true;
     error.value = '';
     try {
@@ -64,8 +68,16 @@ export const useMomentsStore = defineStore('moments', () => {
       });
       posts.value = res.posts;
       hasMore.value = res.hasMore;
+      hasLoadedTimeline.value = true;
+      const updatedCount =
+        prevSignatures.size === 0
+          ? res.posts.length
+          : res.posts.filter((p) => prevSignatures.get(p.id) !== `${p.likes}:${p.comments}:${p.body.length}`).length;
+      return { ok: true, updatedCount };
     } catch (err) {
+      hasLoadedTimeline.value = true;
       error.value = err instanceof Error ? err.message : '加载朋友圈失败。';
+      return { ok: false, updatedCount: 0 };
     } finally {
       loading.value = false;
     }
@@ -183,6 +195,7 @@ export const useMomentsStore = defineStore('moments', () => {
     friendSummaries.value = [];
     commentsByPost.value = {};
     commentsHasMore.value = {};
+    hasLoadedTimeline.value = false;
     error.value = '';
   }
 
@@ -202,6 +215,7 @@ export const useMomentsStore = defineStore('moments', () => {
     loadingMore,
     loadingSummary,
     publishing,
+    hasLoadedTimeline,
     error,
     loadSummary,
     loadTimeline,

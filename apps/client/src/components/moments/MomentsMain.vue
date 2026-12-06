@@ -3,6 +3,8 @@ import { onMounted, ref } from 'vue';
 import { Camera, Lock, RefreshCw, X } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
+import PullToRefreshContainer from '@/components/ui/PullToRefreshContainer.vue';
 import MomentsComposerDialog from './MomentsComposerDialog.vue';
 import MomentsPostCard from './MomentsPostCard.vue';
 import { useMomentsStore } from '@/stores/moments';
@@ -10,11 +12,23 @@ import { useMomentsStore } from '@/stores/moments';
 const store = useMomentsStore();
 
 const composerOpen = ref(false);
+const ptrRef = ref<InstanceType<typeof PullToRefreshContainer> | null>(null);
 const lightboxRef = ref<HTMLDialogElement | null>(null);
 const lightboxSrc = ref('');
 
 function openComposer(): void {
   composerOpen.value = true;
+}
+
+async function handlePullRefresh(): Promise<number> {
+  const [res] = await Promise.all([
+    store.loadTimeline(),
+    store.loadSummary().catch(() => undefined),
+  ]);
+  if (!res.ok) {
+    throw new Error(store.error || '加载朋友圈失败。');
+  }
+  return res.updatedCount;
 }
 
 function openLightbox(src: string): void {
@@ -78,8 +92,9 @@ defineExpose({ openComposer });
           variant="ghost"
           size="sm"
           aria-label="刷新朋友圈"
-          :loading="store.loading"
-          @click="store.loadTimeline(); store.loadSummary()"
+          :disabled="store.loading"
+          data-testid="moments-refresh-btn"
+          @click="ptrRef?.triggerRefresh()"
         >
           <RefreshCw class="size-4" />
         </AppButton>
@@ -120,48 +135,78 @@ defineExpose({ openComposer });
       </button>
     </div>
 
-    <!-- 时间线主体 -->
-    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)]">
+    <!-- 时间线主体（支持下拉刷新与骨架屏） -->
+    <PullToRefreshContainer
+      ref="ptrRef"
+      :threshold="70"
+      :on-refresh="handlePullRefresh"
+      content-class="p-[var(--space-2)]"
+    >
       <div class="mx-auto max-w-2xl space-y-[var(--space-2)]">
-        <p
-          v-if="store.error"
-          class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
-        >
-          {{ store.error }}
-        </p>
-
-        <p v-if="store.loading && !store.posts.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-          正在加载私人朋友圈...
-        </p>
-
         <div
-          v-else-if="!store.posts.length"
-          class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
+          v-if="store.error && store.posts.length > 0"
+          class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
         >
-          <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
-            当前范围内暂无好友朋友圈，发一条只给双向好友看的动态吧。
-          </p>
-          <AppButton size="sm" @click="openComposer">发一条朋友圈</AppButton>
+          <span class="min-w-0 flex-1">{{ store.error }}</span>
+          <AppButton variant="ghost" size="sm" data-testid="moments-inline-retry-btn" @click="ptrRef?.triggerRefresh()">
+            重试
+          </AppButton>
         </div>
 
-        <template v-else>
-          <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
-            <MomentsPostCard
-              v-for="post in store.posts"
-              :key="post.id"
-              :post="post"
-              @preview-image="openLightbox"
-            />
+        <Transition name="feed-fade" mode="out-in">
+          <FeedSkeletonList
+            v-if="(store.loading || !store.hasLoadedTimeline) && !store.posts.length && !store.error"
+            key="moments-skeleton"
+            variant="moments"
+            :count="3"
+          />
+
+          <div
+            v-else-if="store.error && !store.posts.length"
+            key="moments-error"
+            class="rounded-[var(--radius-md)] border border-accent bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
+            data-testid="moments-error-state"
+          >
+            <p class="m-0 text-[length:var(--text-sm)] text-accent">{{ store.error }}</p>
+            <AppButton size="sm" data-testid="moments-retry-btn" @click="store.loadTimeline()">重试</AppButton>
           </div>
 
-          <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">
-            <AppButton variant="secondary" :loading="store.loadingMore" @click="store.loadMore()">
-              加载更早朋友圈
-            </AppButton>
+          <div
+            v-else-if="!store.posts.length"
+            key="moments-empty"
+            class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
+            data-testid="moments-empty-state"
+          >
+            <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
+              当前范围内暂无好友朋友圈，发一条只给双向好友看的动态吧。
+            </p>
+            <AppButton size="sm" @click="openComposer">发一条朋友圈</AppButton>
           </div>
-        </template>
+
+          <div v-else key="moments-list" class="space-y-[var(--space-2)]">
+            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
+              <MomentsPostCard
+                v-for="post in store.posts"
+                :key="post.id"
+                :post="post"
+                @preview-image="openLightbox"
+              />
+            </div>
+
+            <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">
+              <AppButton
+                variant="secondary"
+                :loading="store.loadingMore"
+                data-testid="moments-load-more-btn"
+                @click="store.loadMore()"
+              >
+                加载更早朋友圈
+              </AppButton>
+            </div>
+          </div>
+        </Transition>
       </div>
-    </div>
+    </PullToRefreshContainer>
 
     <MomentsComposerDialog
       v-model:open="composerOpen"
@@ -193,3 +238,22 @@ defineExpose({ openComposer });
     </dialog>
   </div>
 </template>
+
+<style scoped>
+.feed-fade-enter-active,
+.feed-fade-leave-active {
+  transition: opacity 180ms ease;
+}
+
+.feed-fade-enter-from,
+.feed-fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-fade-enter-active,
+  .feed-fade-leave-active {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>

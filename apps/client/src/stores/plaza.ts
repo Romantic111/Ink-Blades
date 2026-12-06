@@ -44,6 +44,7 @@ export const usePlazaStore = defineStore('plaza', () => {
   const loadingColumns = ref(false);
   const loadingColumnDetail = ref(false);
   const publishing = ref(false);
+  const hasLoadedFeed = ref(false);
   const feedError = ref('');
 
   const reportedSet = computed(() => new Set(reportedPostIds.value));
@@ -127,11 +128,15 @@ export const usePlazaStore = defineStore('plaza', () => {
     activeColumnArticles.value = [];
   }
 
-  async function loadFeed(): Promise<void> {
+  async function loadFeed(): Promise<{ ok: boolean; updatedCount: number }> {
     if (channel.value === 'columns') {
       await loadColumns();
-      return;
+      hasLoadedFeed.value = true;
+      return { ok: !feedError.value, updatedCount: columns.value.length };
     }
+    const prevSignatures = new Map(
+      posts.value.map((p) => [p.id, `${p.likes}:${p.comments}:${p.body.length}`])
+    );
     loadingFeed.value = true;
     feedError.value = '';
     try {
@@ -147,9 +152,17 @@ export const usePlazaStore = defineStore('plaza', () => {
           });
       posts.value = res.posts;
       hasMore.value = res.hasMore;
+      hasLoadedFeed.value = true;
       await enrichPostsMeta(res.posts);
+      const updatedCount =
+        prevSignatures.size === 0
+          ? res.posts.length
+          : res.posts.filter((p) => prevSignatures.get(p.id) !== `${p.likes}:${p.comments}:${p.body.length}`).length;
+      return { ok: true, updatedCount };
     } catch (error) {
+      hasLoadedFeed.value = true;
       feedError.value = error instanceof Error ? error.message : '加载广场动态失败。';
+      return { ok: false, updatedCount: 0 };
     } finally {
       loadingFeed.value = false;
     }
@@ -396,6 +409,7 @@ export const usePlazaStore = defineStore('plaza', () => {
     activeColumnDetail.value = null;
     activeColumnArticles.value = [];
     commentsByPost.value = {};
+    hasLoadedFeed.value = false;
     feedError.value = '';
   }
 
@@ -425,6 +439,7 @@ export const usePlazaStore = defineStore('plaza', () => {
     loadingColumns,
     loadingColumnDetail,
     publishing,
+    hasLoadedFeed,
     feedError,
     loadTopics,
     loadColumns,

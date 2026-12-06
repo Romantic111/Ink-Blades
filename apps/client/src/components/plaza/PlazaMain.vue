@@ -4,6 +4,8 @@ import { Bell, BookOpen, Flame, Hash, PenSquare, RefreshCw, Search, Sparkles, X 
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
+import PullToRefreshContainer from '@/components/ui/PullToRefreshContainer.vue';
 import ColumnsView from './ColumnsView.vue';
 import PlazaPostCard from './PlazaPostCard.vue';
 import PostComposerDialog from './PostComposerDialog.vue';
@@ -19,6 +21,7 @@ const notifications = useNotificationsStore();
 
 const composerOpen = ref(false);
 const showSpaceUpdates = ref(false);
+const ptrRef = ref<InstanceType<typeof PullToRefreshContainer> | null>(null);
 const spaceUpdateItems = ref<NotificationItem[]>([]);
 const repostSource = ref<FeedPost | null>(null);
 const repostOpen = ref(false);
@@ -47,6 +50,18 @@ function handleSearch(): void {
 function openComposer(): void {
   void store.loadMyColumns();
   composerOpen.value = true;
+}
+
+async function handlePullRefresh(): Promise<number> {
+  const [feedRes] = await Promise.all([
+    store.loadFeed(),
+    store.loadTopics().catch(() => undefined),
+    store.loadColumns().catch(() => undefined),
+  ]);
+  if (!feedRes.ok) {
+    throw new Error(store.feedError || '加载广场动态失败。');
+  }
+  return feedRes.updatedCount;
 }
 
 function handleOpenRepost(post: FeedPost): void {
@@ -182,8 +197,9 @@ defineExpose({ openComposer });
           variant="ghost"
           size="sm"
           aria-label="刷新动态流"
-          :loading="store.loadingFeed"
-          @click="store.loadFeed(); store.loadTopics(); store.loadColumns()"
+          :disabled="store.loadingFeed"
+          data-testid="plaza-refresh-btn"
+          @click="ptrRef?.triggerRefresh()"
         >
           <RefreshCw class="size-4" />
         </AppButton>
@@ -237,8 +253,14 @@ defineExpose({ openComposer });
       </div>
     </div>
 
-    <!-- P5/P6 贴吧双栏主体：中间信息流 + 右侧热门榜单栏 -->
-    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
+    <!-- P5/P6 贴吧双栏主体：中间信息流（支持下拉刷新与骨架屏） + 右侧热门榜单栏 -->
+    <PullToRefreshContainer
+      ref="ptrRef"
+      :threshold="70"
+      :disabled="store.channel === 'columns'"
+      :on-refresh="handlePullRefresh"
+      content-class="p-[var(--space-2)] md:p-[var(--space-3)]"
+    >
       <div class="mx-auto flex max-w-6xl items-start gap-[var(--space-3)]">
         <!-- 中间信息流 -->
         <div class="min-w-0 flex-1 space-y-[var(--space-2)]">
@@ -272,12 +294,15 @@ defineExpose({ openComposer });
             </span>
           </div>
 
-          <p
-            v-if="store.feedError"
-            class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
+          <div
+            v-if="store.feedError && store.posts.length > 0"
+            class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
           >
-            {{ store.feedError }}
-          </p>
+            <span class="min-w-0 flex-1">{{ store.feedError }}</span>
+            <AppButton variant="ghost" size="sm" data-testid="plaza-inline-retry-btn" @click="ptrRef?.triggerRefresh()">
+              重试
+            </AppButton>
+          </div>
 
           <!-- 新互动居中胶囊 -->
           <div v-if="notifications.spaceUnread > 0" class="flex justify-center">
@@ -328,43 +353,66 @@ defineExpose({ openComposer });
           <!-- 作者专栏列表 / 详情 -->
           <ColumnsView v-if="store.channel === 'columns'" @open-post="handleFocusSinglePost" />
 
-          <!-- 广场动态流 -->
+          <!-- 广场动态流：首屏骨架屏 -> 淡出切换真实内容 / 错误重试 / 空状态 -->
           <template v-else>
-            <p v-if="store.loadingFeed && !store.posts.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-              正在加载公开广场动态...
-            </p>
-            <div
-              v-else-if="!store.posts.length"
-              class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
-            >
-              <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
-                当前频道暂无动态，点击右上角「发帖」发布第一条广场内容吧。
-              </p>
-              <AppButton size="sm" @click="openComposer">立即发帖</AppButton>
-            </div>
-
-            <template v-else>
-              <PlazaPostCard
-                v-for="post in store.posts"
-                :key="post.id"
-                :post="post"
-                :topics="store.topicsByPost[String(post.id)]"
-                :repost-count="store.repostCountByPost[String(post.id)]"
-                :repost-source="store.repostSourceByPost[String(post.id)]"
-                :reported="store.reportedSet.has(post.id)"
-                @select-topic="store.selectTopic($event)"
-                @open-column="handleOpenColumn"
-                @repost="handleOpenRepost"
-                @report="handleOpenReport"
-                @preview-image="openLightbox"
+            <Transition name="feed-fade" mode="out-in">
+              <FeedSkeletonList
+                v-if="(store.loadingFeed || !store.hasLoadedFeed) && !store.posts.length && !store.feedError"
+                key="plaza-skeleton"
+                variant="plaza"
+                :count="3"
               />
 
-              <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">
-                <AppButton variant="secondary" :loading="store.loadingMore" @click="store.loadMoreFeed()">
-                  加载更多动态
-                </AppButton>
+              <div
+                v-else-if="store.feedError && !store.posts.length"
+                key="plaza-error"
+                class="rounded-[var(--radius-md)] border border-accent bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
+                data-testid="plaza-error-state"
+              >
+                <p class="m-0 text-[length:var(--text-sm)] text-accent">{{ store.feedError }}</p>
+                <AppButton size="sm" data-testid="plaza-retry-btn" @click="store.loadFeed()">重试</AppButton>
               </div>
-            </template>
+
+              <div
+                v-else-if="!store.posts.length"
+                key="plaza-empty"
+                class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center space-y-[var(--space-2)]"
+                data-testid="plaza-empty-state"
+              >
+                <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
+                  当前频道暂无动态，点击右上角「发帖」发布第一条广场内容吧。
+                </p>
+                <AppButton size="sm" @click="openComposer">立即发帖</AppButton>
+              </div>
+
+              <div v-else key="plaza-list" class="space-y-[var(--space-2)]">
+                <PlazaPostCard
+                  v-for="post in store.posts"
+                  :key="post.id"
+                  :post="post"
+                  :topics="store.topicsByPost[String(post.id)]"
+                  :repost-count="store.repostCountByPost[String(post.id)]"
+                  :repost-source="store.repostSourceByPost[String(post.id)]"
+                  :reported="store.reportedSet.has(post.id)"
+                  @select-topic="store.selectTopic($event)"
+                  @open-column="handleOpenColumn"
+                  @repost="handleOpenRepost"
+                  @report="handleOpenReport"
+                  @preview-image="openLightbox"
+                />
+
+                <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">
+                  <AppButton
+                    variant="secondary"
+                    :loading="store.loadingMore"
+                    data-testid="plaza-load-more-btn"
+                    @click="store.loadMoreFeed()"
+                  >
+                    加载更多动态
+                  </AppButton>
+                </div>
+              </div>
+            </Transition>
           </template>
         </div>
 
@@ -463,7 +511,7 @@ defineExpose({ openComposer });
           </section>
         </aside>
       </div>
-    </div>
+    </PullToRefreshContainer>
 
     <!-- 发帖 / 转发 / 举报弹窗 & 原生图片灯箱 -->
     <PostComposerDialog
@@ -508,3 +556,22 @@ defineExpose({ openComposer });
     </dialog>
   </div>
 </template>
+
+<style scoped>
+.feed-fade-enter-active,
+.feed-fade-leave-active {
+  transition: opacity 180ms ease;
+}
+
+.feed-fade-enter-from,
+.feed-fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-fade-enter-active,
+  .feed-fade-leave-active {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>

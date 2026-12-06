@@ -536,7 +536,6 @@ onUnmounted(() => {
             :muted="conv.muted"
             :unread="conv.unread"
             :mention-count="conv.unreadMentions"
-            :tag="conv.tag"
             draggable="true"
             @dragend="handleConversationDragEnd(conv, $event)"
             @select="openConversation(conv.key)"

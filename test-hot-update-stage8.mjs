@@ -48,6 +48,15 @@ try {
   const htmlBody = await htmlRes.text();
   assert.ok(htmlBody.includes('./assets/'), 'Hot update HTML must use relative ./assets/ paths');
 
+  const inlineTheme = htmlBody.match(/<script>([^]*?)<\/script>/)?.[1];
+  assert.ok(inlineTheme, '主题初始化脚本应保留在入口 HTML 中');
+  const themeHash = createHash('sha256').update(inlineTheme.replace(/\r\n?/g, '\n')).digest('base64');
+  const csp = htmlRes.headers.get('content-security-policy');
+  assert.ok(csp?.split('; ').includes("script-src 'self' 'sha256-" + themeHash + "'"));
+  const headRes = await fetch(base + meta.hotUpdate.entryUrl, { method: 'HEAD' });
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.headers.get('content-security-policy'), csp);
+
   const index = await (await fetch(base + '/client-hot/files.json')).json();
   assert.equal(index.hash, meta.hotUpdate.hash);
   assert.ok(index.files.some(file => file.path === 'index.html'));

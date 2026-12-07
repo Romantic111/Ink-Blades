@@ -38,6 +38,21 @@ const MIME_MAP = {
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
 
+// 哈希只允许 index.html 中提前应用主题的内联脚本。
+const clientHtmlCsp = [
+  "default-src 'self'",
+  "script-src 'self' 'sha256-OwbPj/q2SqNwsnmvkTsMzxclruF0bMuZ4W8Zi0A2LCM='",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data: https://game.gtimg.cn",
+  "font-src 'self' data:",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "connect-src 'self' http: https:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 let cachedFileIndex = null;
 
 function readJsonSafe(file) {
@@ -190,6 +205,7 @@ export async function clientUpdaterApi(request, url) {
         'Content-Type': contentType,
         'Cache-Control': cacheControl,
         'X-Content-Type-Options': 'nosniff',
+        ...(ext === '.html' ? { 'Content-Security-Policy': clientHtmlCsp } : {}),
       },
     });
   }
@@ -286,6 +302,7 @@ export async function serveUnifiedWebUi(request, url) {
       'Content-Type': contentType,
       'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
+      ...(ext === '.html' ? { 'Content-Security-Policy': clientHtmlCsp } : {}),
     },
   });
 }

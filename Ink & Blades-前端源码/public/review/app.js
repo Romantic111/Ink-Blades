@@ -643,6 +643,9 @@ async function renderGamePlayer(next, loadForm) {
       : next.enrolled ? '本轮当前无需投稿。' : '开赛后按落点揭题。';
   }
 
+  const previousTask=question?.kind==='normal'?next.previousTask:null;
+  byId('previous-task').hidden=!previousTask;
+  byId('previous-task-content').textContent=previousTask?[previousTask.prompt,previousTask.skill,previousTask.explanation,previousTask.example].filter(Boolean).join('\n\n'):'';
   const form = byId('submit');
   form.hidden = !question;
   if (!question) return;
@@ -651,7 +654,7 @@ async function renderGamePlayer(next, loadForm) {
   if (loadForm) {
     assignments = (await api('player')).assignments;
     const current = assignments.find(item => item.round === next.round && item.kind === question.kind);
-    const draft = taskDrafts.get(next.round + ':' + question.kind);
+    const draft = taskDrafts.get(next.round + ':' + question.kind + ':' + question.prompt);
     for (const [name] of fields.slice(1)) {
       form.elements[name].value = (canSubmit ? draft?.[name] : undefined) ?? current?.[name] ?? '';
     }
@@ -666,7 +669,8 @@ async function renderGamePlayer(next, loadForm) {
 }
 
 action('submit', 'input', event => {
-  taskDrafts.set(gameState.round + ':' + byId('task-picker').value, formData(event.currentTarget ?? byId('submit')));
+  const question=gameState.questions.find(q=>q.kind===byId('task-picker').value);
+  if(question)taskDrafts.set(gameState.round+':'+question.kind+':'+question.prompt,formData(event.currentTarget??byId('submit')));
   updateSubmitCounts();
 });
 action('task-picker', 'change', () => {
@@ -679,7 +683,9 @@ action('submit', 'submit', async e => {
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   try {
-    await api('submit', { ...formData(e.target), round: gameState.round, kind: byId('task-picker').value });
+    const question=gameState.questions.find(q=>q.kind===byId('task-picker').value);
+    if(!question)return;
+    await api('submit', { ...formData(e.target), round: gameState.round, kind: question.kind, prompt: question.prompt });
     btn.textContent = '更新作品';
     await loadGame(true);
     status('作品已提交，锁稿前可随时修改。', 'success');
@@ -1229,7 +1235,7 @@ async function loadGame(reloadForm = false) {
     renderActionStatus(next, previous);
     const key = JSON.stringify([round, phase, next.cell, next.planned, next.questions, next.withdrawn, next.drawError, next.searched]);
     if (reloadForm || key !== renderKey) {
-      await renderGamePlayer(next, reloadForm || previous?.round !== round || previous?.phase !== phase || !previous?.questions?.length);
+      await renderGamePlayer(next, reloadForm || previous?.round !== round || previous?.phase !== phase || JSON.stringify(previous?.questions) !== JSON.stringify(next.questions));
       renderKey = key;
     }
   } finally {

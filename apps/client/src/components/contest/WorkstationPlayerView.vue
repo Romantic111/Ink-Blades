@@ -143,7 +143,7 @@ async function syncSubmissionForm(force = false): Promise<void> {
   const s = state.value;
   const q = currentQuestion.value;
   if (!s || !q) return;
-  const key = `${s.round}:${q.kind}:${s.phase}`;
+  const key = `${s.round}:${q.kind}:${q.prompt}:${s.phase}`;
   if (!force && loadedKey === key) return;
   loadedKey = key;
 
@@ -154,7 +154,7 @@ async function syncSubmissionForm(force = false): Promise<void> {
     // 忽略加载异常
   }
   const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
-  const draft = drafts.get(`${s.round}:${q.kind}`);
+  const draft = drafts.get(`${s.round}:${q.kind}:${q.prompt}`);
   workForm.skill = (canSubmit.value ? draft?.skill : undefined) ?? existing?.skill ?? '';
   workForm.explanation =
     (canSubmit.value ? draft?.explanation : undefined) ?? existing?.explanation ?? '';
@@ -165,7 +165,7 @@ function handleDraftInput(): void {
   const s = state.value;
   const q = currentQuestion.value;
   if (!s || !q || !canSubmit.value) return;
-  drafts.set(`${s.round}:${q.kind}`, {
+  drafts.set(`${s.round}:${q.kind}:${q.prompt}`, {
     skill: workForm.skill,
     explanation: workForm.explanation,
     example: workForm.example,
@@ -189,7 +189,7 @@ async function loadGame(reloadForm = false): Promise<void> {
       reloadForm ||
       prev?.round !== next.round ||
       prev?.phase !== next.phase ||
-      Boolean(!prev?.questions?.length && next.questions?.length);
+      next.questions.some(question => !prev?.questions.some(previous => previous.kind === question.kind && previous.prompt === question.prompt));
     if (shouldReload) {
       await syncSubmissionForm(true);
     }
@@ -237,6 +237,7 @@ async function handleSubmitDesign(): Promise<void> {
     await platformApi.submitPlayerDesign({
       round: s.round,
       kind: q.kind,
+      prompt: q.prompt,
       skill: workForm.skill,
       explanation: workForm.explanation,
       example: workForm.example,
@@ -609,6 +610,15 @@ onUnmounted(() => {
           </p>
         </div>
 
+        <details v-if="state.previousTask && currentQuestion?.kind === 'normal'" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]">
+          <summary class="cursor-pointer text-[length:var(--text-sm)]">首步题已更换，请按上方新题重新投稿。查看原题及留存稿件</summary>
+          <p class="whitespace-pre-wrap">{{ state.previousTask.prompt }}</p>
+          <div v-if="state.previousTask.skill" class="space-y-1 whitespace-pre-wrap text-[length:var(--text-sm)]">
+            <p>{{ state.previousTask.skill }}</p>
+            <p>{{ state.previousTask.explanation }}</p>
+            <p>{{ state.previousTask.example }}</p>
+          </div>
+        </details>
         <details v-if="state.safes.length" class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
           <summary class="cursor-pointer text-[length:var(--text-sm)] font-medium text-ink-1">
             查看本局 {{ state.safes.length }} 道大保险公开题

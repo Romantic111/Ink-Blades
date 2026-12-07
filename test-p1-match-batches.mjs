@@ -109,7 +109,7 @@ assert.equal(locked.phase,'move');
 assert.equal(locked.moveLocked,true);
 assert.equal(locked.cell,cell);
 assert.equal(locked.questions.length,1);
-const other=db.prepare('SELECT prompt,rarity,reward,code FROM assignment WHERE player=? AND round=?').get(second,first.round);
+let other=db.prepare('SELECT prompt,rarity,reward,code FROM assignment WHERE player=? AND round=?').get(second,first.round);
 assert.notEqual(other.prompt,locked.questions[0].prompt);
 const rewards={紫:5,金:10,红:50};
 assert.equal(other.reward,rewards[other.rarity]);
@@ -120,10 +120,26 @@ assert.deepEqual(locked.allowed,[]);
 await request('/review/api/gameMove',{cookie:player,data:{cell:first.cell,round:first.round},status:409});
 const design={round:first.round,kind:'normal',skill:'即时投稿技能',explanation:'说明',example:'示例'};
 await request('/review/api/submit',{cookie:player,data:design});
+// 模拟旧版在同一格上已发出并提交了两份同题作品。
+const previousCode=other.code;
+db.prepare("UPDATE game_player SET priority=-1 WHERE token='captain'").run();
+db.prepare('UPDATE assignment SET prompt=?,rarity=NULL,reward=NULL WHERE code=?').run(locked.questions[0].prompt,previousCode);
+db.prepare('INSERT OR IGNORE INTO game_question VALUES (?,?,?,?,?)')
+  .run(first.round,cell,locked.questions[0].prompt,locked.questions[0].rarity,locked.questions[0].cash);
 const host=(await request('/review/api/gameStatus?match=5',{cookie:organizer})).json;
 const task=host.boardPlayers.find(p=>p.nickname==='队长甲').tasks[0];
 assert.equal(task.prompt,locked.questions[0].prompt);
 assert.equal(task.submitted,1);
+const archive=db.prepare('SELECT prompt,skill FROM first_task_revision WHERE old_code=?').get(previousCode);
+assert.equal(archive.prompt,task.prompt);
+assert.equal(archive.skill,'测试');
+other=db.prepare('SELECT prompt,code,skill FROM assignment WHERE player=? AND round=?').get(second,first.round);
+assert.notEqual(other.prompt,task.prompt);
+assert.notEqual(other.code,previousCode);
+assert.equal(other.skill,null);
+await request('/review/api/gameStatus?match=5',{cookie:organizer});
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM first_task_revision WHERE player=? AND round=?').get(second,first.round).count,1);
+db.prepare("UPDATE assignment SET skill='新稿',explanation='测试',example='测试' WHERE code=?").run(other.code);
 const details='/review/api/submissionDetails?code='+encodeURIComponent(task.code);
 assert.equal((await request(details,{cookie:organizer})).json.submission.skill,design.skill);
 await request(details,{cookie:player,status:403});
@@ -156,7 +172,23 @@ const afterPlain=await playerState();
 assert.equal(afterPlain.round,nextRound.round+1);
 assert.equal(afterPlain.phase,'move');
 assert.equal(db.prepare('SELECT COUNT(*) AS count FROM assignment WHERE round=?').get(nextRound.round).count,0);
-console.log('PASS 队伍公示、同格首步题不重复、按题级结算、投稿及无题轮次自动推进。');
+const reviewPlayers=db.prepare('SELECT token,cell FROM game_player WHERE match_id=1 ORDER BY priority LIMIT 2').all();
+db.exec('BEGIN IMMEDIATE');
+db.prepare("UPDATE game_round SET phase='review' WHERE id=1").run();
+db.prepare('UPDATE review_round SET locked=1 WHERE id=1').run();
+for(const [index,participant] of reviewPlayers.entries()){
+  db.prepare('INSERT INTO game_move VALUES(1,?,?)').run(participant.token,participant.cell);
+  db.prepare("INSERT INTO assignment(player,round,cell,prompt,code,skill,explanation,example,rarity,reward) VALUES(?,1,?,'旧版重复题',?,'旧稿','说明','示例','紫',5)")
+    .run(participant.token,participant.cell,'old-review-'+index);
+  db.prepare("INSERT INTO score VALUES('judge',?,6,0,'qualified','')").run('old-review-'+index);
+}
+db.exec('COMMIT');
+const reopened=(await request('/review/api/gameStatus?match=1',{cookie:organizer})).json;
+assert.equal(reopened.phase,'submission');
+assert.equal(db.prepare('SELECT locked FROM review_round WHERE id=1').get().locked,0);
+assert.equal(db.prepare("SELECT COUNT(*) AS count FROM score WHERE code LIKE 'old-review-%'").get().count,1);
+assert.equal(JSON.parse(db.prepare('SELECT scores FROM first_task_revision WHERE round=1').get().scores)[0].base,6);
+console.log('PASS 队伍公示、同格首步题不重复、已发重题换题及旧稿留存、按题级结算、投稿及无题轮次自动推进。');
 }finally{
 db?.close();
 const ended=new Promise(resolve=>child.once('exit',resolve));

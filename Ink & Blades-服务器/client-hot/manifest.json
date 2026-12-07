@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.13",
+  "uiVersion": "1.0.14",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "7014a4bcab9d0b6a",
-  "notes": "首步题同局去重，资金额按题级结算",
-  "publishedAt": 1796654618316
+  "hash": "6ab3ece56706b0b1",
+  "notes": "已发首步题补做去重，换题保留原稿",
+  "publishedAt": 1796654871738
 }

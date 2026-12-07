@@ -805,6 +805,7 @@ export const platformApi = {
   submitPlayerDesign(payload: {
     round: number;
     kind: string;
+    prompt?: string;
     skill: string;
     explanation: string;
     example: string;

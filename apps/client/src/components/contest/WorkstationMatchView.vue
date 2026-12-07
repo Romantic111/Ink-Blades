@@ -1,14 +1,30 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { platformApi } from '@/api/client';
 import { TooltipContent, TooltipPortal, TooltipProvider, TooltipRoot, TooltipTrigger } from 'reka-ui';
 import matchMap from '@/assets/contest/match-map.png';
 import legacyMap from '@/assets/contest/map.png';
-import type { GameStatusResponse } from '@/api/schemas';
+import type { GameStatusResponse, ReviewSubmissionDetails } from '@/api/schemas';
 
 const props = defineProps<{ state: GameStatusResponse | null }>();
 const legacy = computed(() => props.state?.mapVersion === 1);
 const players = computed(() => props.state?.boardPlayers ?? []);
 const statusLabel = { active: '在场', downed: '濒死', eliminated: '淘汰', withdrawn: '撤离' };
+const submissions = ref<Record<string, ReviewSubmissionDetails['submission']>>({});
+const submissionErrors = ref<Record<string, string>>({});
+const loadingSubmissions = ref<Record<string, boolean>>({});
+async function loadSubmission(code: string): Promise<void> {
+  if (loadingSubmissions.value[code]) return;
+  loadingSubmissions.value[code] = true;
+  delete submissionErrors.value[code];
+  try {
+    submissions.value[code] = (await platformApi.getReviewSubmissionDetails(code)).submission;
+  } catch (error) {
+    submissionErrors.value[code] = error instanceof Error ? error.message : '读取投稿失败。';
+  } finally {
+    loadingSubmissions.value[code] = false;
+  }
+}
 const positions = computed(() => {
   const byCell = new Map<string, typeof players.value>();
   for (const player of players.value) {
@@ -74,9 +90,10 @@ const positions = computed(() => {
               <th scope="col" class="p-2">队伍 / 选手</th>
               <th scope="col" class="p-2">干员</th>
               <th scope="col" class="p-2">当前位置</th>
-              <th scope="col" class="p-2">本轮预选</th>
+              <th scope="col" class="p-2">本轮落点</th>
               <th scope="col" class="p-2">资金</th>
               <th scope="col" class="p-2">状态</th>
+              <th scope="col" class="p-2">本轮题目与投稿</th>
             </tr>
           </thead>
           <tbody>
@@ -87,6 +104,30 @@ const positions = computed(() => {
               <td class="p-2">{{ player.planned || '—' }}</td>
               <td class="p-2">{{ player.cash }}</td>
               <td class="p-2">{{ statusLabel[player.status] }}</td>
+              <td class="min-w-52 space-y-1 p-2">
+                <span v-if="!player.tasks.length">尚未发题</span>
+                <details v-for="task in player.tasks" :key="task.code">
+                  <summary class="cursor-pointer text-ink-1">
+                    {{ task.cell }} · {{ task.kind === 'switch' ? '拉闸题' : '格位题' }} · {{ task.submitted ? '已投稿' : '未投稿' }}
+                  </summary>
+                  <p class="my-1 whitespace-pre-wrap break-words">{{ task.prompt }}</p>
+                  <button v-if="task.submitted" type="button" :disabled="loadingSubmissions[task.code]"
+                    class="text-accent underline disabled:opacity-60" @click="loadSubmission(task.code)">
+                    {{ loadingSubmissions[task.code] ? '正在读取…' : submissions[task.code] ? '刷新投稿' : '查看投稿' }}
+                  </button>
+                  <p v-if="submissionErrors[task.code]" class="my-1 text-accent">{{ submissionErrors[task.code] }}</p>
+                  <dl v-else-if="submissions[task.code]" class="my-1 space-y-1">
+                    <template v-for="[label, content] in [
+                      ['技能', submissions[task.code].skill],
+                      ['说明', submissions[task.code].explanation],
+                      ['示例', submissions[task.code].example],
+                    ]" :key="label">
+                      <dt class="font-semibold text-ink-1">{{ label }}</dt>
+                      <dd class="m-0 whitespace-pre-wrap break-words">{{ content }}</dd>
+                    </template>
+                  </dl>
+                </details>
+              </td>
             </tr>
           </tbody>
         </table>

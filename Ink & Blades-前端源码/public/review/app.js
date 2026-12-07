@@ -594,7 +594,7 @@ async function renderGamePlayer(next, loadForm) {
   }
   const locations = new Set([...(next.allowed ?? []), next.cell].filter(Boolean));
   byId('position').textContent = next.cell
-    ? '当前位置：' + next.cell + (next.planned ? ' · 已预选前往 ' + next.planned : '')
+    ? '当前位置：' + next.cell + (next.moveLocked ? ' · 首次落点已确认' : next.planned ? ' · 已预选前往 ' + next.planned : '')
     : '开赛后将在此显示你的出生点。';
 
   for (const cell of [...locations].sort()) {
@@ -608,10 +608,11 @@ async function renderGamePlayer(next, loadForm) {
     marker.setAttribute('aria-pressed', String(cell === next.planned));
     marker.setAttribute('aria-label', cell === next.cell ? '留在 ' + cell : '移动到 ' + cell);
     marker.onclick = async () => {
+      if(next.firstMove&&!await window.SJD.confirmAction({title:'确认首次落点',message:'确认前往 '+cell+'？首次落点确认后不能更改。',okText:'确认落点'}))return;
       try {
         await api('gameMove', { cell, round: next.round });
         await loadGame();
-        status('已预选 ' + cell + '，倒计时结束前可随时改选。', 'success');
+        status(next.firstMove?'已确认前往 '+cell+'，可查看题目并投稿。':'已预选 '+cell+'，倒计时结束前可随时改选。', 'success');
       } catch (error) {
         status(error.message, 'error');
         await loadGame().catch(() => {});
@@ -638,7 +639,7 @@ async function renderGamePlayer(next, loadForm) {
   } else {
     meta.hidden = true;
     byId('prompt').textContent = next.phase === 'move'
-      ? '选格结算后将在此显示本轮是否需要投稿。'
+      ? (next.firstMove?'确认首次落点后可立即查看题目并投稿。':'选格结算后将在此显示本轮是否需要投稿。')
       : next.enrolled ? '本轮当前无需投稿。' : '开赛后按落点揭题。';
   }
 
@@ -646,19 +647,20 @@ async function renderGamePlayer(next, loadForm) {
   form.hidden = !question;
   if (!question) return;
 
+  const canSubmit=next.phase==='submission'||next.moveLocked;
   if (loadForm) {
     assignments = (await api('player')).assignments;
     const current = assignments.find(item => item.round === next.round && item.kind === question.kind);
     const draft = taskDrafts.get(next.round + ':' + question.kind);
     for (const [name] of fields.slice(1)) {
-      form.elements[name].value = (next.phase === 'submission' ? draft?.[name] : undefined) ?? current?.[name] ?? '';
+      form.elements[name].value = (canSubmit ? draft?.[name] : undefined) ?? current?.[name] ?? '';
     }
     byId('submit-btn').textContent = current?.skill ? '更新作品' : '提交作品';
     updateSubmitCounts();
   }
-  for (const [name] of fields.slice(1)) form.elements[name].readOnly = next.phase !== 'submission';
-  byId('submit-btn').disabled = next.phase !== 'submission';
-  byId('draft-hint').textContent = next.phase === 'submission'
+  for (const [name] of fields.slice(1)) form.elements[name].readOnly = !canSubmit;
+  byId('submit-btn').disabled = !canSubmit;
+  byId('draft-hint').textContent = canSubmit
     ? '草稿已自动暂存在本地，锁稿前可随时修改。'
     : '本轮已锁稿，当前仅供查看。';
 }
@@ -1172,13 +1174,35 @@ async function loadGame(reloadForm = false) {
         board.replaceChildren();
         const table=appendText(board,'table');
         const head=appendText(appendText(table,'thead'),'tr');
-        for(const col of ['队伍','选手','干员','当前位置','本轮预选','资金','状态'])appendText(head,'th',col);
+        for(const col of ['队伍','选手','干员','当前位置','本轮落点','资金','状态','本轮题目与投稿'])appendText(head,'th',col);
         const body=appendText(table,'tbody');
         const labels={active:'在场',downed:'濒死',eliminated:'淘汰',withdrawn:'撤离'};
         for(const player of next.boardPlayers??[]){
           const row=appendText(body,'tr');
           for(const value of [player.teamName||player.team,player.nickname,player.operator,player.cell,player.planned,player.cash,labels[player.status]])
             appendText(row,'td',value??'—');
+          const tasks=appendText(row,'td');
+          if(!player.tasks?.length)tasks.textContent='尚未发题';
+          for(const task of player.tasks??[]){
+            const details=appendText(tasks,'details');
+            appendText(details,'summary',task.cell+' · '+(task.kind==='switch'?'拉闸题':'格位题')+' · '+(task.submitted?'已投稿':'未投稿'));
+            appendText(details,'p',task.prompt);
+            if(!task.submitted)continue;
+            const work=appendText(details,'div');
+            details.addEventListener('toggle',async ()=>{
+              if(!details.open)return;
+              work.textContent='正在读取投稿…';
+              try{
+                const {submission}=await api('submissionDetails?code='+encodeURIComponent(task.code));
+                work.replaceChildren();
+                for(const [label,key] of [['技能','skill'],['说明','explanation'],['示例','example']]){
+                  appendText(work,'strong',label);
+                  const content=appendText(work,'p',submission[key]);
+                  content.style.whiteSpace='pre-wrap';
+                }
+              }catch(error){work.textContent=error.message;}
+            });
+          }
         }
       }
       byId('game-next').textContent=next.roundIndex===30?'关闭操作窗口并结束本局':'关闭操作窗口并开启下一轮';

@@ -25,6 +25,8 @@ const matchLabel = (id: number) => `第 ${Math.floor((id - 1) / 30) + 1} 局 · 
 const funds = (value?: number | null) => `${Number((value ?? 0).toFixed(2))}w`;
 
 const state = ref<GameStatusResponse | null>(null);
+const canSubmit = computed(() => state.value?.phase === 'submission' || Boolean(state.value?.moveLocked));
+const firstMoveChoice = ref<string | null>(null);
 const assignments = ref<PlayerAssignment[]>([]);
 const timeOffset = ref(0);
 const clockText = ref('—');
@@ -153,16 +155,16 @@ async function syncSubmissionForm(force = false): Promise<void> {
   }
   const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
   const draft = drafts.get(`${s.round}:${q.kind}`);
-  workForm.skill = (s.phase === 'submission' ? draft?.skill : undefined) ?? existing?.skill ?? '';
+  workForm.skill = (canSubmit.value ? draft?.skill : undefined) ?? existing?.skill ?? '';
   workForm.explanation =
-    (s.phase === 'submission' ? draft?.explanation : undefined) ?? existing?.explanation ?? '';
-  workForm.example = (s.phase === 'submission' ? draft?.example : undefined) ?? existing?.example ?? '';
+    (canSubmit.value ? draft?.explanation : undefined) ?? existing?.explanation ?? '';
+  workForm.example = (canSubmit.value ? draft?.example : undefined) ?? existing?.example ?? '';
 }
 
 function handleDraftInput(): void {
   const s = state.value;
   const q = currentQuestion.value;
-  if (!s || !q || s.phase !== 'submission') return;
+  if (!s || !q || !canSubmit.value) return;
   drafts.set(`${s.round}:${q.kind}`, {
     skill: workForm.skill,
     explanation: workForm.explanation,
@@ -178,6 +180,7 @@ async function loadGame(reloadForm = false): Promise<void> {
     const next = await platformApi.getReviewGameStatus();
     timeOffset.value = next.now - Date.now();
     state.value = next;
+    if (prev?.round !== next.round || next.phase !== 'move' || next.moveLocked) firstMoveChoice.value = null;
     updateClock();
     if (next.questions.length && !next.questions.some((q) => q.kind === selectedTaskKind.value)) {
       selectedTaskKind.value = next.questions[0].kind;
@@ -199,15 +202,20 @@ async function loadGame(reloadForm = false): Promise<void> {
   }
 }
 
-async function handleSelectMove(cell: string): Promise<void> {
+async function handleSelectMove(cell: string, confirmed = false): Promise<void> {
   const s = state.value;
   if (!s) return;
+  if (s.firstMove && !confirmed) {
+    firstMoveChoice.value = cell;
+    return;
+  }
+  firstMoveChoice.value = null;
   errorText.value = '';
   statusMessage.value = '';
   try {
     await platformApi.reviewPost('gameMove', { cell, round: s.round });
     await loadGame(true);
-    statusMessage.value = `已预选 ${cell}，倒计时结束前可随时改选。`;
+    statusMessage.value = s.firstMove ? `已确认前往 ${cell}，可查看题目并投稿。` : `已预选 ${cell}，倒计时结束前可随时改选。`;
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '选格失败。';
     await loadGame();
@@ -528,10 +536,15 @@ onUnmounted(() => {
         <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
           {{
             state.cell
-              ? `当前位置：${state.cell}${state.planned ? ` · 已预选前往 ${state.planned}` : ''}`
+              ? `当前位置：${state.cell}${state.moveLocked ? ' · 首次落点已确认' : state.planned ? ` · 已预选前往 ${state.planned}` : ''}`
               : '开赛后将在此显示你的出生点。'
           }}
         </p>
+        <div v-if="firstMoveChoice && state.phase === 'move' && !state.moveLocked" class="flex flex-wrap items-center gap-2 text-[length:var(--text-sm)]">
+          <span>确认前往 {{ firstMoveChoice }}？首次落点确认后不能更改。</span>
+          <AppButton size="sm" @click="handleSelectMove(firstMoveChoice, true)">确认落点</AppButton>
+          <AppButton size="sm" variant="secondary" @click="firstMoveChoice = null">取消</AppButton>
+        </div>
       </div>
 
       <!-- 投稿区 -->
@@ -588,7 +601,7 @@ onUnmounted(() => {
               currentQuestion
                 ? currentQuestion.prompt
                 : state.phase === 'move'
-                  ? '选格结算后将在此显示本轮是否需要投稿。'
+                  ? (state.firstMove ? '确认首次落点后可立即查看题目并投稿。' : '选格结算后将在此显示本轮是否需要投稿。')
                   : state.enrolled
                     ? '本轮当前无需投稿。'
                     : '开赛后按落点揭题。'
@@ -616,7 +629,7 @@ onUnmounted(() => {
             </span>
             <textarea
               v-model="workForm.skill"
-              :readonly="state.phase !== 'submission'"
+              :readonly="!canSubmit"
               rows="4"
               maxlength="20000"
               placeholder="填写武将技能描述..."
@@ -632,7 +645,7 @@ onUnmounted(() => {
             </span>
             <textarea
               v-model="workForm.explanation"
-              :readonly="state.phase !== 'submission'"
+              :readonly="!canSubmit"
               rows="3"
               maxlength="20000"
               placeholder="解释结算细节、边界情况与配合..."
@@ -648,7 +661,7 @@ onUnmounted(() => {
             </span>
             <textarea
               v-model="workForm.example"
-              :readonly="state.phase !== 'submission'"
+              :readonly="!canSubmit"
               rows="3"
               maxlength="20000"
               placeholder="阐述契合题意的思路与强度预期..."
@@ -658,11 +671,11 @@ onUnmounted(() => {
           </label>
 
           <div class="flex flex-wrap items-center gap-2">
-            <AppButton type="submit" size="sm" :disabled="state.phase !== 'submission'" :loading="busy">
+            <AppButton type="submit" size="sm" :disabled="!canSubmit" :loading="busy">
               提交 / 更新作品
             </AppButton>
             <span class="text-[length:var(--text-xs)] text-ink-3">
-              {{ state.phase === 'submission' ? '草稿自动暂存在本地，锁稿前可随时修改。' : '本轮已锁稿，当前仅供查看。' }}
+              {{ canSubmit ? '草稿自动暂存在本地，锁稿前可随时修改。' : '本轮已锁稿，当前仅供查看。' }}
             </span>
           </div>
         </form>

@@ -16,16 +16,17 @@ const HOT_UI_VERSION_KEY = 'ink-blades-hot-ui-version';
 const HOT_UI_HASH_KEY = 'ink-blades-hot-ui-hash';
 const HOT_AUTO_ATTEMPTED_KEY = 'ink-blades-hot-auto-attempted-hash';
 const attemptedAutoHashes = new Set<string>();
-export const CLIENT_RELEASES_URL = 'https://github.com/Romantic111/Ink-Blades/releases';
-
 function resolveClientDownloadUrl(rawUrl?: string): string {
-  const cleaned = (rawUrl || '').trim();
-  if (!cleaned) return '';
-  if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
-    return cleaned;
+  if (!rawUrl?.trim()) return '';
+  try {
+    const server = new URL(getApiBaseUrl());
+    const download = new URL(rawUrl, server);
+    return download.origin === server.origin && download.pathname.startsWith('/downloads/')
+      ? download.href
+      : '';
+  } catch {
+    return '';
   }
-  const base = getApiBaseUrl();
-  return `${base}${cleaned.startsWith('/') ? '' : '/'}${cleaned}`;
 }
 
 /** 比较形如 1.0.1 的三段式版本号，a > b 返回 1，a < b 返回 -1，相等返回 0 */
@@ -67,11 +68,10 @@ export const useUpdaterStore = defineStore('updater', () => {
   const resolvedDownloads = computed(() => {
     const raw = remoteInfo.value?.downloads;
     return {
-      windowsExe: resolveClientDownloadUrl(raw?.windowsExe) || CLIENT_RELEASES_URL,
+      windowsExe: resolveClientDownloadUrl(raw?.windowsExe),
       windowsMsi: resolveClientDownloadUrl(raw?.windowsMsi),
-      androidApk: resolveClientDownloadUrl(raw?.androidApk) || CLIENT_RELEASES_URL,
-      nativeVersion: remoteInfo.value?.nativeVersion || nativeVersion.value || '1.0.3',
-      releasesUrl: CLIENT_RELEASES_URL,
+      androidApk: resolveClientDownloadUrl(raw?.androidApk),
+      nativeVersion: remoteInfo.value?.nativeVersion ?? '',
     };
   });
 
@@ -129,6 +129,7 @@ export const useUpdaterStore = defineStore('updater', () => {
       }
       return 'none';
     } catch (err) {
+      remoteInfo.value = null;
       if (!silent) {
         statusMessage.value = err instanceof Error ? err.message : '检查更新失败，请确认服务端已升级。';
       }
@@ -225,14 +226,15 @@ export const useUpdaterStore = defineStore('updater', () => {
   }
 
   function downloadNativeUpdate(): void {
-    const info = remoteInfo.value;
-    if (!info) return;
+    const links = resolvedDownloads.value;
     const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
     const url = isAndroid
-      ? info.downloads.androidApk
-      : info.downloads.windowsExe || info.downloads.windowsMsi;
+      ? links.androidApk
+      : links.windowsExe || links.windowsMsi;
     if (url) {
       void openExternalDownload(url);
+    } else {
+      statusMessage.value = '服务器暂未提供该平台的安装包。';
     }
   }
 

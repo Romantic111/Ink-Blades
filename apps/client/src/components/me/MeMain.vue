@@ -544,24 +544,24 @@ onMounted(() => {
                 </span>
                 <div class="flex flex-wrap items-center gap-1.5">
                   <a
-                    :href="updater.resolvedDownloads.windowsExe"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    :href="updater.resolvedDownloads.windowsExe || updater.resolvedDownloads.windowsMsi || undefined"
+              :aria-disabled="!(updater.resolvedDownloads.windowsExe || updater.resolvedDownloads.windowsMsi)"
+              download
                     class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2 py-1 text-[length:var(--text-xs)] font-medium text-ink-1 no-underline hover:border-accent hover:text-accent"
                     data-testid="me-download-pc"
                   >
                     <Monitor class="size-3.5 text-accent" />
-                    <span>Windows PC (.exe)</span>
+                    <span>{{ updater.resolvedDownloads.windowsExe || updater.resolvedDownloads.windowsMsi ? 'Windows PC' : 'Windows 安装包暂未提供' }}</span>
                   </a>
                   <a
-                    :href="updater.resolvedDownloads.androidApk"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    :href="updater.resolvedDownloads.androidApk || undefined"
+              :aria-disabled="!(updater.resolvedDownloads.androidApk)"
+              download
                     class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2 py-1 text-[length:var(--text-xs)] font-medium text-ink-1 no-underline hover:border-accent hover:text-accent"
                     data-testid="me-download-android"
                   >
                     <Smartphone class="size-3.5 text-accent" />
-                    <span>Android (.apk)</span>
+                    <span>{{ updater.resolvedDownloads.androidApk ? 'Android APK' : 'Android 安装包暂未提供' }}</span>
                   </a>
                 </div>
               </div>

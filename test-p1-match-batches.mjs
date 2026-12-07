@@ -110,7 +110,7 @@ assert.equal(locked.moveLocked,true);
 assert.equal(locked.cell,cell);
 assert.equal(locked.questions.length,1);
 let other=db.prepare('SELECT prompt,rarity,reward,code FROM assignment WHERE player=? AND round=?').get(second,first.round);
-assert.notEqual(other.prompt,locked.questions[0].prompt);
+
 const rewards={紫:5,金:10,红:50};
 assert.equal(other.reward,rewards[other.rarity]);
 assert.equal(locked.questions[0].cash,rewards[locked.questions[0].rarity]);
@@ -120,7 +120,7 @@ assert.deepEqual(locked.allowed,[]);
 await request('/review/api/gameMove',{cookie:player,data:{cell:first.cell,round:first.round},status:409});
 const design={round:first.round,kind:'normal',skill:'即时投稿技能',explanation:'说明',example:'示例'};
 await request('/review/api/submit',{cookie:player,data:design});
-// 模拟旧版在同一格上已发出并提交了两份同题作品。
+// 不同选手已有的同题投稿保持有效。
 const previousCode=other.code;
 db.prepare("UPDATE game_player SET priority=-1 WHERE token='captain'").run();
 db.prepare('UPDATE assignment SET prompt=?,rarity=NULL,reward=NULL WHERE code=?').run(locked.questions[0].prompt,previousCode);
@@ -130,16 +130,8 @@ const host=(await request('/review/api/gameStatus?match=5',{cookie:organizer})).
 const task=host.boardPlayers.find(p=>p.nickname==='队长甲').tasks[0];
 assert.equal(task.prompt,locked.questions[0].prompt);
 assert.equal(task.submitted,1);
-const archive=db.prepare('SELECT prompt,skill FROM question_revision WHERE old_code=?').get(previousCode);
-assert.equal(archive.prompt,task.prompt);
-assert.equal(archive.skill,'测试');
-other=db.prepare('SELECT prompt,code,skill FROM assignment WHERE player=? AND round=?').get(second,first.round);
-assert.notEqual(other.prompt,task.prompt);
-assert.notEqual(other.code,previousCode);
-assert.equal(other.skill,null);
-await request('/review/api/gameStatus?match=5',{cookie:organizer});
-assert.equal(db.prepare('SELECT COUNT(*) AS count FROM question_revision WHERE player=? AND round=?').get(second,first.round).count,1);
-db.prepare("UPDATE assignment SET skill='新稿',explanation='测试',example='测试' WHERE code=?").run(other.code);
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM question_revision WHERE old_code=?').get(previousCode).count,0);
+assert.equal(db.prepare('SELECT prompt FROM assignment WHERE code=?').get(previousCode).prompt,task.prompt);
 const details='/review/api/submissionDetails?code='+encodeURIComponent(task.code);
 assert.equal((await request(details,{cookie:organizer})).json.submission.skill,design.skill);
 await request(details,{cookie:player,status:403});
@@ -182,13 +174,15 @@ for(const [index,participant] of reviewPlayers.entries()){
     .run(participant.token,participant.cell,'old-review-'+index);
   db.prepare("INSERT INTO score VALUES('judge',?,6,0,'qualified','')").run('old-review-'+index);
 }
+db.prepare("INSERT INTO assignment(player,round,cell,prompt,code,kind,skill,explanation,example,rarity,reward) VALUES(?,1,?,'旧版重复题','same-player-switch','switch','旧稿','说明','示例','紫',5)").run(reviewPlayers[0].token,reviewPlayers[0].cell);
+db.prepare("INSERT INTO score VALUES('judge','same-player-switch',6,0,'qualified','')").run();
 db.exec('COMMIT');
 const reopened=(await request('/review/api/gameStatus?match=1',{cookie:organizer})).json;
 assert.equal(reopened.phase,'submission');
 assert.equal(db.prepare('SELECT locked FROM review_round WHERE id=1').get().locked,0);
-assert.equal(db.prepare("SELECT COUNT(*) AS count FROM score WHERE code LIKE 'old-review-%'").get().count,1);
+assert.equal(db.prepare("SELECT COUNT(*) AS count FROM score WHERE code LIKE 'old-review-%'").get().count,2);
 assert.equal(JSON.parse(db.prepare('SELECT scores FROM question_revision WHERE round=1').get().scores)[0].base,6);
-// 两名已行动过的对手连续两轮同格，固定题只使用一次。
+// 两名同格选手可以共用固定题，再次经过该格时各自换题。
 const ordinary=db.prepare('SELECT token FROM game_player WHERE match_id=2 ORDER BY priority LIMIT 2').all();
 db.exec('BEGIN IMMEDIATE');
 db.prepare("UPDATE game_player SET withdrawn_round=31 WHERE match_id=2 AND token NOT IN (?,?)").run(...ordinary.map(p=>p.token));
@@ -204,12 +198,14 @@ const round31=db.prepare('SELECT prompt,reward FROM assignment WHERE round=31').
 assert.equal(round31.length,2);
 assert(round31.some(a=>a.prompt===reserved));
 assert(round31.every(a=>a.reward===null));
-assert.equal(new Set(round31.map(a=>a.prompt)).size,2);
+assert(round31.every(a=>a.prompt===reserved));
 db.prepare("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(32,0,'move',2,2,2)").run();
 await request('/review/api/gameStatus?match=2',{cookie:organizer});
-const used=db.prepare('SELECT a.prompt FROM assignment a JOIN game_round g ON g.id=a.round WHERE g.match_id=2').all();
-assert.equal(used.length,4);
-assert.equal(new Set(used.map(a=>a.prompt)).size,4);
+for(const participant of ordinary){
+  const used=db.prepare('SELECT a.prompt FROM assignment a JOIN game_round g ON g.id=a.round WHERE g.match_id=2 AND a.player=?').all(participant.token);
+  assert.equal(used.length,2);
+  assert.notEqual(used[0].prompt,used[1].prompt);
+}
 
 // 同一个闸点再次开启时，也必须发一道新题。
 const switchQuestion=async round=>{
@@ -224,7 +220,7 @@ db.prepare("DELETE FROM switch_pull WHERE match_id=5 AND cell='E5'").run();
 db.prepare("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(?,0,'submission',2,5,2)").run(afterPlain.round+1);
 const secondSwitch=await switchQuestion(afterPlain.round+1);
 assert.notEqual(secondSwitch,firstSwitch);
-console.log('PASS 队伍公示、同格首步题不重复、已发重题换题及旧稿留存、按题级结算、投稿、跨轮次题目去重及无题轮次自动推进。');
+console.log('PASS 队伍公示、不同选手可同题、个人重题换题及旧稿留存、按题级结算、投稿、跨轮次题目去重及无题轮次自动推进。');
 }finally{
 db?.close();
 const ended=new Promise(resolve=>child.once('exit',resolve));

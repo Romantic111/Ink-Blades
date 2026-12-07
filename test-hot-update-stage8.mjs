@@ -9,7 +9,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'sjd-stage8-hot-'));
 const port = '18789';
 const base = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, ['Ink & Blades-服务器/server.mjs'], {
-  env: { ...process.env, TRID_DATA: dataDir, TRID_PORT: port, TRID_DISABLE_LEGACY_UI: '1' },
+  env: { ...process.env, TRID_DATA: dataDir, TRID_PORT: port, TRID_DISABLE_LEGACY_UI: '1', TRID_DOWNLOADS_DIR: join(dataDir,'absent-downloads') },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -38,8 +38,7 @@ try {
   assert.equal(meta.hotUpdate.enabled, true);
   assert.equal(meta.hotUpdate.entryUrl, '/client-hot/index.html');
   assert.ok(meta.hotUpdate.hash && meta.hotUpdate.hash.length >= 8);
-  assert.ok(meta.downloads?.windowsExe && meta.downloads.windowsExe.length > 0);
-  assert.ok(meta.downloads?.androidApk && meta.downloads.androidApk.length > 0);
+  assert.deepEqual(meta.downloads, { windowsExe: '', windowsMsi: '', androidApk: '' });
 
   const htmlRes = await fetch(`${base}${meta.hotUpdate.entryUrl}`);
   assert.equal(htmlRes.status, 200);
@@ -78,8 +77,13 @@ try {
   const dlDir = mkdtempSync(join(tmpdir(), 'sjd-stage8-dl-'));
   const dlPort = '18790';
   const dlBase = `http://127.0.0.1:${dlPort}`;
-  writeFileSync(join(dlDir, 'InkBlades_test.exe'), 'exe-dummy-bytes');
-  writeFileSync(join(dlDir, 'InkBlades_test.apk'), 'apk-dummy-bytes');
+  const exe='InkBlades_'+meta.nativeVersion+'_x64-setup.exe';
+  const msi='InkBlades_'+meta.nativeVersion+'_x64_zh-CN.msi';
+  const apk='InkBlades_'+meta.nativeVersion+'_android.apk';
+  writeFileSync(join(dlDir, exe), 'exe-dummy-bytes');
+  writeFileSync(join(dlDir, msi), 'msi-dummy-bytes');
+  writeFileSync(join(dlDir, apk), 'apk-dummy-bytes');
+  writeFileSync(join(dlDir, 'InkBlades_9.9.9_android.apk'), 'other-version');
   const dlChild = spawn(process.execPath, ['Ink & Blades-服务器/server.mjs'], {
     env: {
       ...process.env,
@@ -106,13 +110,14 @@ try {
     });
 
     const dlMeta = await (await fetch(`${dlBase}/api/client/update`)).json();
-    assert.equal(dlMeta.downloads.windowsExe, '/downloads/InkBlades_test.exe');
-    assert.equal(dlMeta.downloads.androidApk, '/downloads/InkBlades_test.apk');
-
-    const apkRes = await fetch(`${dlBase}${dlMeta.downloads.androidApk}`);
-    assert.equal(apkRes.status, 200);
-    assert.ok((apkRes.headers.get('content-disposition') || '').includes('InkBlades_test.apk'));
-    assert.equal(await apkRes.text(), 'apk-dummy-bytes');
+    assert.deepEqual(dlMeta.downloads, { windowsExe: '/downloads/'+exe, windowsMsi: '/downloads/'+msi, androidApk: '/downloads/'+apk });
+    for(const [file,bytes] of [[exe,'exe-dummy-bytes'],[msi,'msi-dummy-bytes'],[apk,'apk-dummy-bytes']]){
+      const response=await fetch(dlBase+'/downloads/'+file,{redirect:'error'});
+      assert.equal(response.status,200);
+      assert.match(response.headers.get('content-disposition'),/^attachment/);
+      assert(response.headers.get('content-disposition').includes(file));
+      assert.equal(await response.text(),bytes);
+    }
   } finally {
     if (!dlChild.killed && dlChild.exitCode === null) {
       const done = new Promise((r) => dlChild.once('exit', r));

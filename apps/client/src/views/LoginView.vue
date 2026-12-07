@@ -386,24 +386,24 @@ onMounted(async () => {
         </div>
         <div class="grid grid-cols-2 gap-[var(--space-1)]">
           <a
-            :href="updaterStore.resolvedDownloads.windowsExe"
-            target="_blank"
-            rel="noopener noreferrer"
+            :href="updaterStore.resolvedDownloads.windowsExe || updaterStore.resolvedDownloads.windowsMsi || undefined"
+              :aria-disabled="!(updaterStore.resolvedDownloads.windowsExe || updaterStore.resolvedDownloads.windowsMsi)"
+              download
             class="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1.5 text-[length:var(--text-xs)] font-medium text-ink-1 no-underline transition-colors hover:border-accent hover:text-accent"
             data-testid="login-download-pc"
           >
             <Monitor class="size-3.5 text-accent" />
-            <span>Windows PC</span>
+            <span>{{ updaterStore.resolvedDownloads.windowsExe || updaterStore.resolvedDownloads.windowsMsi ? 'Windows PC' : 'Windows 安装包暂未提供' }}</span>
           </a>
           <a
-            :href="updaterStore.resolvedDownloads.androidApk"
-            target="_blank"
-            rel="noopener noreferrer"
+            :href="updaterStore.resolvedDownloads.androidApk || undefined"
+              :aria-disabled="!(updaterStore.resolvedDownloads.androidApk)"
+              download
             class="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1.5 text-[length:var(--text-xs)] font-medium text-ink-1 no-underline transition-colors hover:border-accent hover:text-accent"
             data-testid="login-download-android"
           >
             <Smartphone class="size-3.5 text-accent" />
-            <span>Android APK</span>
+            <span>{{ updaterStore.resolvedDownloads.androidApk ? 'Android APK' : 'Android 安装包暂未提供' }}</span>
           </a>
         </div>
       </section>

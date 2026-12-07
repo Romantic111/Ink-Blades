@@ -1,10 +1,5 @@
 {
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "notes": "Windows 与 Android 客户端均已内置启动自动静默热更新。",
-  "downloads": {
-    "windowsExe": "https://github.com/Romantic111/Ink-Blades/releases/latest/download/InkBlades_1.0.3_x64-setup.exe",
-    "windowsMsi": "https://github.com/Romantic111/Ink-Blades/releases/latest/download/InkBlades_1.0.3_x64_zh-CN.msi",
-    "androidApk": "https://github.com/Romantic111/Ink-Blades/releases/latest/download/InkBlades_1.0.3_android.apk"
-  }
+  "notes": "Windows 与 Android 客户端均已内置启动自动静默热更新。"
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue';
-import { Download, ExternalLink, Monitor, Smartphone, X } from 'lucide-vue-next';
+import { onMounted, onUnmounted, watch } from 'vue';
+import { Download, Monitor, Smartphone, X } from 'lucide-vue-next';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import { useUpdaterStore } from '@/stores/updater';
 
@@ -13,6 +13,9 @@ const emit = defineEmits<{
 }>();
 
 const updaterStore = useUpdaterStore();
+watch(() => props.open, open => {
+  if (open && !updaterStore.checking) void updaterStore.checkForUpdate(true);
+});
 
 function handleKeydown(event: KeyboardEvent): void {
   if (props.open && event.key === 'Escape') {
@@ -49,7 +52,7 @@ onUnmounted(() => {
             >
               下载 Ink &amp; Blades 客户端
             </h2>
-            <AppBadge variant="accent" :label="`外壳 v${updaterStore.resolvedDownloads.nativeVersion}`" />
+            <AppBadge v-if="updaterStore.resolvedDownloads.nativeVersion" variant="accent" :label="`外壳 v${updaterStore.resolvedDownloads.nativeVersion}`" />
             <AppBadge variant="neutral" :label="`UI v${updaterStore.currentUiVersion}`" />
           </div>
           <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
@@ -84,20 +87,20 @@ onUnmounted(() => {
 
           <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
             <a
-              :href="updaterStore.resolvedDownloads.windowsExe"
-              target="_blank"
-              rel="noopener noreferrer"
+              :href="updaterStore.resolvedDownloads.windowsExe || undefined"
+              :aria-disabled="!(updaterStore.resolvedDownloads.windowsExe)"
+              download
               class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-accent px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)] font-semibold text-accent-ink no-underline transition-opacity hover:opacity-90"
               data-testid="download-modal-windows-exe"
             >
               <Download class="size-3.5" />
-              <span>下载 Windows 安装包 (.exe)</span>
+              <span>{{ updaterStore.resolvedDownloads.windowsExe ? '下载 Windows 安装包 (.exe)' : 'Windows EXE 暂未提供' }}</span>
             </a>
             <a
               v-if="updaterStore.resolvedDownloads.windowsMsi"
-              :href="updaterStore.resolvedDownloads.windowsMsi"
-              target="_blank"
-              rel="noopener noreferrer"
+              :href="updaterStore.resolvedDownloads.windowsMsi || undefined"
+              :aria-disabled="!(updaterStore.resolvedDownloads.windowsMsi)"
+              download
               class="text-[length:var(--text-xs)] text-ink-2 underline-offset-2 hover:text-accent hover:underline"
               data-testid="download-modal-windows-msi"
             >
@@ -122,32 +125,19 @@ onUnmounted(() => {
 
           <div class="flex shrink-0 items-center">
             <a
-              :href="updaterStore.resolvedDownloads.androidApk"
-              target="_blank"
-              rel="noopener noreferrer"
+              :href="updaterStore.resolvedDownloads.androidApk || undefined"
+              :aria-disabled="!(updaterStore.resolvedDownloads.androidApk)"
+              download
               class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)] font-semibold text-accent no-underline transition-colors hover:bg-accent hover:text-accent-ink"
               data-testid="download-modal-android-apk"
             >
               <Download class="size-3.5" />
-              <span>下载 Android 安装包 (.apk)</span>
+              <span>{{ updaterStore.resolvedDownloads.androidApk ? '下载 Android 安装包 (.apk)' : 'Android APK 暂未提供' }}</span>
             </a>
           </div>
         </section>
       </div>
 
-      <footer class="mt-[var(--space-2)] flex flex-wrap items-center justify-between gap-2 border-t border-line pt-[var(--space-2)] text-[length:var(--text-xs)] text-ink-3">
-        <span>如直接下载较慢，也可前往 GitHub Releases 获取。</span>
-        <a
-          :href="updaterStore.resolvedDownloads.releasesUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center gap-1 text-accent no-underline hover:underline"
-          data-testid="download-modal-releases-link"
-        >
-          <span>GitHub Releases</span>
-          <ExternalLink class="size-3" />
-        </a>
-      </footer>
     </div>
   </div>
 </template>

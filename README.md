@@ -93,6 +93,16 @@ pnpm --dir apps/client tauri dev
 
 ---
 
+## 网页客户端下载
+
+服务器从程序目录下的 `downloads/` 提供安装包，Linux 默认路径为 `/opt/sjd-action/downloads`，也可用 `TRID_DOWNLOADS_DIR` 指定。把已构建的安装包放入该目录，按当前原生版本命名。以 `1.0.3` 为例：
+
+- Windows EXE：`InkBlades_1.0.3_x64-setup.exe`
+- Windows MSI：`InkBlades_1.0.3_x64_zh-CN.msi`
+- Android APK：`InkBlades_1.0.3_android.apk`
+
+网页只会提供服务器上存在且版本匹配的文件。安装包单独上传到服务器，无需提交到 Git 仓库。
+
 ## 管理员重置密码
 
 部署最新版本后，在服务器的交互式终端运行 `sudo ink-admin reset-password 12345`，将 `12345` 替换为账号的 UID。可先用 `sudo ink-admin users` 查询 UID。按提示输入两次新密码，输入不会回显，该账号的现有登录会话将在重置后失效。

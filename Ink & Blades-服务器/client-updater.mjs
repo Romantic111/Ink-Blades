@@ -74,29 +74,22 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
-function detectLocalDownloads() {
+function detectLocalDownloads(version) {
   const result = { windowsExe: '', windowsMsi: '', androidApk: '' };
-  const downloadsRoot = getDownloadsRoot();
-  if (!existsSync(downloadsRoot)) return result;
-  try {
-    const entries = readdirSync(downloadsRoot, { withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => {
-        const ext = extname(entry.name).toLowerCase();
-        const mtimeMs = statSync(join(downloadsRoot, entry.name)).mtimeMs;
-        return { name: entry.name, ext, mtimeMs };
-      })
-      .filter((item) => Boolean(DOWNLOAD_MIME_MAP[item.ext]))
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
-
-    for (const item of entries) {
-      const urlPath = `/downloads/${encodeURIComponent(item.name)}`;
-      if (item.ext === '.exe' && !result.windowsExe) result.windowsExe = urlPath;
-      else if (item.ext === '.msi' && !result.windowsMsi) result.windowsMsi = urlPath;
-      else if (item.ext === '.apk' && !result.androidApk) result.androidApk = urlPath;
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return result;
+  const root = getDownloadsRoot();
+  const filenames = {
+    windowsExe: 'InkBlades_' + version + '_x64-setup.exe',
+    windowsMsi: 'InkBlades_' + version + '_x64_zh-CN.msi',
+    androidApk: 'InkBlades_' + version + '_android.apk',
+  };
+  for (const [key, filename] of Object.entries(filenames)) {
+    try {
+      const stat = statSync(join(root, filename), { throwIfNoEntry: false });
+      if (stat?.isFile() && stat.size > 0) result[key] = '/downloads/' + encodeURIComponent(filename);
+    } catch {
+      // 单个安装包不可读取时，仍可返回其他平台的下载地址。
     }
-  } catch {
-    return result;
   }
   return result;
 }
@@ -104,7 +97,6 @@ function detectLocalDownloads() {
 function buildUpdatePayload() {
   const manifest = readJsonSafe(manifestPath);
   const releases = readJsonSafe(releasesPath);
-  const localDownloads = detectLocalDownloads();
   const hotIndexExists = existsSync(join(hotRoot, 'index.html'));
   const enabled = Boolean(manifest && hotIndexExists && typeof manifest.uiVersion === 'string');
 
@@ -124,11 +116,7 @@ function buildUpdatePayload() {
       entryUrl: '/client-hot/index.html',
       hash: manifest?.hash || '',
     },
-    downloads: {
-      windowsExe: localDownloads.windowsExe || releases?.downloads?.windowsExe || '',
-      windowsMsi: localDownloads.windowsMsi || releases?.downloads?.windowsMsi || '',
-      androidApk: localDownloads.androidApk || releases?.downloads?.androidApk || '',
-    },
+    downloads: detectLocalDownloads(nativeVersion),
   };
 }
 

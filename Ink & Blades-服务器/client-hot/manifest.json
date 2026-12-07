@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.15",
+  "uiVersion": "1.0.16",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "9473655b23a57651",
-  "notes": "普通格、大保险和拉闸题在整局内统一去重",
-  "publishedAt": 1796655523163
+  "hash": "ea317f5eb49eb316",
+  "notes": "题目按选手去重，网页从服务器直下安装包",
+  "publishedAt": 1796656114069
 }

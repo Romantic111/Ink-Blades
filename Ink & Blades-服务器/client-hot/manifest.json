@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.11",
+  "uiVersion": "1.0.12",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "068a2f5ec4c23dd3",
-  "notes": "首次选格确认后立即发题投稿，主办可在局内查看",
-  "publishedAt": 1796653006005
+  "hash": "86b2a6a0846bc91b",
+  "notes": "补发首次选格题目并支持每局完成后自动推进",
+  "publishedAt": 1796653693657
 }

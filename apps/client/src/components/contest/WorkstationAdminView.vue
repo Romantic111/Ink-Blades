@@ -613,7 +613,7 @@ onUnmounted(() => {
         </label>
       </div>
       <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
-        每局 6–8 队。选格限时由主办设置，超时未选留在原地。
+        每局 6–8 队。选格限时由主办设置，超时未选留在原地。收齐落点和必交稿件后，本局自动推进；有作品的轮次待评委全部打分后，留 5 分钟供主办复核，随后自动结算。自动开启的新一轮默认限时 24 小时。
         <template v-if="gameState?.matches?.length">已入场 {{ gameState.matches.reduce((total, match) => total + match.teams, 0) }} 队。</template>
       </p>
 

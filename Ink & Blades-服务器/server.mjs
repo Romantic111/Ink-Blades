@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import site from './site.mjs';
+import site, { advanceCompletedMatches } from './site.mjs';
 import { backfillProfiles } from './platform.mjs';
 import { backfillGroupNumbers } from './group-chat.mjs';
 import { chatEnhancementsApi } from './chat-enhancements.mjs';
@@ -17,7 +17,7 @@ mkdirSync(directory, { recursive: true });
 const connection = new DatabaseSync(join(directory, 'competition.sqlite'));
 connection.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
 connection.exec('CREATE TABLE IF NOT EXISTS migration (name TEXT PRIMARY KEY);');
-for (const name of ['0000_review.sql','0001_registration.sql','0002_game.sql','0003_map_version.sql','0004_matches.sql','0005_action_rules.sql','0006_switch_tasks.sql','0007_platform.sql','0008_profile.sql','0009_field_actions.sql','0010_complete_rules.sql','0011_teams_social.sql','0012_recruitment.sql','0013_community_feed.sql','0014_social_community.sql','0015_group_chat.sql','0016_columns.sql','0017_chat_inbox.sql','0018_group_profile_contacts.sql','0019_chat_enhancements.sql','0020_plaza_enhancements.sql','0021_chat_attachments.sql']) {
+for (const name of ['0000_review.sql','0001_registration.sql','0002_game.sql','0003_map_version.sql','0004_matches.sql','0005_action_rules.sql','0006_switch_tasks.sql','0007_platform.sql','0008_profile.sql','0009_field_actions.sql','0010_complete_rules.sql','0011_teams_social.sql','0012_recruitment.sql','0013_community_feed.sql','0014_social_community.sql','0015_group_chat.sql','0016_columns.sql','0017_chat_inbox.sql','0018_group_profile_contacts.sql','0019_chat_enhancements.sql','0020_plaza_enhancements.sql','0021_chat_attachments.sql','0022_game_round_automation.sql']) {
   const content = readFileSync(new URL(name, import.meta.url),'utf8');
   connection.exec('BEGIN IMMEDIATE');
   try {
@@ -64,6 +64,14 @@ const session = {
   },
 };
 const environment={DB:{withSession:()=>session}};
+let advancingRounds=false;
+setInterval(async ()=>{
+  if(advancingRounds)return;
+  advancingRounds=true;
+  try{await advanceCompletedMatches(session);}
+  catch(error){console.error('检查自动推进场次失败',error.message);}
+  finally{advancingRounds=false;}
+},3000).unref();
 
 // CORS 白名单（支持 Tauri 桌面/移动端与本地开发调试）
 const extraOrigins = (process.env.TRID_CORS_ORIGINS || '')

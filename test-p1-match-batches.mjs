@@ -97,8 +97,9 @@ const playerState=()=>request('/review/api/gameStatus',{cookie:player}).then(r=>
 const first=await playerState();
 assert.equal(first.firstMove,true);
 assert.deepEqual(first.questions,[]);
-const cell=first.allowed.find(cell=>cell!==first.cell)??first.cell;
-await request('/review/api/gameMove',{cookie:player,data:{cell,round:first.round}});
+const cell=first.allowed.find(cell=>cell!==first.cell&&!['G3','E5'].includes(cell))??first.cell;
+// 模拟更新前已保存的预选，首次刷新应自动补题并锁定。
+db.prepare('INSERT INTO game_move(round,player,cell) VALUES (?,?,?)').run(first.round,'captain',cell);
 const locked=await playerState();
 assert.equal(locked.phase,'move');
 assert.equal(locked.moveLocked,true);
@@ -120,7 +121,28 @@ const afterMove=await playerState();
 assert.equal(afterMove.phase,'submission');
 assert.equal(afterMove.questions[0].prompt,task.prompt);
 assert.equal((await request(details,{cookie:organizer})).json.submission.skill,design.skill);
-console.log('PASS 队伍公示、分局、截止时间、首次落点锁定与即时发题投稿。');
+// 该场其余选手退出后，应独立推进，其他场次继续等待选格。
+db.prepare("UPDATE game_player SET withdrawn_round=? WHERE match_id=5 AND token<>'captain'").run(first.round);
+const review=await playerState();
+assert.equal(review.phase,'review');
+await request('/review/api/submit',{cookie:player,data:design,status:409});
+db.prepare("INSERT INTO account VALUES('judge','judge','测试评委')").run();
+db.prepare("INSERT INTO score VALUES('judge',?,10,0,'qualified','')").run(task.code);
+assert.equal((await playerState()).phase,'review');
+db.prepare('UPDATE game_round_automation SET ready_at=? WHERE round=?').run(Date.now()-301_000,first.round);
+const nextRound=await playerState();
+assert.equal(nextRound.round,first.round+1);
+assert.equal(nextRound.phase,'move');
+assert.equal(db.prepare('SELECT MAX(id) AS round FROM game_round WHERE match_id=1').get().round,1);
+
+const plainCell=nextRound.allowed.find(cell=>!['F1','K2','E4','F4','G4','E5','G5','E6','G3','G7'].includes(cell));
+assert(plainCell,'应存在无需设计的落点');
+await request('/review/api/gameMove',{cookie:player,data:{cell:plainCell,round:nextRound.round}});
+const afterPlain=await playerState();
+assert.equal(afterPlain.round,nextRound.round+1);
+assert.equal(afterPlain.phase,'move');
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM assignment WHERE round=?').get(nextRound.round).count,0);
+console.log('PASS 队伍公示、首次落点补题与锁定、投稿及无题轮次自动推进。');
 }finally{
 db?.close();
 const ended=new Promise(resolve=>child.once('exit',resolve));

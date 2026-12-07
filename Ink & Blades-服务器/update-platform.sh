@@ -6,7 +6,7 @@ data_dir=/var/lib/sjd-action
 service=sjd-action.service
 port=8765
 source_dir="$(cd -- "$(dirname -- "$0")" && pwd)"
-files=(server.mjs site.mjs 0000_review.sql 0001_registration.sql 0002_game.sql 0003_map_version.sql 0004_matches.sql 0005_action_rules.sql 0006_switch_tasks.sql 0007_platform.sql 0008_profile.sql 0009_field_actions.sql 0010_complete_rules.sql platform.mjs reset-password.mjs field-actions.mjs complete-rules.mjs teams-social.mjs 0011_teams_social.sql 0012_recruitment.sql 0013_community_feed.sql 0014_social_community.sql 0015_group_chat.sql 0016_columns.sql 0017_chat_inbox.sql 0018_group_profile_contacts.sql 0019_chat_enhancements.sql 0020_plaza_enhancements.sql 0021_chat_attachments.sql community-feed.mjs group-chat.mjs columns.mjs chat-enhancements.mjs plaza-enhancements.mjs moments-api.mjs client-updater.mjs ai-bot.mjs daqiao-avatar.png)
+files=(server.mjs site.mjs 0000_review.sql 0001_registration.sql 0002_game.sql 0003_map_version.sql 0004_matches.sql 0005_action_rules.sql 0006_switch_tasks.sql 0007_platform.sql 0008_profile.sql 0009_field_actions.sql 0010_complete_rules.sql platform.mjs reset-password.mjs field-actions.mjs complete-rules.mjs teams-social.mjs 0011_teams_social.sql 0012_recruitment.sql 0013_community_feed.sql 0014_social_community.sql 0015_group_chat.sql 0016_columns.sql 0017_chat_inbox.sql 0018_group_profile_contacts.sql 0019_chat_enhancements.sql 0020_plaza_enhancements.sql 0021_chat_attachments.sql 0022_game_round_automation.sql community-feed.mjs group-chat.mjs columns.mjs chat-enhancements.mjs plaza-enhancements.mjs moments-api.mjs client-updater.mjs ai-bot.mjs daqiao-avatar.png)
 
 if [[ "$EUID" != 0 ]]; then
   echo "Run with sudo bash update.sh" >&2

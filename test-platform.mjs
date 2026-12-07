@@ -324,7 +324,7 @@ await request(review+'gameRescue',{cookie:accounts.helper,data:{round:2,target}}
 assert(!(await status('down')).downed);
 assert(!(await status('helper')).rescueTargets.length);
 assert((await status('helper')).scores.some(x=>x.base===7));
-assert((await status('helper')).ledger.some(x=>x.reason==='行动报酬'));
+assert((await status('helper')).ledger.some(x=>x.reason==='首步题级奖励'));
 assert((await status('helper')).searched.some(x=>x.cell==='G7'));
 await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'评分',body:'请核对第 2 轮评分。'}});
 assert.equal((await status('helper')).appeals.length,1);

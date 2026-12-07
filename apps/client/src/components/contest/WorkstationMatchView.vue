@@ -108,8 +108,11 @@ const positions = computed(() => {
                 <span v-if="!player.tasks.length">尚未发题</span>
                 <details v-for="task in player.tasks" :key="task.code">
                   <summary class="cursor-pointer text-ink-1">
-                    {{ task.cell }} · {{ task.kind === 'switch' ? '拉闸题' : '格位题' }} · {{ task.submitted ? '已投稿' : '未投稿' }}
+                    {{ task.cell }} · {{ task.kind === 'switch' ? '拉闸题' : task.reward != null ? '首步题' : '格位题' }} · {{ task.submitted ? '已投稿' : '未投稿' }}
                   </summary>
+                  <p v-if="task.rarity" class="my-1 text-ink-2">
+                    {{ task.rarity }}题<template v-if="task.kind === 'normal' && task.reward != null"> · 合格后 {{ task.reward }}w</template>
+                  </p>
                   <p class="my-1 whitespace-pre-wrap break-words">{{ task.prompt }}</p>
                   <button v-if="task.submitted" type="button" :disabled="loadingSubmissions[task.code]"
                     class="text-accent underline disabled:opacity-60" @click="loadSubmission(task.code)">

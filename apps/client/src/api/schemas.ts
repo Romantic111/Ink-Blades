@@ -770,6 +770,7 @@ export const gameStatusQuestionSchema = z.object({
   prompt: z.string(),
   rarity: z.string().nullable().optional(),
   cash: z.number().nullable().optional(),
+  firstTask: z.union([z.boolean(), z.number()]).transform(Boolean).optional(),
 });
 
 export const gameStatusScoreItemSchema = z.object({
@@ -829,6 +830,8 @@ export const gameStatusResponseSchema = z
       tasks: z.array(z.object({
         kind: z.string(), cell: z.string(), prompt: z.string(), code: z.string(),
         submitted: z.union([z.boolean(), z.number()]).transform(Boolean),
+        rarity: z.string().nullable().optional(),
+        reward: z.number().nullable().optional(),
       })).default([]),
     })).optional(),
     enrolled: z.boolean().optional(),

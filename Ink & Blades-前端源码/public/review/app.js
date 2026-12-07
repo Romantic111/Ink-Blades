@@ -630,11 +630,11 @@ async function renderGamePlayer(next, loadForm) {
   const meta = byId('prompt-meta');
   if (question) {
     meta.hidden = false;
-    byId('prompt-kind').textContent = question.kind === 'switch' ? '独立拉闸题' : '格位题';
+    byId('prompt-kind').textContent = question.kind === 'switch' ? '独立拉闸题' : question.firstTask ? '首步题' : '格位题';
     const rBadge = byId('prompt-rarity');
     rBadge.textContent = question.rarity + '题';
     rBadge.className = 'badge rarity-' + question.rarity;
-    byId('prompt-cash').textContent = '合格物资 ' + funds(question.cash);
+    byId('prompt-cash').textContent = (question.firstTask ? '合格后首步资金 ' : '合格物资 ') + funds(question.cash);
     byId('prompt').textContent = question.prompt;
   } else {
     meta.hidden = true;
@@ -1185,7 +1185,8 @@ async function loadGame(reloadForm = false) {
           if(!player.tasks?.length)tasks.textContent='尚未发题';
           for(const task of player.tasks??[]){
             const details=appendText(tasks,'details');
-            appendText(details,'summary',task.cell+' · '+(task.kind==='switch'?'拉闸题':'格位题')+' · '+(task.submitted?'已投稿':'未投稿'));
+            appendText(details,'summary',task.cell+' · '+(task.kind==='switch'?'拉闸题':task.reward!=null?'首步题':'格位题')+' · '+(task.submitted?'已投稿':'未投稿'));
+            if(task.rarity)appendText(details,'p',task.rarity+'题'+(task.kind==='normal'&&task.reward!=null?' · 合格后 '+task.reward+'w':''));
             appendText(details,'p',task.prompt);
             if(!task.submitted)continue;
             const work=appendText(details,'div');

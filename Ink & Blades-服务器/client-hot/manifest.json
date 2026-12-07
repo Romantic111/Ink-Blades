@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.12",
+  "uiVersion": "1.0.13",
   "nativeVersion": "1.0.3",
   "minNativeVersion": "1.0.0",
-  "hash": "86b2a6a0846bc91b",
-  "notes": "补发首次选格题目并支持每局完成后自动推进",
-  "publishedAt": 1796653693657
+  "hash": "7014a4bcab9d0b6a",
+  "notes": "首步题同局去重，资金额按题级结算",
+  "publishedAt": 1796654618316
 }

@@ -590,10 +590,10 @@ onUnmounted(() => {
         <!-- 题目展示卡片 -->
         <div class="rounded-[var(--radius-sm)] border border-l-4 border-line border-l-accent bg-canvas p-[var(--space-2)] space-y-1.5">
           <div v-if="currentQuestion" class="flex flex-wrap items-center gap-2">
-            <AppBadge :label="currentQuestion.kind === 'switch' ? '独立拉闸题' : '格位题'" variant="neutral" />
+            <AppBadge :label="currentQuestion.kind === 'switch' ? '独立拉闸题' : currentQuestion.firstTask ? '首步题' : '格位题'" variant="neutral" />
             <AppBadge v-if="currentQuestion.rarity" :label="`${currentQuestion.rarity}题`" variant="accent" />
             <span v-if="currentQuestion.cash" class="text-[length:var(--text-xs)] text-ink-2 font-[family-name:var(--font-mono)]">
-              合格物资 {{ funds(currentQuestion.cash) }}
+              {{ currentQuestion.firstTask ? '合格后首步资金' : '合格物资' }} {{ funds(currentQuestion.cash) }}
             </span>
           </div>
           <p class="m-0 whitespace-pre-wrap text-[length:var(--text-sm)] text-ink-1">

@@ -643,7 +643,7 @@ async function renderGamePlayer(next, loadForm) {
       : next.enrolled ? '本轮当前无需投稿。' : '开赛后按落点揭题。';
   }
 
-  const previousTask=question?.kind==='normal'?next.previousTask:null;
+  const previousTask=question?(next.previousTasks?.[question.kind]??(question.kind==='normal'?next.previousTask:null)):null;
   byId('previous-task').hidden=!previousTask;
   byId('previous-task-content').textContent=previousTask?[previousTask.prompt,previousTask.skill,previousTask.explanation,previousTask.example].filter(Boolean).join('\n\n'):'';
   const form = byId('submit');

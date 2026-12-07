@@ -109,6 +109,10 @@ const questions = computed(() => state.value?.questions ?? []);
 const currentQuestion = computed(
   () => questions.value.find((q) => q.kind === selectedTaskKind.value) ?? questions.value[0] ?? null
 );
+const previousQuestion = computed(() => {
+  const kind = currentQuestion.value?.kind;
+  return kind ? state.value?.previousTasks?.[kind] ?? (kind === 'normal' ? state.value?.previousTask : null) : null;
+});
 
 const switchStatusText = computed(() => {
   const s = state.value;
@@ -610,18 +614,18 @@ onUnmounted(() => {
           </p>
         </div>
 
-        <details v-if="state.previousTask && currentQuestion?.kind === 'normal'" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]">
-          <summary class="cursor-pointer text-[length:var(--text-sm)]">首步题已更换，请按上方新题重新投稿。查看原题及留存稿件</summary>
-          <p class="whitespace-pre-wrap">{{ state.previousTask.prompt }}</p>
-          <div v-if="state.previousTask.skill" class="space-y-1 whitespace-pre-wrap text-[length:var(--text-sm)]">
-            <p>{{ state.previousTask.skill }}</p>
-            <p>{{ state.previousTask.explanation }}</p>
-            <p>{{ state.previousTask.example }}</p>
+        <details v-if="previousQuestion" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]">
+          <summary class="cursor-pointer text-[length:var(--text-sm)]">题目已更换，请按上方新题重新投稿。查看原题及留存稿件</summary>
+          <p class="whitespace-pre-wrap">{{ previousQuestion.prompt }}</p>
+          <div v-if="previousQuestion.skill" class="space-y-1 whitespace-pre-wrap text-[length:var(--text-sm)]">
+            <p>{{ previousQuestion.skill }}</p>
+            <p>{{ previousQuestion.explanation }}</p>
+            <p>{{ previousQuestion.example }}</p>
           </div>
         </details>
         <details v-if="state.safes.length" class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
           <summary class="cursor-pointer text-[length:var(--text-sm)] font-medium text-ink-1">
-            查看本局 {{ state.safes.length }} 道大保险公开题
+            查看本局 {{ state.safes.length }} 道未发放的大保险预留题
           </summary>
           <ul class="mt-2 mb-0 space-y-1 pl-4 text-[length:var(--text-xs)] text-ink-2">
             <li v-for="item in state.safes" :key="item.cell">

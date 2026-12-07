@@ -340,7 +340,8 @@ db.prepare("UPDATE game_player SET cell='E5' WHERE token=?").run(token('helper')
 db.prepare("UPDATE game_player SET cell='G3' WHERE token=?").run(token('w'));
 db.prepare("UPDATE game_player SET cell='F6' WHERE token=?").run(token('u'));
 assert.equal((await status('helper')).questions.length,1);
-assert((await status('helper')).safes.some(q=>q.prompt==='E5 固定保险题'));
+assert.equal((await status('helper')).questions[0].prompt,'E5 固定保险题');
+assert(!(await status('helper')).safes.some(q=>q.prompt==='E5 固定保险题'));
 await request(review+'gameSwitch',{cookie:accounts.helper,data:{round:3}});
 await request(review+'gameSwitch',{cookie:accounts.w,data:{round:3}});
 const e5=(await status('helper')).questions;

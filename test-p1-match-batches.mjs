@@ -130,7 +130,7 @@ const host=(await request('/review/api/gameStatus?match=5',{cookie:organizer})).
 const task=host.boardPlayers.find(p=>p.nickname==='队长甲').tasks[0];
 assert.equal(task.prompt,locked.questions[0].prompt);
 assert.equal(task.submitted,1);
-const archive=db.prepare('SELECT prompt,skill FROM first_task_revision WHERE old_code=?').get(previousCode);
+const archive=db.prepare('SELECT prompt,skill FROM question_revision WHERE old_code=?').get(previousCode);
 assert.equal(archive.prompt,task.prompt);
 assert.equal(archive.skill,'测试');
 other=db.prepare('SELECT prompt,code,skill FROM assignment WHERE player=? AND round=?').get(second,first.round);
@@ -138,7 +138,7 @@ assert.notEqual(other.prompt,task.prompt);
 assert.notEqual(other.code,previousCode);
 assert.equal(other.skill,null);
 await request('/review/api/gameStatus?match=5',{cookie:organizer});
-assert.equal(db.prepare('SELECT COUNT(*) AS count FROM first_task_revision WHERE player=? AND round=?').get(second,first.round).count,1);
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM question_revision WHERE player=? AND round=?').get(second,first.round).count,1);
 db.prepare("UPDATE assignment SET skill='新稿',explanation='测试',example='测试' WHERE code=?").run(other.code);
 const details='/review/api/submissionDetails?code='+encodeURIComponent(task.code);
 assert.equal((await request(details,{cookie:organizer})).json.submission.skill,design.skill);
@@ -187,8 +187,44 @@ const reopened=(await request('/review/api/gameStatus?match=1',{cookie:organizer
 assert.equal(reopened.phase,'submission');
 assert.equal(db.prepare('SELECT locked FROM review_round WHERE id=1').get().locked,0);
 assert.equal(db.prepare("SELECT COUNT(*) AS count FROM score WHERE code LIKE 'old-review-%'").get().count,1);
-assert.equal(JSON.parse(db.prepare('SELECT scores FROM first_task_revision WHERE round=1').get().scores)[0].base,6);
-console.log('PASS 队伍公示、同格首步题不重复、已发重题换题及旧稿留存、按题级结算、投稿及无题轮次自动推进。');
+assert.equal(JSON.parse(db.prepare('SELECT scores FROM question_revision WHERE round=1').get().scores)[0].base,6);
+// 两名已行动过的对手连续两轮同格，固定题只使用一次。
+const ordinary=db.prepare('SELECT token FROM game_player WHERE match_id=2 ORDER BY priority LIMIT 2').all();
+db.exec('BEGIN IMMEDIATE');
+db.prepare("UPDATE game_player SET withdrawn_round=31 WHERE match_id=2 AND token NOT IN (?,?)").run(...ordinary.map(p=>p.token));
+for(const participant of ordinary){
+  db.prepare("UPDATE game_player SET cell='F1' WHERE token=?").run(participant.token);
+  db.prepare("INSERT INTO action_record VALUES(1,?,'F1',0,NULL,1)").run(participant.token);
+}
+const reserved=db.prepare("SELECT prompt FROM match_question WHERE match_id=2 AND cell='F1' AND draw_round=0").get().prompt;
+db.prepare('UPDATE game_round SET deadline=0 WHERE id=31').run();
+db.exec('COMMIT');
+await request('/review/api/gameStatus?match=2',{cookie:organizer});
+const round31=db.prepare('SELECT prompt,reward FROM assignment WHERE round=31').all();
+assert.equal(round31.length,2);
+assert(round31.some(a=>a.prompt===reserved));
+assert(round31.every(a=>a.reward===null));
+assert.equal(new Set(round31.map(a=>a.prompt)).size,2);
+db.prepare("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(32,0,'move',2,2,2)").run();
+await request('/review/api/gameStatus?match=2',{cookie:organizer});
+const used=db.prepare('SELECT a.prompt FROM assignment a JOIN game_round g ON g.id=a.round WHERE g.match_id=2').all();
+assert.equal(used.length,4);
+assert.equal(new Set(used.map(a=>a.prompt)).size,4);
+
+// 同一个闸点再次开启时，也必须发一道新题。
+const switchQuestion=async round=>{
+  db.prepare("UPDATE game_player SET cell='E5' WHERE token='captain'").run();
+  db.prepare('INSERT OR IGNORE INTO review_round(id) VALUES(?)').run(round);
+  await request('/review/api/gameSwitch',{cookie:player,data:{round}});
+  return db.prepare("SELECT prompt FROM assignment WHERE round=? AND player='captain' AND kind='switch'").get(round).prompt;
+};
+db.prepare("UPDATE game_round SET phase='submission' WHERE id=?").run(afterPlain.round);
+const firstSwitch=await switchQuestion(afterPlain.round);
+db.prepare("DELETE FROM switch_pull WHERE match_id=5 AND cell='E5'").run();
+db.prepare("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(?,0,'submission',2,5,2)").run(afterPlain.round+1);
+const secondSwitch=await switchQuestion(afterPlain.round+1);
+assert.notEqual(secondSwitch,firstSwitch);
+console.log('PASS 队伍公示、同格首步题不重复、已发重题换题及旧稿留存、按题级结算、投稿、跨轮次题目去重及无题轮次自动推进。');
 }finally{
 db?.close();
 const ended=new Promise(resolve=>child.once('exit',resolve));

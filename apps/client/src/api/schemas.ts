@@ -839,6 +839,9 @@ export const gameStatusResponseSchema = z
     cell: z.string().nullable().optional(),
     planned: z.string().nullable().optional(),
     firstMove: z.boolean().optional(),
+    previousTasks: z.record(z.string(), z.object({
+      prompt: z.string(), skill: z.string().nullable(), explanation: z.string().nullable(), example: z.string().nullable(),
+    })).optional(),
     previousTask: z.object({
       prompt: z.string(), skill: z.string().nullable(), explanation: z.string().nullable(), example: z.string().nullable(),
     }).nullable().optional(),

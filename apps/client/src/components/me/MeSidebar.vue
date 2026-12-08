@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookmarkCheck, User } from 'lucide-vue-next';
+import { BookmarkCheck, Settings, User } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -12,12 +12,13 @@ defineProps<{
 
 const emit = defineEmits<{
   'update:section': [value: MeSection];
+  openSettings: [];
 }>();
 
 const auth = useAuthStore();
 
 const items: Array<{ key: MeSection; label: string }> = [
-  { key: 'profile', label: '个人资料与设置' },
+  { key: 'profile', label: '个人资料' },
   { key: 'my-posts', label: '我的动态与收藏' },
 ];
 </script>
@@ -61,5 +62,18 @@ const items: Array<{ key: MeSection; label: string }> = [
         <span>{{ item.label }}</span>
       </button>
     </nav>
+
+    <!-- 底部系统设置入口 -->
+    <div class="border-t border-line p-[var(--space-2)]">
+      <button
+        type="button"
+        class="flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium text-ink-1 transition-colors hover:bg-subtle cursor-pointer"
+        data-testid="me-open-settings-btn"
+        @click="emit('openSettings')"
+      >
+        <Settings class="size-4 shrink-0 text-accent" />
+        <span>系统设置</span>
+      </button>
+    </div>
   </div>
 </template>

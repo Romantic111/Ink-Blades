@@ -425,6 +425,7 @@ export const useConversationsStore = defineStore('conversations', () => {
               item.key,
               item.title,
               item.subtitle || `收到 ${item.unread} 条新消息`,
+              item.type,
             );
             break;
           }

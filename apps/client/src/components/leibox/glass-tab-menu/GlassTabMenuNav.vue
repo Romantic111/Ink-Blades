@@ -13,7 +13,7 @@ import {
   MessageSquarePlus,
   Moon,
   Plus,
-  Sparkles,
+  Settings,
   Sun,
   Trophy,
   User,
@@ -21,7 +21,7 @@ import {
 } from 'lucide-vue-next';
 import AppBadge from '@/components/ui/AppBadge.vue';
 
-export type MobileNavKey = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me';
+export type MobileNavKey = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
 export type PrimaryTabKey = 'messages' | 'contest' | 'plaza' | 'me';
 
 const props = defineProps<{
@@ -40,7 +40,7 @@ const emit = defineEmits<{
   openWorkstation: [];
   createGroup: [];
   toggleTheme: [];
-  checkUpdate: [];
+  openSettings: [];
 }>();
 
 const menuOpen = ref(false);
@@ -53,7 +53,9 @@ const primaryTabs = computed<Array<{ key: PrimaryTabKey; label: string; count?: 
 ]);
 
 const activePrimaryIndex = computed(() => primaryTabs.value.findIndex((t) => t.key === props.activeTab));
-const secondaryActive = computed(() => props.activeTab === 'moments' || props.activeTab === 'contacts');
+const secondaryActive = computed(
+  () => props.activeTab === 'moments' || props.activeTab === 'contacts' || props.activeTab === 'settings'
+);
 const hasSecondaryUnread = computed(
   () => props.momentsDot || props.contactsPending > 0 || props.contactsDot
 );
@@ -63,14 +65,14 @@ function chooseTab(key: MobileNavKey): void {
   emit('selectTab', key);
 }
 
-function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' | 'theme' | 'update'): void {
+function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' | 'theme' | 'settings'): void {
   menuOpen.value = false;
   if (action === 'moments') emit('selectTab', 'moments');
   else if (action === 'contacts') emit('selectTab', 'contacts');
   else if (action === 'workstation') emit('openWorkstation');
   else if (action === 'group') emit('createGroup');
   else if (action === 'theme') emit('toggleTheme');
-  else if (action === 'update') emit('checkUpdate');
+  else if (action === 'settings') emit('openSettings');
 }
 </script>
 
@@ -169,12 +171,13 @@ function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' 
           <button
             type="button"
             role="menuitem"
-            class="relative flex flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:bg-subtle cursor-pointer"
-            data-testid="mobile-glass-action-update"
-            @click="triggerAction('update')"
+            class="relative flex flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium transition-colors hover:bg-subtle cursor-pointer"
+            :class="activeTab === 'settings' ? 'bg-accent-soft text-accent' : 'text-ink-1'"
+            data-testid="mobile-glass-action-settings"
+            @click="triggerAction('settings')"
           >
-            <Sparkles class="size-5" />
-            <span>检查更新</span>
+            <Settings class="size-5" />
+            <span>系统设置</span>
             <AppBadge v-if="hasUpdate" variant="dot" class="absolute top-1.5 right-4" />
           </button>
         </div>

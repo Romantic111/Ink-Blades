@@ -11,6 +11,7 @@ import { isTauri } from '@/adapters/runtime';
 import { getVersion } from '@tauri-apps/api/app';
 import { platformApi } from '@/api/client';
 import type { ClientUpdateInfo } from '@/api/schemas';
+import { useDesktopStore } from '@/stores/desktop';
 
 const HOT_UI_VERSION_KEY = 'ink-blades-hot-ui-version';
 const HOT_UI_HASH_KEY = 'ink-blades-hot-ui-hash';
@@ -199,8 +200,10 @@ export const useUpdaterStore = defineStore('updater', () => {
 
   /** 启动静默检查并在存在有效热更新时自动无感应用（同一 hash 仅尝试一次防循环） */
   async function checkAndAutoApplyOnStartup(): Promise<UpdateKind> {
+    const desktop = useDesktopStore();
+    await desktop.initDesktopSettings();
     const kind = await checkForUpdate(true);
-    if (kind !== 'hot' || !isTauri()) return kind;
+    if (kind !== 'hot' || !isTauri() || !desktop.autoHotUpdate) return kind;
     const hash = remoteInfo.value?.hotUpdate.hash || '';
     if (!hash) return kind;
 

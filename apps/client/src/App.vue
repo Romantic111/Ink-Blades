@@ -7,9 +7,11 @@ import { useConversationsStore } from '@/stores/conversations';
 import { useMomentsStore } from '@/stores/moments';
 import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore } from '@/stores/plaza';
+import { useDesktopStore } from '@/stores/desktop';
 import { useThemeStore } from '@/stores/theme';
 
 const theme = useThemeStore();
+const desktop = useDesktopStore();
 const auth = useAuthStore();
 const router = useRouter();
 
@@ -25,6 +27,7 @@ watch(() => auth.user, (user, previous) => {
 
 onMounted(() => {
   void theme.initTheme();
+  void desktop.initDesktopSettings();
 });
 </script>
 

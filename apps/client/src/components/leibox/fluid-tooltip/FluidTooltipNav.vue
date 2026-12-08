@@ -5,10 +5,10 @@
  * 特性：窄轨 6 项图标 + 黑色流体悬浮胶囊随指针平滑滑移、自适应宽度并裁切切换文案；纯 CSS Token 配色，零额外依赖。
  */
 import { computed, ref } from 'vue';
-import { Camera, Compass, MessageSquare, Trophy, User, Users } from 'lucide-vue-next';
+import { Camera, Compass, MessageSquare, Settings, Trophy, User, Users } from 'lucide-vue-next';
 import AppBadge from '@/components/ui/AppBadge.vue';
 
-export type DesktopNavKey = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me';
+export type DesktopNavKey = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
 
 export interface DesktopNavItem {
   key: DesktopNavKey;
@@ -163,8 +163,26 @@ function handleKeydown(event: KeyboardEvent, index: number): void {
       </div>
     </nav>
 
-    <div class="px-[var(--space-1)] text-center text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
-      v{{ uiVersion }}
+    <div class="flex w-full flex-col items-center gap-1.5 px-[var(--space-1)]">
+      <button
+        type="button"
+        aria-label="设置"
+        title="设置 (Alt+,)"
+        :aria-current="activeKey === 'settings' ? 'page' : undefined"
+        class="flex h-10 w-full items-center justify-center rounded-[var(--radius-sm)] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+        :class="
+          activeKey === 'settings'
+            ? 'bg-accent-soft text-accent'
+            : 'text-ink-2 hover:bg-subtle hover:text-ink-1'
+        "
+        data-testid="desktop-nav-settings"
+        @click="emit('select', 'settings')"
+      >
+        <Settings class="size-5" />
+      </button>
+      <div class="text-center text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+        v{{ uiVersion }}
+      </div>
     </div>
   </aside>
 </template>

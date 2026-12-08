@@ -39,6 +39,8 @@ import MomentsMain from '@/components/moments/MomentsMain.vue';
 import MomentsSidebar from '@/components/moments/MomentsSidebar.vue';
 import PlazaMain from '@/components/plaza/PlazaMain.vue';
 import PlazaSidebar from '@/components/plaza/PlazaSidebar.vue';
+import SettingsMain from '@/components/settings/SettingsMain.vue';
+import SettingsSidebar, { type SettingsSection } from '@/components/settings/SettingsSidebar.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
@@ -58,7 +60,7 @@ import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
 import { useUpdaterStore } from '@/stores/updater';
 
-type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me';
+type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -74,6 +76,7 @@ const updaterStore = useUpdaterStore();
 const activeTab = ref<NavTab>('messages');
 const contestSection = ref<ContestSection>('overview');
 const meSection = ref<MeSection>('profile');
+const settingsSection = ref<SettingsSection>('general');
 const searchQuery = ref('');
 const mobileDetailOpen = ref(false);
 const createGroupOpen = ref(false);
@@ -124,10 +127,20 @@ const pixelThemeOptions = computed(() => ({
   },
 }));
 
-function checkUpdateFromMobile(): void {
-  switchTab('me');
-  meSection.value = 'profile';
-  void updaterStore.checkForUpdate(false);
+function openSettings(sec: SettingsSection = 'general'): void {
+  settingsSection.value = sec;
+  switchTab('settings');
+}
+
+function handleGlobalShortcut(event: KeyboardEvent): void {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+  const key = event.key;
+  if (key === '1') { event.preventDefault(); switchTab('messages'); }
+  else if (key === '2') { event.preventDefault(); switchTab('contest'); }
+  else if (key === '3') { event.preventDefault(); switchTab('plaza'); }
+  else if (key === '4') { event.preventDefault(); switchTab('moments'); }
+  else if (key === '5') { event.preventDefault(); switchTab('contacts'); }
+  else if (key === ',' || key === '，') { event.preventDefault(); openSettings(); }
 }
 
 const filteredConversations = computed(() => {
@@ -358,6 +371,7 @@ onMounted(async () => {
     return false;
   });
 
+  window.addEventListener('keydown', handleGlobalShortcut);
   void setDesktopWindowMode('workspace');
   void desktopStore.initDesktopSettings((routeTarget) => {
     void handleDesktopNavigate(routeTarget);
@@ -388,6 +402,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   workspaceMounted = false;
+  window.removeEventListener('keydown', handleGlobalShortcut);
   unregisterAndroidBack?.();
   unregisterAndroidBack = null;
   store.stopPolling();
@@ -494,14 +509,13 @@ onUnmounted(() => {
         @select="switchTab"
       />
 
-      <!-- 中间列表栏（广场/朋友圈/通讯录/我的在移动端直达主工作区，消息 Tab 在推入详情后隐藏） -->
+      <!-- 中间列表栏（广场/朋友圈/通讯录/我的/设置在移动端直达主工作区，消息 Tab 在推入详情后隐藏） -->
       <section
-        class="flex min-h-0 w-full md:w-80 shrink-0 flex-col border-r border-line bg-surface"
-        :class="
-          activeTab !== 'messages' || mobileDetailOpen
-            ? 'hidden md:flex'
-            : 'flex'
-        "
+        class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-surface"
+        :class="[
+          activeTab === 'settings' ? 'md:w-56' : 'md:w-80',
+          activeTab !== 'messages' || mobileDetailOpen ? 'hidden md:flex' : 'flex',
+        ]"
       >
         <template v-if="activeTab === 'messages'">
           <div class="flex items-center gap-[var(--space-1)] border-b border-line p-[var(--space-2)]">
@@ -582,6 +596,7 @@ onUnmounted(() => {
             :mention-count="conv.unreadMentions"
             draggable="true"
             @dragend="handleConversationDragEnd(conv, $event)"
+            @dblclick="desktopStore.doubleClickPopout && handlePopoutConversation(conv)"
             @select="openConversation(conv.key)"
           >
             <template #leading>
@@ -619,8 +634,11 @@ onUnmounted(() => {
         <!-- 通讯录 Tab 功能入口与好友分组 -->
         <ContactsSidebar v-else-if="activeTab === 'contacts'" />
 
+        <!-- 设置分类侧边栏 -->
+        <SettingsSidebar v-else-if="activeTab === 'settings'" v-model:section="settingsSection" />
+
         <!-- 我的 Tab 个人菜单 -->
-        <MeSidebar v-else v-model:section="meSection" />
+        <MeSidebar v-else v-model:section="meSection" @open-settings="openSettings()" />
       </section>
 
       <!-- 右侧内容区 -->
@@ -876,12 +894,20 @@ onUnmounted(() => {
           @open-create-group="createGroupOpen = true"
         />
 
+        <!-- 独立设置页面 -->
+        <SettingsMain
+          v-else-if="activeTab === 'settings'"
+          v-model:section="settingsSection"
+          @logout="handleLogout"
+        />
+
         <!-- 我的 / 个人中心 -->
         <MeMain
           v-else-if="activeTab === 'me'"
           v-model:section="meSection"
           @logout="handleLogout"
           @open-plaza="openPlazaScope"
+          @open-settings="openSettings()"
         />
 
         <!-- 空态 -->
@@ -922,7 +948,7 @@ onUnmounted(() => {
       @open-workstation="openWorkstationShortcut"
       @create-group="createGroupOpen = true"
       @toggle-theme="theme.toggleQuickTheme()"
-      @check-update="checkUpdateFromMobile"
+      @open-settings="openSettings(updaterStore.available !== 'none' ? 'about' : 'general')"
     />
 
     <!-- 发起群聊弹窗 & 群详情抽屉 -->

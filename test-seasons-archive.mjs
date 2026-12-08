@@ -76,11 +76,11 @@ try {
   assert.equal(s1.name, '第一届 · 旌旗');
   assert.equal(s1.subtitle, '历史向命题设计赛');
   assert.equal(s1.status, 'archived');
-  assert.equal(s1.archiveCount, 29);
+  assert.equal(s1.archiveCount, 38);
 
   const archivesRes = await api(`/api/seasons/${s1.id}/archives`, normalToken);
   assert.equal(archivesRes.status, 200);
-  assert.equal(archivesRes.data.entries.length, 29);
+  assert.equal(archivesRes.data.entries.length, 38);
 
   // 校验结构化独立技能数组且不含「技能一：」文本前缀
   const firstEntry = archivesRes.data.entries[0];
@@ -129,7 +129,7 @@ try {
   assert.ok(!archivesRes.data.entries.some(e => e.workTitle === '聂隐娘' && e.authorName === '猫'));
   assert.ok(!archivesRes.data.entries.some(e => e.workTitle === '希尔瓦娜斯' && ['重楼', '双汇唐中唐', '今天苍淇捏什么'].includes(e.authorName)));
 
-  // 校验比赛轮次标签（13 轮共 29 件）
+  // 校验比赛轮次标签（22 轮共 38 件）
   const roundCounts = new Map();
   for (const e of archivesRes.data.entries) {
     roundCounts.set(e.awardTitle, (roundCounts.get(e.awardTitle) ?? 0) + 1);
@@ -150,6 +150,15 @@ try {
       '清河公主': 1,
       '赵娥': 2,
       '萧衍if': 1,
+      '刘劭': 1,
+      '杨坚': 1,
+      '谢安': 1,
+      '高欢': 1,
+      '拓跋焘': 1,
+      '萧衍': 1,
+      '刘楚玉': 1,
+      '邓绥': 1,
+      '虞姬': 1,
     },
   );
 
@@ -170,6 +179,29 @@ try {
   assert.equal(xiaoYanIf.hp, '4');
   assert.equal(xiaoYanIf.authorName, '屑');
   assert.deepEqual(xiaoYanIf.skills.map(s => s.name), ['蔽月', '梵音', '无相']);
+
+  // 校验卡图补录轮首条目
+  const yangJian = archivesRes.data.entries.find(e => e.awardTitle === '杨坚');
+  assert.ok(yangJian);
+  assert.equal(yangJian.title, '重揽六合');
+  assert.equal(yangJian.hp, '4');
+  assert.equal(yangJian.authorName, '静谦');
+  assert.deepEqual(yangJian.skills.map(s => s.name), ['握州', '独柄', '愎裁']);
+
+  const liuChuyu = archivesRes.data.entries.find(e => e.awardTitle === '刘楚玉');
+  assert.ok(liuChuyu);
+  assert.equal(liuChuyu.title, '凤仪临朝');
+  assert.equal(liuChuyu.skills.length, 4);
+
+  const yuJi = archivesRes.data.entries.find(e => e.awardTitle === '虞姬');
+  assert.ok(yuJi);
+  assert.equal(yuJi.title, '素心不染');
+  assert.deepEqual(yuJi.skills.map(s => s.name), ['楚歌起', '垓下别']);
+
+  const liuShao = archivesRes.data.entries.find(e => e.awardTitle === '刘劭');
+  assert.ok(liuShao);
+  assert.equal(liuShao.title, '');
+  assert.deepEqual(liuShao.skills.map(s => s.name), ['萦祸', '肆逆']);
 
   const wangMaoFirst = archivesRes.data.entries.find(e => e.workTitle === '王茂' && e.title === '');
   assert.ok(wangMaoFirst);
@@ -237,7 +269,7 @@ try {
   assert.ok(addEntryRes.data.id > 0);
 
   const archivesAfterEdit = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
-  assert.equal(archivesAfterEdit.data.entries.length, 30);
+  assert.equal(archivesAfterEdit.data.entries.length, 39);
   const editedEntry = archivesAfterEdit.data.entries.find(e => e.id === wangMaoFirst.id);
   assert.equal(editedEntry.title, '开梁功臣');
   assert.equal(editedEntry.hp, '4');
@@ -257,7 +289,7 @@ try {
   assert.equal(delRes.status, 200);
 
   const archivesAfterDelete = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
-  assert.equal(archivesAfterDelete.data.entries.length, 29);
+  assert.equal(archivesAfterDelete.data.entries.length, 38);
 
   console.log('PASS 荣誉殿堂独立技能框(skills)解析、持久化与版主增删改权限验证。');
 } finally {

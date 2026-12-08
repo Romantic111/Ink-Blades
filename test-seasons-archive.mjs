@@ -76,11 +76,11 @@ try {
   assert.equal(s1.name, '第一届 · 旌旗');
   assert.equal(s1.subtitle, '历史向命题设计赛');
   assert.equal(s1.status, 'archived');
-  assert.equal(s1.archiveCount, 21);
+  assert.equal(s1.archiveCount, 29);
 
   const archivesRes = await api(`/api/seasons/${s1.id}/archives`, normalToken);
   assert.equal(archivesRes.status, 200);
-  assert.equal(archivesRes.data.entries.length, 21);
+  assert.equal(archivesRes.data.entries.length, 29);
 
   // 校验结构化独立技能数组且不含「技能一：」文本前缀
   const firstEntry = archivesRes.data.entries[0];
@@ -129,7 +129,7 @@ try {
   assert.ok(!archivesRes.data.entries.some(e => e.workTitle === '聂隐娘' && e.authorName === '猫'));
   assert.ok(!archivesRes.data.entries.some(e => e.workTitle === '希尔瓦娜斯' && ['重楼', '双汇唐中唐', '今天苍淇捏什么'].includes(e.authorName)));
 
-  // 校验比赛轮次标签（7 轮 × 每轮 3 件）
+  // 校验比赛轮次标签（13 轮共 29 件）
   const roundCounts = new Map();
   for (const e of archivesRes.data.entries) {
     roundCounts.set(e.awardTitle, (roundCounts.get(e.awardTitle) ?? 0) + 1);
@@ -144,8 +144,32 @@ try {
       '王茂': 3,
       '聂隐娘': 3,
       '希尔瓦娜斯': 3,
+      '元宏': 2,
+      '血腥玛丽': 1,
+      '花木兰': 1,
+      '清河公主': 1,
+      '赵娥': 2,
+      '萧衍if': 1,
     },
   );
+
+  // 校验新补录条目结构与血量
+  const bloodyMary = archivesRes.data.entries.find(e => e.awardTitle === '血腥玛丽');
+  assert.ok(bloodyMary);
+  assert.equal(bloodyMary.hp, '3');
+  assert.equal(bloodyMary.authorName, 'yyuaN');
+  assert.deepEqual(bloodyMary.skills.map(s => s.name), ['血簇长生', '凋灼瑰幕']);
+
+  const zhaoEFirst = archivesRes.data.entries.find(e => e.awardTitle === '赵娥' && e.authorName === '张让');
+  assert.ok(zhaoEFirst);
+  assert.equal(zhaoEFirst.hp, '3/4');
+  assert.deepEqual(zhaoEFirst.skills.map(s => s.name), ['淬血', '夙雠']);
+
+  const xiaoYanIf = archivesRes.data.entries.find(e => e.awardTitle === '萧衍if');
+  assert.ok(xiaoYanIf);
+  assert.equal(xiaoYanIf.hp, '4');
+  assert.equal(xiaoYanIf.authorName, '屑');
+  assert.deepEqual(xiaoYanIf.skills.map(s => s.name), ['蔽月', '梵音', '无相']);
 
   const wangMaoFirst = archivesRes.data.entries.find(e => e.workTitle === '王茂' && e.title === '');
   assert.ok(wangMaoFirst);
@@ -213,7 +237,7 @@ try {
   assert.ok(addEntryRes.data.id > 0);
 
   const archivesAfterEdit = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
-  assert.equal(archivesAfterEdit.data.entries.length, 22);
+  assert.equal(archivesAfterEdit.data.entries.length, 30);
   const editedEntry = archivesAfterEdit.data.entries.find(e => e.id === wangMaoFirst.id);
   assert.equal(editedEntry.title, '开梁功臣');
   assert.equal(editedEntry.hp, '4');
@@ -233,7 +257,7 @@ try {
   assert.equal(delRes.status, 200);
 
   const archivesAfterDelete = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
-  assert.equal(archivesAfterDelete.data.entries.length, 21);
+  assert.equal(archivesAfterDelete.data.entries.length, 29);
 
   console.log('PASS 荣誉殿堂独立技能框(skills)解析、持久化与版主增删改权限验证。');
 } finally {

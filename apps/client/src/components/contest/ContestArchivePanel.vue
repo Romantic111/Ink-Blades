@@ -29,6 +29,7 @@ const entries = ref<ContestArchiveEntry[]>([]);
 const loadingList = ref(false);
 const loadingEntries = ref(false);
 const errorMsg = ref('');
+const selectedRound = ref('全部');
 
 // 编辑届次弹窗状态
 const seasonEditorOpen = ref(false);
@@ -48,6 +49,7 @@ const entryEditorOpen = ref(false);
 const entrySaving = ref(false);
 const entryFormError = ref('');
 const editingEntryId = ref<number | null>(null);
+const editEntryRound = ref('');
 const editEntryWorkTitle = ref('');
 const editEntryTitle = ref('');
 const editEntryHp = ref('');
@@ -57,6 +59,22 @@ const editEntryScore = ref('');
 const editEntrySkills = ref<ContestArchiveSkill[]>([{ name: '', desc: '' }]);
 
 const activeSeason = computed(() => seasons.value.find((s) => s.id === selectedId.value) ?? seasons.value[0] ?? null);
+
+// 统计当前届次内出现的所有比赛轮次及其作品数量
+const roundOptions = computed(() => {
+  const counts = new Map<string, number>();
+  for (const e of entries.value) {
+    const label = (e.awardTitle || '').trim();
+    if (!label) continue;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return Array.from(counts.entries()).map(([label, count]) => ({ label, count }));
+});
+
+const filteredEntries = computed(() => {
+  if (selectedRound.value === '全部') return entries.value;
+  return entries.value.filter((e) => (e.awardTitle || '').trim() === selectedRound.value);
+});
 
 function statusLabel(status: ContestSeason['status']): string {
   if (status === 'active') return '进行中';
@@ -98,6 +116,9 @@ async function loadArchives(id: number): Promise<void> {
   try {
     const res = await platformApi.getSeasonArchives(id);
     entries.value = res.entries;
+    if (selectedRound.value !== '全部' && !res.entries.some((e) => (e.awardTitle || '').trim() === selectedRound.value)) {
+      selectedRound.value = '全部';
+    }
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : '加载归档作品失败。';
   } finally {
@@ -170,6 +191,7 @@ function removeSkillBox(index: number): void {
 
 function openCreateEntry(): void {
   editingEntryId.value = null;
+  editEntryRound.value = selectedRound.value !== '全部' ? selectedRound.value : '';
   editEntryWorkTitle.value = '';
   editEntryTitle.value = '';
   editEntryHp.value = '';
@@ -183,6 +205,7 @@ function openCreateEntry(): void {
 
 function openEditEntry(entry: ContestArchiveEntry): void {
   editingEntryId.value = entry.id;
+  editEntryRound.value = entry.awardTitle || '';
   editEntryWorkTitle.value = entry.workTitle;
   editEntryTitle.value = entry.title || '';
   editEntryHp.value = entry.hp || '';
@@ -218,6 +241,7 @@ async function saveEntryEditor(): Promise<void> {
     if (editingEntryId.value !== null) {
       await platformApi.updateAdminArchiveEntry({
         id: editingEntryId.value,
+        awardTitle: editEntryRound.value.trim(),
         workTitle: editEntryWorkTitle.value.trim(),
         title: editEntryTitle.value.trim(),
         hp: editEntryHp.value.trim(),
@@ -230,7 +254,7 @@ async function saveEntryEditor(): Promise<void> {
       await platformApi.addAdminArchiveEntry({
         seasonId: activeSeason.value.id,
         rankLabel: '',
-        awardTitle: '',
+        awardTitle: editEntryRound.value.trim(),
         workTitle: editEntryWorkTitle.value.trim(),
         title: editEntryTitle.value.trim(),
         hp: editEntryHp.value.trim(),
@@ -276,6 +300,7 @@ watch(
 watch(
   () => activeSeason.value?.id,
   (id) => {
+    selectedRound.value = '全部';
     if (id) {
       void loadArchives(id);
     }
@@ -389,7 +414,9 @@ onMounted(() => {
         <div class="flex flex-wrap items-center justify-between gap-2 px-1">
           <h3 class="m-0 flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-ink-2">
             <Award class="size-4 text-accent" />
-            <span>荣誉殿堂作品（{{ entries.length }}）</span>
+            <span>
+              荣誉殿堂作品（{{ filteredEntries.length }}<template v-if="selectedRound !== '全部'"> / {{ entries.length }}</template>）
+            </span>
           </h3>
           <AppButton
             v-if="isOwner"
@@ -403,16 +430,51 @@ onMounted(() => {
           </AppButton>
         </div>
 
+        <!-- 按比赛轮次筛选 -->
+        <div
+          v-if="roundOptions.length >= 2"
+          class="flex flex-wrap items-center gap-1.5 px-1"
+          data-testid="contest-archive-round-filter"
+        >
+          <button
+            type="button"
+            class="cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-[length:var(--text-xs)] transition-colors"
+            :class="
+              selectedRound === '全部'
+                ? 'border-accent bg-accent-soft text-accent font-semibold'
+                : 'border-line bg-surface text-ink-2 hover:text-ink-1'
+            "
+            @click="selectedRound = '全部'"
+          >
+            全部（{{ entries.length }}）
+          </button>
+          <button
+            v-for="opt in roundOptions"
+            :key="opt.label"
+            type="button"
+            class="cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-[length:var(--text-xs)] transition-colors"
+            :class="
+              selectedRound === opt.label
+                ? 'border-accent bg-accent-soft text-accent font-semibold'
+                : 'border-line bg-surface text-ink-2 hover:text-ink-1'
+            "
+            :data-testid="`contest-archive-round-${opt.label}`"
+            @click="selectedRound = opt.label"
+          >
+            {{ opt.label }}（{{ opt.count }}）
+          </button>
+        </div>
+
         <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
           <p v-if="loadingEntries" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
             加载归档作品中...
           </p>
-          <p v-else-if="!entries.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
-            本届赛事暂无归档作品，版主可直接点击右上角「新增作品」或前往管理后台录入。
+          <p v-else-if="!filteredEntries.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
+            当前筛选条件下暂无归档作品，版主可直接点击右上角「新增作品」或前往管理后台录入。
           </p>
           <div v-else class="grid gap-3 lg:grid-cols-2">
             <article
-              v-for="entry in entries"
+              v-for="entry in filteredEntries"
               :key="entry.id"
               class="space-y-2.5 rounded-[var(--radius-sm)] border border-line bg-canvas p-3"
               :data-testid="`contest-archive-entry-${entry.id}`"
@@ -594,6 +656,10 @@ onMounted(() => {
         </p>
 
         <div class="grid gap-2 sm:grid-cols-2">
+          <label class="block space-y-1 sm:col-span-2">
+            <span class="block text-[length:var(--text-xs)] text-ink-2">比赛轮次</span>
+            <input v-model="editEntryRound" type="text" maxlength="40" placeholder="如：多赛道 / 东方不败（选填，用于轮次筛选）" data-testid="contest-archive-round-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
+          </label>
           <label class="block space-y-1">
             <span class="block text-[length:var(--text-xs)] text-ink-2">武将名 *</span>
             <input v-model="editEntryWorkTitle" type="text" maxlength="60" placeholder="如：高洋" data-testid="contest-archive-work-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />

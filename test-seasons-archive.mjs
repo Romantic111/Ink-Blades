@@ -129,6 +129,24 @@ try {
   assert.ok(!archivesRes.data.entries.some(e => e.workTitle === '聂隐娘' && e.authorName === '猫'));
   assert.ok(!archivesRes.data.entries.some(e => e.workTitle === '希尔瓦娜斯' && ['重楼', '双汇唐中唐', '今天苍淇捏什么'].includes(e.authorName)));
 
+  // 校验比赛轮次标签（7 轮 × 每轮 3 件）
+  const roundCounts = new Map();
+  for (const e of archivesRes.data.entries) {
+    roundCounts.set(e.awardTitle, (roundCounts.get(e.awardTitle) ?? 0) + 1);
+  }
+  assert.deepEqual(
+    Object.fromEntries(roundCounts),
+    {
+      '多赛道': 3,
+      '高洋': 3,
+      '刘宏': 3,
+      '东方不败': 3,
+      '王茂': 3,
+      '聂隐娘': 3,
+      '希尔瓦娜斯': 3,
+    },
+  );
+
   const wangMaoFirst = archivesRes.data.entries.find(e => e.workTitle === '王茂' && e.title === '');
   assert.ok(wangMaoFirst);
 
@@ -180,6 +198,7 @@ try {
 
   const addEntryRes = await api('/api/admin/seasons/archive-entry', ownerToken, {
     seasonId: s1.id,
+    awardTitle: '测试轮次',
     workTitle: '测试武将',
     title: '测试称号',
     hp: '4/9',
@@ -203,6 +222,7 @@ try {
   assert.deepEqual(editedEntry.skills, editedSkills);
 
   const addedEntry = archivesAfterEdit.data.entries.find(e => e.id === addEntryRes.data.id);
+  assert.equal(addedEntry.awardTitle, '测试轮次');
   assert.equal(addedEntry.hp, '4/9');
   assert.equal(addedEntry.skills.length, 2);
   assert.equal(addedEntry.skills[0].desc, '第一项\n第二项');

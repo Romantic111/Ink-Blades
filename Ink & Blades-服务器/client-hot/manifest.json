@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.30",
+  "uiVersion": "1.0.31",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "6083104c50240c5a",
-  "notes": "荣誉殿堂简化Des标签与同值血量，并按每表严格前三（同分取字数少）精简至21件",
-  "publishedAt": 1796744786855
+  "hash": "55e48d392d668c55",
+  "notes": "荣誉殿堂新增按比赛轮次筛选（多赛道/高洋/刘宏/东方不败等）",
+  "publishedAt": 1796744971873
 }

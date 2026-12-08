@@ -107,6 +107,7 @@ const editSeasonChampionSummary = ref('');
 
 // 归档获奖作品表单（支持新增与编辑）
 const editingArchiveId = ref<number | null>(null);
+const arcRound = ref('');
 const arcWorkTitle = ref('');
 const arcTitle = ref('');
 const arcHp = ref('');
@@ -338,6 +339,7 @@ function removeAdminSkillBox(index: number): void {
 
 function resetArchiveForm(): void {
   editingArchiveId.value = null;
+  arcRound.value = '';
   arcWorkTitle.value = '';
   arcTitle.value = '';
   arcHp.value = '';
@@ -349,6 +351,7 @@ function resetArchiveForm(): void {
 
 function startEditArchiveEntry(e: ContestArchiveEntry): void {
   editingArchiveId.value = e.id;
+  arcRound.value = e.awardTitle || '';
   arcWorkTitle.value = e.workTitle;
   arcTitle.value = e.title || '';
   arcHp.value = e.hp || '';
@@ -416,6 +419,7 @@ async function handleAddArchiveEntry(): Promise<void> {
   if (editingArchiveId.value !== null) {
     await platformApi.updateAdminArchiveEntry({
       id: editingArchiveId.value,
+      awardTitle: arcRound.value.trim(),
       workTitle: arcWorkTitle.value.trim(),
       title: arcTitle.value.trim(),
       hp: arcHp.value.trim(),
@@ -429,7 +433,7 @@ async function handleAddArchiveEntry(): Promise<void> {
     await platformApi.addAdminArchiveEntry({
       seasonId: selectedSeasonId.value,
       rankLabel: '',
-      awardTitle: '',
+      awardTitle: arcRound.value.trim(),
       workTitle: arcWorkTitle.value.trim(),
       title: arcTitle.value.trim(),
       hp: arcHp.value.trim(),
@@ -954,7 +958,8 @@ onMounted(() => {
                 <input v-model="arcHp" type="text" placeholder="血量（如 4 或 4/9）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
                 <input v-model="arcAuthorName" type="text" placeholder="Des *" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
                 <input v-model="arcScore" type="text" placeholder="总分（如 24.5）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-                <input v-model="arcAuthorUid" type="text" placeholder="作者 UID（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcRound" type="text" placeholder="比赛轮次（如：多赛道 / 东方不败）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcAuthorUid" type="text" placeholder="作者 UID（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1 sm:col-span-3" />
               </div>
 
               <div class="space-y-2">

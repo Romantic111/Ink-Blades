@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * 独立设置主面板（分栏卡片结构 + 全语义 Token 配色）
+ * 独立设置主面板（Windows / Android / Web 三端各自渲染专属模块）
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   Bell,
   Download,
@@ -19,7 +19,7 @@ import {
 import { changeChatCacheFolder, getChatCacheLocation, type ChatCacheLocation } from '@/adapters/chatCache';
 import { sendDesktopNotification } from '@/adapters/desktop';
 import { clearMediaCache } from '@/adapters/media';
-import { isTauri } from '@/adapters/runtime';
+import { getClientPlatform } from '@/adapters/runtime';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
@@ -30,7 +30,11 @@ import { useConversationsStore, type ConversationItem } from '@/stores/conversat
 import { useDesktopStore, type FontSizeLevel, type SendHotkeyMode } from '@/stores/desktop';
 import { useThemeStore, type ThemePreference } from '@/stores/theme';
 import { useUpdaterStore } from '@/stores/updater';
-import type { SettingsSection } from './SettingsSidebar.vue';
+import {
+  SETTINGS_PLATFORM_LABELS,
+  getSettingsNavItems,
+  type SettingsSection,
+} from './settingsConfig';
 
 const props = defineProps<{
   section: SettingsSection;
@@ -46,25 +50,30 @@ const conversationsStore = useConversationsStore();
 const desktop = useDesktopStore();
 const theme = useThemeStore();
 const updater = useUpdaterStore();
-const isWebBrowser = !isTauri();
 
-const sectionTitles: Record<SettingsSection, string> = {
-  general: '通用',
-  notifications: '消息通知',
-  storage: '存储管理',
-  shortcuts: '快捷键',
-  login: '登录与连接',
-  about: '关于 Ink & Blades',
-};
+const platform = computed(() => getClientPlatform());
+const platformLabel = computed(() => SETTINGS_PLATFORM_LABELS[platform.value]);
+const navItems = computed(() => getSettingsNavItems(platform.value));
 
-const mobileTabs: Array<{ key: SettingsSection; label: string }> = [
-  { key: 'general', label: '通用' },
-  { key: 'notifications', label: '通知' },
-  { key: 'storage', label: '存储' },
-  { key: 'shortcuts', label: '快捷键' },
-  { key: 'login', label: '登录' },
-  { key: 'about', label: '关于' },
-];
+const activeSection = computed<SettingsSection>(() => {
+  const valid = navItems.value.some((item) => item.key === props.section);
+  return valid ? props.section : 'general';
+});
+
+const sectionTitle = computed(() => {
+  const hit = navItems.value.find((item) => item.key === activeSection.value);
+  return hit?.label ?? '设置';
+});
+
+watch(
+  () => [props.section, platform.value] as const,
+  () => {
+    if (!navItems.value.some((item) => item.key === props.section)) {
+      emit('update:section', 'general');
+    }
+  },
+  { immediate: true },
+);
 
 const themePreviewOptions: Array<{ key: ThemePreference; label: string }> = [
   { key: 'light', label: '浅色' },
@@ -91,6 +100,45 @@ const fontSliderValue = computed({
   },
 });
 
+// 浏览器通知权限（Web 端专属）
+type WebNotifyPermissionState = 'granted' | 'default' | 'denied' | 'unsupported';
+const webNotifyPermission = ref<WebNotifyPermissionState>('default');
+
+function syncWebNotifyPermission(): void {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+    webNotifyPermission.value = 'unsupported';
+    return;
+  }
+  webNotifyPermission.value = Notification.permission;
+}
+
+const webNotifyPermissionLabel = computed(() => {
+  if (webNotifyPermission.value === 'granted') return '已允许';
+  if (webNotifyPermission.value === 'denied') return '已拦截';
+  if (webNotifyPermission.value === 'unsupported') return '浏览器不支持';
+  return '未授权';
+});
+
+async function handleRequestWebNotifyPermission(): Promise<void> {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+    webNotifyPermission.value = 'unsupported';
+    notifyTestStatus.value = '当前浏览器不支持桌面通知接口。';
+    return;
+  }
+  try {
+    const res = await Notification.requestPermission();
+    webNotifyPermission.value = res;
+    notifyTestStatus.value =
+      res === 'granted'
+        ? '浏览器通知权限已开启'
+        : res === 'denied'
+          ? '权限被拒绝，请在浏览器地址栏左侧允许通知'
+          : '已取消授权请求';
+  } catch {
+    notifyTestStatus.value = '暂时无法请求通知权限';
+  }
+}
+
 // 消息通知状态
 const notifyTestStatus = ref('');
 const groupQuery = ref('');
@@ -111,7 +159,10 @@ async function handleSendTestNotification(): Promise<void> {
   if (desktop.notifySound) {
     desktop.playNotificationSound();
   }
-  notifyTestStatus.value = sent ? '测试通知已发出' : '没法发送通知，检查一下系统通知权限吧。';
+  if (platform.value === 'web') {
+    syncWebNotifyPermission();
+  }
+  notifyTestStatus.value = sent ? '测试通知已发出' : '没法发送通知，检查一下通知权限吧。';
 }
 
 async function handleGroupNotifyMode(conv: ConversationItem, nextValue: string): Promise<void> {
@@ -188,7 +239,7 @@ function handleClearChatSnapshots(): void {
   }
 }
 
-// 快捷键状态
+// 快捷键状态（Windows 与 Web 专属）
 const shortcutStatus = ref('');
 const shortcutRows: Array<{ label: string; keys: string }> = [
   { label: '切换到「消息」', keys: 'Alt + 1' },
@@ -205,13 +256,9 @@ async function handleResetShortcuts(): Promise<void> {
   shortcutStatus.value = '已恢复默认快捷键';
 }
 
-// 登录与连接状态
+// 登录与启动状态（Windows 专属开机自启）
 const autostartStatus = ref('');
 async function handleAutostartChange(nextEnabled: boolean): Promise<void> {
-  if (!desktop.isDesktop()) {
-    autostartStatus.value = '开机自启仅桌面端可用';
-    return;
-  }
   const actual = await desktop.toggleAutostart(nextEnabled);
   autostartStatus.value = actual ? '已开启开机自动启动' : '已关闭开机自动启动';
 }
@@ -221,12 +268,23 @@ function onSendHotkeySelect(event: Event): void {
   void desktop.setSendHotkey(value);
 }
 
+function handleWebReload(): void {
+  if (typeof window !== 'undefined') {
+    window.location.reload();
+  }
+}
+
 onMounted(() => {
   void desktop.initDesktopSettings();
   void auth.loadSavedAccounts();
-  void getChatCacheLocation().then((loc) => {
-    cacheLocation.value = loc;
-  });
+  if (platform.value === 'windows') {
+    void getChatCacheLocation().then((loc) => {
+      cacheLocation.value = loc;
+    });
+  }
+  if (platform.value === 'web') {
+    syncWebNotifyPermission();
+  }
   refreshLocalStorageStats();
 });
 </script>
@@ -234,10 +292,16 @@ onMounted(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
     <!-- 顶部栏 -->
-    <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
+    <div class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
       <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1" data-testid="settings-section-title">
-        {{ sectionTitles[props.section] }}
+        {{ sectionTitle }}
       </h2>
+      <span
+        data-testid="settings-header-platform-badge"
+        class="inline-flex md:hidden shrink-0 items-center rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-0.5 text-[length:var(--text-xs)] font-medium text-ink-2"
+      >
+        {{ platformLabel }}
+      </span>
     </div>
 
     <!-- 移动端分区条 (< 768px) -->
@@ -246,32 +310,37 @@ onMounted(() => {
       data-testid="settings-mobile-tabs"
     >
       <button
-        v-for="tab in mobileTabs"
+        v-for="tab in navItems"
         :key="tab.key"
         type="button"
-        class="shrink-0 rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
-        :class="props.section === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
+        class="shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
+        :class="activeSection === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
         :data-testid="`settings-mobile-tab-${tab.key}`"
         @click="emit('update:section', tab.key)"
       >
-        {{ tab.label }}
+        {{ tab.mobileLabel }}
       </button>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
       <div class="mx-auto max-w-3xl space-y-[var(--space-3)]">
-        <!-- 1. 通用 -->
-        <template v-if="props.section === 'general'">
-          <!-- 外观设置 -->
+        <!-- 1. 通用 / 显示与外观 / 界面与偏好 -->
+        <template v-if="activeSection === 'general'">
+          <!-- 外观设置（全端） -->
           <section class="space-y-1.5">
-            <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">外观设置</h3>
+            <div class="flex items-center justify-between gap-2 px-1">
+              <h3 class="m-0 text-[length:var(--text-xs)] font-semibold text-ink-2">外观设置</h3>
+              <span v-if="platform === 'android'" class="text-[length:var(--text-xs)] text-ink-3">
+                同步切换手机状态栏深浅
+              </span>
+            </div>
             <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
               <div class="grid grid-cols-3 gap-[var(--space-2)]">
                 <button
                   v-for="opt in themePreviewOptions"
                   :key="opt.key"
                   type="button"
-                  class="flex flex-col items-center gap-1.5 rounded-[var(--radius-sm)] border p-2 transition-colors cursor-pointer"
+                  class="flex cursor-pointer flex-col items-center gap-1.5 rounded-[var(--radius-sm)] border p-2 transition-colors"
                   :class="
                     theme.preference === opt.key
                       ? 'border-accent bg-accent-soft'
@@ -336,10 +405,10 @@ onMounted(() => {
             </div>
           </section>
 
-          <!-- 聊天行为 -->
-          <section class="space-y-1.5">
+          <!-- 聊天行为（Windows：发送热键 + 双击独立窗；Web：仅发送热键；Android：不展示） -->
+          <section v-if="platform !== 'android'" class="space-y-1.5" data-testid="settings-chat-section">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">聊天</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
                 <span class="text-[length:var(--text-sm)] font-medium text-ink-1">发送消息</span>
                 <select
@@ -354,10 +423,13 @@ onMounted(() => {
                 </select>
               </div>
 
-              <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
+              <div
+                v-if="platform === 'windows'"
+                class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]"
+              >
                 <div class="min-w-0">
                   <div class="text-[length:var(--text-sm)] font-medium text-ink-1">双击会话打开独立窗口</div>
-                  <div class="text-[length:var(--text-xs)] text-ink-3">仅桌面端生效</div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3">双击左侧会话条目弹出独立聊天窗口</div>
                 </div>
                 <AppSwitch
                   :model-value="desktop.doubleClickPopout"
@@ -369,15 +441,17 @@ onMounted(() => {
             </div>
           </section>
 
-          <!-- 字体大小 -->
+          <!-- 字体大小（全端） -->
           <section class="space-y-1.5">
             <div class="flex items-center justify-between px-1">
-              <h3 class="m-0 text-[length:var(--text-xs)] font-semibold text-ink-2">字体大小</h3>
-              <span class="text-[length:var(--text-xs)] text-accent font-medium">
+              <h3 class="m-0 text-[length:var(--text-xs)] font-semibold text-ink-2">
+                {{ platform === 'android' ? '手机字体大小' : '字体大小' }}
+              </h3>
+              <span class="text-[length:var(--text-xs)] font-medium text-accent">
                 当前：{{ FONT_LEVEL_LABELS[desktop.fontSizeLevel] }}
               </span>
             </div>
-            <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-2">
+            <div class="space-y-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]">
               <input
                 v-model.number="fontSliderValue"
                 type="range"
@@ -400,10 +474,10 @@ onMounted(() => {
             </div>
           </section>
 
-          <!-- 软件更新 -->
-          <section class="space-y-1.5">
+          <!-- 软件更新（仅 Windows 桌面端在通用页展示；Android 放在更新与关于页） -->
+          <section v-if="platform === 'windows'" class="space-y-1.5" data-testid="settings-general-updater">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">软件更新</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
                 <div class="min-w-0">
                   <div class="text-[length:var(--text-sm)] font-medium text-ink-1">有新版本时自动更新</div>
@@ -438,19 +512,74 @@ onMounted(() => {
           </section>
         </template>
 
-        <!-- 2. 消息通知 -->
-        <template v-else-if="props.section === 'notifications'">
+        <!-- 2. 消息通知 / 通知与提醒 / 浏览器通知 -->
+        <template v-else-if="activeSection === 'notifications'">
           <section class="space-y-1.5">
-            <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">桌面弹窗提醒</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">
+              {{
+                platform === 'windows'
+                  ? '桌面弹窗提醒'
+                  : platform === 'android'
+                    ? '手机通知提醒'
+                    : '浏览器通知权限'
+              }}
+            </h3>
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+              <!-- Web 端浏览器授权条 -->
+              <div
+                v-if="platform === 'web'"
+                class="flex flex-wrap items-center justify-between gap-3 px-[var(--space-3)] py-[var(--space-2)]"
+                data-testid="settings-web-notify-permission"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 text-[length:var(--text-sm)] font-medium text-ink-1">
+                    <span>浏览器通知权限</span>
+                    <AppBadge
+                      :variant="webNotifyPermission === 'granted' ? 'accent' : 'neutral'"
+                      :label="webNotifyPermissionLabel"
+                    />
+                  </div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3">
+                    {{
+                      webNotifyPermission === 'denied'
+                        ? '请在浏览器地址栏左侧图标中重新允许通知'
+                        : '允许后在后台标签页也能收到新消息提示'
+                    }}
+                  </div>
+                </div>
+                <AppButton
+                  v-if="webNotifyPermission === 'default'"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="settings-web-notify-request"
+                  @click="handleRequestWebNotifyPermission"
+                >
+                  请求通知权限
+                </AppButton>
+              </div>
+
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
                 <div class="min-w-0">
-                  <div class="text-[length:var(--text-sm)] font-medium text-ink-1">新消息桌面通知</div>
-                  <div class="text-[length:var(--text-xs)] text-ink-3">收到新消息时弹出系统通知</div>
+                  <div class="text-[length:var(--text-sm)] font-medium text-ink-1">
+                    {{
+                      platform === 'windows'
+                        ? '新消息桌面通知'
+                        : platform === 'android'
+                          ? '新消息手机通知'
+                          : '网页新消息通知'
+                    }}
+                  </div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3">
+                    {{
+                      platform === 'web'
+                        ? '标签页不在前台时通过浏览器弹出提醒'
+                        : '收到新消息时弹出系统通知'
+                    }}
+                  </div>
                 </div>
                 <AppSwitch
                   :model-value="desktop.notificationsEnabled"
-                  aria-label="新消息桌面通知"
+                  aria-label="新消息通知"
                   data-testid="settings-notify-toggle"
                   @update:model-value="desktop.setNotificationsEnabled($event)"
                 />
@@ -493,7 +622,7 @@ onMounted(() => {
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
                 <span class="flex items-center gap-1.5 text-[length:var(--text-sm)] text-ink-2">
                   <Bell class="size-4 text-ink-3" />
-                  <span>发送一条测试通知检查效果</span>
+                  <span>{{ platform === 'web' ? '发送一条浏览器测试通知' : '发送一条测试通知检查效果' }}</span>
                 </span>
                 <AppButton
                   variant="secondary"
@@ -512,7 +641,7 @@ onMounted(() => {
 
           <section class="space-y-1.5">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">提示音</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
                 <span class="text-[length:var(--text-sm)] font-medium text-ink-1">新消息提示音</span>
                 <div class="flex items-center gap-2">
@@ -534,7 +663,7 @@ onMounted(() => {
           <section class="space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-2 px-1">
               <h3 class="m-0 text-[length:var(--text-xs)] font-semibold text-ink-2">
-                群消息提醒设置（{{ joinedGroups.length }}）
+                {{ platform === 'android' ? `群免打扰（${joinedGroups.length}）` : `群消息提醒设置（${joinedGroups.length}）` }}
               </h3>
               <label class="relative w-48">
                 <span class="sr-only">搜索群聊</span>
@@ -547,7 +676,7 @@ onMounted(() => {
                 />
               </label>
             </div>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <p v-if="!joinedGroups.length" class="m-0 p-[var(--space-3)] text-center text-[length:var(--text-xs)] text-ink-3">
                 还没有加入任何群聊
               </p>
@@ -579,12 +708,13 @@ onMounted(() => {
           </section>
         </template>
 
-        <!-- 3. 存储管理 -->
-        <template v-else-if="props.section === 'storage'">
-          <section class="space-y-1.5">
+        <!-- 3. 存储管理 / 存储与清理 / 缓存与账号 -->
+        <template v-else-if="activeSection === 'storage'">
+          <!-- Windows 专属缓存目录 -->
+          <section v-if="platform === 'windows'" class="space-y-1.5" data-testid="settings-win-cache-folder">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">保存位置</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
-              <div v-if="cacheLocation" class="space-y-1.5 px-[var(--space-3)] py-[var(--space-2)]">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+              <div class="space-y-1.5 px-[var(--space-3)] py-[var(--space-2)]">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="flex items-center gap-1.5 text-[length:var(--text-sm)] font-medium text-ink-1">
                     <FolderOpen class="size-4 text-ink-3" />
@@ -592,7 +722,7 @@ onMounted(() => {
                   </span>
                   <div class="flex items-center gap-1.5">
                     <AppButton
-                      v-if="cacheLocation.isCustom"
+                      v-if="cacheLocation?.isCustom"
                       variant="ghost"
                       size="sm"
                       :disabled="cacheBusy"
@@ -611,27 +741,22 @@ onMounted(() => {
                   </div>
                 </div>
                 <p class="m-0 break-all text-[length:var(--text-xs)] text-accent font-[family-name:var(--font-mono)]">
-                  {{ cacheLocation.folder }}
+                  {{ cacheLocation?.folder || '读取缓存目录中...' }}
                 </p>
-              </div>
-
-              <div v-else class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
-                <div>
-                  <div class="text-[length:var(--text-sm)] font-medium text-ink-1">聊天记录与缓存位置</div>
-                  <div class="text-[length:var(--text-xs)] text-ink-3">
-                    当前使用应用内本地存储（自定义目录仅 Windows 桌面端支持）
-                  </div>
-                </div>
               </div>
             </div>
           </section>
 
           <section class="space-y-1.5">
-            <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">存储空间</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">
+              {{ platform === 'web' ? '浏览器本地缓存' : '存储空间与清理' }}
+            </h3>
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
                 <div>
-                  <div class="text-[length:var(--text-sm)] font-medium text-ink-1">本地键值存储占用</div>
+                  <div class="text-[length:var(--text-sm)] font-medium text-ink-1">
+                    {{ platform === 'web' ? '浏览器存储占用' : '本地键值存储占用' }}
+                  </div>
                   <div class="text-[length:var(--text-xs)] text-ink-3">包含本地会话快照与界面偏好</div>
                 </div>
                 <span class="text-[length:var(--text-xs)] font-semibold text-ink-2 font-[family-name:var(--font-mono)]">
@@ -665,13 +790,64 @@ onMounted(() => {
               {{ cacheStatus }}
             </p>
           </section>
+
+          <!-- Web 端合并：当前站点与已记住账号 -->
+          <section v-if="platform === 'web'" class="space-y-1.5" data-testid="settings-web-account">
+            <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">当前站点与账号</h3>
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+              <div class="flex flex-wrap items-center justify-between gap-2 px-[var(--space-3)] py-[var(--space-2)]">
+                <div>
+                  <div class="text-[length:var(--text-sm)] font-medium text-ink-1">当前连接站点</div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                    {{ auth.serverUrl }}
+                  </div>
+                </div>
+                <AppBadge variant="neutral" label="已保持登录" />
+              </div>
+
+              <div v-if="auth.savedAccounts.length" class="divide-y divide-line">
+                <div
+                  v-for="acc in auth.savedAccounts"
+                  :key="acc.qq"
+                  class="flex items-center justify-between gap-3 px-[var(--space-3)] py-[var(--space-1)]"
+                >
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <AppAvatar
+                      size="sm"
+                      :src="acc.hasAvatar ? `/api/platform/avatar/${acc.uid}` : null"
+                      :has-image="acc.hasAvatar"
+                      :name="acc.nickname"
+                    />
+                    <div class="min-w-0">
+                      <div class="truncate text-[length:var(--text-sm)] font-medium text-ink-1">{{ acc.nickname }}</div>
+                      <div class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">QQ {{ acc.qq }}</div>
+                    </div>
+                  </div>
+                  <AppButton variant="ghost" size="sm" @click="auth.removeSavedAccount(acc.qq)">
+                    移除
+                  </AppButton>
+                </div>
+              </div>
+              <div v-else class="px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--text-xs)] text-ink-3">
+                暂无记住的登录账号
+              </div>
+
+              <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
+                <span class="text-[length:var(--text-xs)] text-ink-3">退出后返回登录界面切换其他账号</span>
+                <AppButton variant="danger" size="sm" @click="emit('logout')">
+                  <LogOut class="size-4" />
+                  <span>退出当前账号</span>
+                </AppButton>
+              </div>
+            </div>
+          </section>
         </template>
 
-        <!-- 4. 快捷键 -->
-        <template v-else-if="props.section === 'shortcuts'">
+        <!-- 4. 快捷键（仅 Windows 与 Web） -->
+        <template v-else-if="activeSection === 'shortcuts' && platform !== 'android'">
           <section class="space-y-1.5">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">消息快捷键</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
                 <span class="text-[length:var(--text-sm)] font-medium text-ink-1">发送消息</span>
                 <select
@@ -696,7 +872,7 @@ onMounted(() => {
 
           <section class="space-y-1.5">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">页面导航与通用快捷键</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div
                 v-for="row in shortcutRows"
                 :key="row.label"
@@ -709,7 +885,9 @@ onMounted(() => {
               </div>
 
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
-                <span class="text-[length:var(--text-xs)] text-ink-3">按键可在网页端与桌面端直接触发</span>
+                <span class="text-[length:var(--text-xs)] text-ink-3">
+                  {{ platform === 'windows' ? '按键可在桌面端窗口内直接触发' : '按键可在浏览器标签页内直接触发' }}
+                </span>
                 <AppButton variant="secondary" size="sm" @click="handleResetShortcuts">
                   恢复默认
                 </AppButton>
@@ -721,21 +899,19 @@ onMounted(() => {
           </section>
         </template>
 
-        <!-- 5. 登录与连接 -->
-        <template v-else-if="props.section === 'login'">
-          <section class="space-y-1.5">
+        <!-- 5. 登录与启动 / 账号与连接（仅 Windows 与 Android） -->
+        <template v-else-if="activeSection === 'login' && platform !== 'web'">
+          <!-- Windows 专属开机自启 -->
+          <section v-if="platform === 'windows'" class="space-y-1.5" data-testid="settings-win-autostart-section">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">启动设置</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
                 <div class="min-w-0">
                   <div class="text-[length:var(--text-sm)] font-medium text-ink-1">电脑开机后自动启动 Ink &amp; Blades</div>
-                  <div class="text-[length:var(--text-xs)] text-ink-3">
-                    {{ desktop.isDesktop() ? '开机自动运行到系统托盘' : '仅桌面端可用' }}
-                  </div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3">开机自动运行并驻留系统托盘</div>
                 </div>
                 <AppSwitch
                   :model-value="desktop.autostartEnabled"
-                  :disabled="!desktop.isDesktop()"
                   aria-label="开机自动启动"
                   data-testid="settings-autostart-toggle"
                   @update:model-value="handleAutostartChange($event)"
@@ -749,7 +925,7 @@ onMounted(() => {
 
           <section class="space-y-1.5">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">服务器与已记住账号</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div class="flex flex-wrap items-center justify-between gap-2 px-[var(--space-3)] py-[var(--space-2)]">
                 <div>
                   <div class="text-[length:var(--text-sm)] font-medium text-ink-1">当前服务器</div>
@@ -798,76 +974,12 @@ onMounted(() => {
           </section>
         </template>
 
-        <!-- 6. 关于 Ink & Blades -->
+        <!-- 6. 关于 Ink & Blades / 更新与关于 / 客户端与关于 -->
         <template v-else>
-          <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
-            <div class="flex flex-wrap items-center justify-between gap-3 p-[var(--space-3)]">
-              <div class="flex items-center gap-3">
-                <AppBrandLogo size="md" />
-                <div class="space-y-0.5">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-[length:var(--text-md)] font-bold text-ink-1">Ink &amp; Blades</span>
-                    <AppBadge variant="neutral" :label="`UI v${updater.currentUiVersion}`" />
-                    <AppBadge v-if="updater.isRunningHotUi" variant="accent" label="已更新" />
-                  </div>
-                  <div class="text-[length:var(--text-xs)] text-ink-3">
-                    客户端版本：v{{ updater.nativeVersion }} · 三国杀 DIY 社区
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-1.5">
-                <AppButton
-                  variant="secondary"
-                  size="sm"
-                  :loading="updater.checking"
-                  data-testid="settings-check-update-btn"
-                  @click="updater.checkForUpdate(false)"
-                >
-                  <RefreshCw class="size-3.5" />
-                  <span>检查更新</span>
-                </AppButton>
-
-                <AppButton
-                  v-if="updater.available === 'hot'"
-                  size="sm"
-                  :loading="updater.applying"
-                  data-testid="settings-apply-hot-update-btn"
-                  @click="updater.applyHotUpdateNow()"
-                >
-                  <Download class="size-3.5" />
-                  <span>立即更新</span>
-                </AppButton>
-
-                <AppButton
-                  v-else-if="updater.available === 'native'"
-                  size="sm"
-                  @click="updater.downloadNativeUpdate()"
-                >
-                  <Download class="size-3.5" />
-                  <span>下载新版安装包</span>
-                </AppButton>
-
-                <AppButton
-                  v-if="updater.isRunningHotUi"
-                  variant="ghost"
-                  size="sm"
-                  @click="updater.resetToBundled()"
-                >
-                  <RotateCcw class="size-3.5" />
-                  <span>恢复内置版本</span>
-                </AppButton>
-              </div>
-            </div>
-
-            <div v-if="updater.statusMessage" class="px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--text-xs)] text-accent" data-testid="settings-updater-status">
-              {{ updater.statusMessage }}
-            </div>
-          </section>
-
-          <section v-if="isWebBrowser" class="space-y-1.5" data-testid="settings-web-downloads">
+          <!-- Web 端置顶：客户端下载卡片 -->
+          <section v-if="platform === 'web'" class="space-y-1.5" data-testid="settings-web-downloads">
             <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">客户端下载</h3>
-            <div class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line">
+            <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
               <div class="flex flex-wrap items-center justify-between gap-2 px-[var(--space-3)] py-[var(--space-2)]">
                 <div class="flex items-center gap-2 text-[length:var(--text-sm)] font-medium text-ink-1">
                   <Monitor class="size-4 text-accent" />
@@ -903,6 +1015,125 @@ onMounted(() => {
               </div>
             </div>
           </section>
+
+          <!-- Web 端：网页版信息卡片 -->
+          <section
+            v-if="platform === 'web'"
+            class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface"
+            data-testid="settings-web-about"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-3 p-[var(--space-3)]">
+              <div class="flex items-center gap-3">
+                <AppBrandLogo size="md" />
+                <div class="space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[length:var(--text-md)] font-bold text-ink-1">Ink &amp; Blades 网页版</span>
+                    <AppBadge variant="neutral" :label="`v${updater.currentUiVersion}`" />
+                  </div>
+                  <div class="text-[length:var(--text-xs)] text-ink-3">
+                    浏览器实时同步服务端最新版本 · 三国杀 DIY 社区
+                  </div>
+                </div>
+              </div>
+
+              <AppButton
+                variant="secondary"
+                size="sm"
+                data-testid="settings-web-reload-btn"
+                @click="handleWebReload"
+              >
+                <RefreshCw class="size-3.5" />
+                <span>刷新获取最新网页版</span>
+              </AppButton>
+            </div>
+          </section>
+
+          <!-- Windows 与 Android 端：原生版本 + 热更新控制 -->
+          <template v-else>
+            <section class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+              <div class="flex flex-wrap items-center justify-between gap-3 p-[var(--space-3)]">
+                <div class="flex items-center gap-3">
+                  <AppBrandLogo size="md" />
+                  <div class="space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-[length:var(--text-md)] font-bold text-ink-1">Ink &amp; Blades</span>
+                      <AppBadge variant="neutral" :label="`UI v${updater.currentUiVersion}`" />
+                      <AppBadge v-if="updater.isRunningHotUi" variant="accent" label="已更新" />
+                    </div>
+                    <div class="text-[length:var(--text-xs)] text-ink-3">
+                      {{ platform === 'android' ? 'Android 客户端' : 'Windows 客户端' }} v{{ updater.nativeVersion }} · 三国杀 DIY 社区
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    :loading="updater.checking"
+                    data-testid="settings-check-update-btn"
+                    @click="updater.checkForUpdate(false)"
+                  >
+                    <RefreshCw class="size-3.5" />
+                    <span>检查更新</span>
+                  </AppButton>
+
+                  <AppButton
+                    v-if="updater.available === 'hot'"
+                    size="sm"
+                    :loading="updater.applying"
+                    data-testid="settings-apply-hot-update-btn"
+                    @click="updater.applyHotUpdateNow()"
+                  >
+                    <Download class="size-3.5" />
+                    <span>立即更新</span>
+                  </AppButton>
+
+                  <AppButton
+                    v-else-if="updater.available === 'native'"
+                    size="sm"
+                    @click="updater.downloadNativeUpdate()"
+                  >
+                    <Download class="size-3.5" />
+                    <span>下载新版安装包</span>
+                  </AppButton>
+
+                  <AppButton
+                    v-if="updater.isRunningHotUi"
+                    variant="ghost"
+                    size="sm"
+                    @click="updater.resetToBundled()"
+                  >
+                    <RotateCcw class="size-3.5" />
+                    <span>恢复内置版本</span>
+                  </AppButton>
+                </div>
+              </div>
+
+              <div v-if="updater.statusMessage" class="px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--text-xs)] text-accent" data-testid="settings-updater-status">
+                {{ updater.statusMessage }}
+              </div>
+            </section>
+
+            <!-- Android 专属热更新开关卡片 -->
+            <section v-if="platform === 'android'" class="space-y-1.5" data-testid="settings-android-hot-update">
+              <h3 class="m-0 px-1 text-[length:var(--text-xs)] font-semibold text-ink-2">热更新设置</h3>
+              <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+                <div class="flex items-center justify-between gap-4 px-[var(--space-3)] py-[var(--space-2)]">
+                  <div class="min-w-0">
+                    <div class="text-[length:var(--text-sm)] font-medium text-ink-1">启动时自动更新界面</div>
+                    <div class="text-[length:var(--text-xs)] text-ink-3">启动 APK 时静默拉取最新界面包</div>
+                  </div>
+                  <AppSwitch
+                    :model-value="desktop.autoHotUpdate"
+                    aria-label="启动时自动更新界面"
+                    data-testid="settings-auto-update"
+                    @update:model-value="desktop.setAutoHotUpdate($event)"
+                  />
+                </div>
+              </div>
+            </section>
+          </template>
 
           <p class="pt-[var(--space-2)] text-center text-[length:var(--text-xs)] text-ink-3">
             Ink &amp; Blades · 三国杀 DIY 社区

@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.21",
+  "uiVersion": "1.0.22",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "6d46bba0692d4c3c",
-  "notes": "新增独立设置页（通用/消息通知/存储管理/快捷键/登录与连接/关于），迁移原有设置并新增字体调节、消息详情开关、提示音与群免打扰管理（v1.0.21）",
-  "publishedAt": 1796731026497
+  "hash": "2bf3e4a00faadeed",
+  "notes": "为 Windows、Android 与网页端分别定制专属设置页面与配置项（v1.0.22）",
+  "publishedAt": 1796731428040
 }

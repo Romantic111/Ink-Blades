@@ -18,6 +18,13 @@ export function isAndroid(): boolean {
   return /Android/i.test(navigator.userAgent);
 }
 
+export type ClientPlatform = 'windows' | 'android' | 'web';
+
 export function isDesktop(): boolean {
   return isTauri() && !isAndroid();
+}
+
+export function getClientPlatform(): ClientPlatform {
+  if (!isTauri()) return 'web';
+  return isAndroid() ? 'android' : 'windows';
 }

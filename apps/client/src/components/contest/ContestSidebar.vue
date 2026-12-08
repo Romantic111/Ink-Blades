@@ -6,26 +6,16 @@ import {
   Briefcase,
   ChevronDown,
   ChevronRight,
-  ClipboardCheck,
-  Map as MapIcon,
   Megaphone,
-  Shield,
-  Sparkles,
   Trophy,
-  UserCheck,
   Users,
 } from 'lucide-vue-next';
 
 export type ContestSection =
+  | 'overview'
   | 'workstation'
-  | 'announcements'
-  | 'signup'
-  | 'team'
-  | 'recruitment'
-  | 'operators'
-  | 'map'
-  | 'rules'
-  | 'people'
+  | 'guide'
+  | 'teams'
   | 'results'
   | 'other';
 
@@ -39,15 +29,11 @@ const emit = defineEmits<{
 
 const sjdExpanded = ref(true);
 
-const sjdItems: Array<{ key: ContestSection; label: string; sub: string }> = [
-  { key: 'announcements', label: '赛事公告', sub: '日程与通知' },
-  { key: 'signup', label: '比赛报名', sub: '单人 / 组队' },
-  { key: 'team', label: '我的队伍', sub: '队伍管理' },
-  { key: 'recruitment', label: '队伍公示', sub: '参赛名单' },
-  { key: 'operators', label: '干员介绍', sub: '4 名干员' },
-  { key: 'map', label: '比赛地图', sub: 'A1–K9' },
-  { key: 'rules', label: '规则细则', sub: '11 节完整规则' },
-  { key: 'people', label: '赛事人员', sub: '主办与评委' },
+const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; sub: string }> = [
+  { key: 'overview', label: '赛事概览', sub: '公告与人员' },
+  { key: 'workstation', label: '赛事工作台', sub: '行动 · 投稿 · 阅卷' },
+  { key: 'guide', label: '玩法指南', sub: '规则 · 地图 · 干员' },
+  { key: 'teams', label: '报名与队伍', sub: '公示 · 队伍 · 报名' },
   { key: 'results', label: '赛事成绩', sub: '榜单与奖金' },
 ];
 </script>
@@ -62,28 +48,7 @@ const sjdItems: Array<{ key: ContestSection; label: string; sub: string }> = [
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-2)]">
-      <!-- 置顶赛事工作台入口 -->
-      <button
-        type="button"
-        data-testid="contest-nav-workstation"
-        class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-2 text-left transition-colors cursor-pointer"
-        :class="
-          section === 'workstation'
-            ? 'border-accent bg-accent-soft text-accent'
-            : 'border-line bg-canvas text-ink-1 hover:bg-subtle'
-        "
-        @click="emit('update:section', 'workstation')"
-      >
-        <span class="flex items-center gap-2">
-          <Briefcase class="size-4 shrink-0" />
-          <span>
-            <span class="block font-semibold text-[length:var(--text-sm)]">赛事工作台</span>
-            <span class="block text-[length:var(--text-xs)] text-ink-3">行动 · 投稿 · 阅卷 · 总控</span>
-          </span>
-        </span>
-      </button>
-
-      <!-- 三角D行动分组 -->
+      <!-- 三角D行动（5 项核心主流程导航） -->
       <div class="space-y-1">
         <button
           type="button"
@@ -101,7 +66,7 @@ const sjdItems: Array<{ key: ContestSection; label: string; sub: string }> = [
             :key="item.key"
             type="button"
             :data-testid="`contest-nav-${item.key}`"
-            class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left transition-colors cursor-pointer"
+            class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors cursor-pointer"
             :class="
               section === item.key
                 ? 'bg-accent-soft text-accent'
@@ -110,14 +75,10 @@ const sjdItems: Array<{ key: ContestSection; label: string; sub: string }> = [
             @click="emit('update:section', item.key)"
           >
             <span class="flex items-center gap-2 min-w-0">
-              <Megaphone v-if="item.key === 'announcements'" class="size-4 shrink-0" />
-              <ClipboardCheck v-else-if="item.key === 'signup'" class="size-4 shrink-0" />
-              <Shield v-else-if="item.key === 'team'" class="size-4 shrink-0" />
-              <Users v-else-if="item.key === 'recruitment'" class="size-4 shrink-0" />
-              <Sparkles v-else-if="item.key === 'operators'" class="size-4 shrink-0" />
-              <MapIcon v-else-if="item.key === 'map'" class="size-4 shrink-0" />
-              <BookOpen v-else-if="item.key === 'rules'" class="size-4 shrink-0" />
-              <UserCheck v-else-if="item.key === 'people'" class="size-4 shrink-0" />
+              <Megaphone v-if="item.key === 'overview'" class="size-4 shrink-0" />
+              <Briefcase v-else-if="item.key === 'workstation'" class="size-4 shrink-0" />
+              <BookOpen v-else-if="item.key === 'guide'" class="size-4 shrink-0" />
+              <Users v-else-if="item.key === 'teams'" class="size-4 shrink-0" />
               <Award v-else class="size-4 shrink-0" />
               <span class="truncate text-[length:var(--text-sm)] font-medium">{{ item.label }}</span>
             </span>

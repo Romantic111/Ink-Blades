@@ -8,6 +8,10 @@ import judgeZhongzhImg from '@/assets/contest/judge-zhongzh.jpg';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 
+defineProps<{
+  embedded?: boolean;
+}>();
+
 const copiedKey = ref('');
 
 const organizer = {
@@ -38,7 +42,10 @@ async function copyText(key: string, value: string): Promise<void> {
 
 <template>
   <div class="space-y-[var(--space-2)]">
-    <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-1)]">
+    <section
+      v-if="!embedded"
+      class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-1)]"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">赛事人员</h2>

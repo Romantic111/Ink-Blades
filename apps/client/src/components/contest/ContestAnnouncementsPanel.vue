@@ -5,7 +5,7 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 
 const emit = defineEmits<{
-  navigate: [section: 'signup' | 'results' | 'rules' | 'map'];
+  navigate: [section: 'workstation' | 'signup' | 'results' | 'rules' | 'map' | 'operators'];
 }>();
 
 const copied = ref(false);
@@ -61,7 +61,7 @@ async function copyGroupNo(): Promise<void> {
           <div class="flex items-center gap-2">
             <Trophy class="size-5 text-accent" />
             <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">
-              三角D行动 · 赛事公告
+              三角D行动 · 赛事概览
             </h2>
           </div>
           <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
@@ -69,8 +69,11 @@ async function copyGroupNo(): Promise<void> {
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-[var(--space-1)]">
-          <AppButton size="sm" data-testid="contest-go-signup-btn" @click="emit('navigate', 'signup')">
-            前往报名
+          <AppButton size="sm" data-testid="contest-go-workstation-btn" @click="emit('navigate', 'workstation')">
+            进入赛事工作台
+          </AppButton>
+          <AppButton variant="secondary" size="sm" data-testid="contest-go-signup-btn" @click="emit('navigate', 'signup')">
+            报名与队伍
           </AppButton>
           <AppButton variant="secondary" size="sm" @click="emit('navigate', 'results')">
             赛事成绩公示
@@ -150,6 +153,7 @@ async function copyGroupNo(): Promise<void> {
       <div class="mt-[var(--space-2)] flex flex-wrap gap-[var(--space-1)]">
         <AppButton variant="secondary" size="sm" @click="emit('navigate', 'rules')">阅读 11 节规则细则</AppButton>
         <AppButton variant="secondary" size="sm" @click="emit('navigate', 'map')">查看 A1–K9 比赛地图</AppButton>
+        <AppButton variant="secondary" size="sm" @click="emit('navigate', 'operators')">查看 4 名干员介绍</AppButton>
       </div>
     </section>
   </div>

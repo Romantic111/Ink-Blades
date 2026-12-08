@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.18",
+  "uiVersion": "1.0.19",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "f34e0e74ff3085cc",
-  "notes": "Windows 与 Android 安装包分别按各自版本下载",
-  "publishedAt": 1796726880094
+  "hash": "a74a4485d47f5d34",
+  "notes": "赛事中心精简合并为 5 项主导航并优化排序（v1.0.19）",
+  "publishedAt": 1796729347799
 }

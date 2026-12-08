@@ -72,7 +72,7 @@ const theme = useThemeStore();
 const updaterStore = useUpdaterStore();
 
 const activeTab = ref<NavTab>('messages');
-const contestSection = ref<ContestSection>('announcements');
+const contestSection = ref<ContestSection>('overview');
 const meSection = ref<MeSection>('profile');
 const searchQuery = ref('');
 const mobileDetailOpen = ref(false);

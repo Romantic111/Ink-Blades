@@ -315,7 +315,7 @@ onMounted(async () => {
           <AppInput
             v-model="serverUrl"
             name="serverUrl"
-            label="后端服务地址"
+            label="服务器地址"
             type="url"
             inputmode="url"
             :placeholder="DEFAULT_SERVER_URL"
@@ -327,7 +327,7 @@ onMounted(async () => {
               class="shrink-0 text-accent hover:underline cursor-pointer"
               @click="serverUrl = DEFAULT_SERVER_URL"
             >
-              恢复线上默认
+              恢复默认
             </button>
           </div>
         </div>
@@ -360,7 +360,7 @@ onMounted(async () => {
           class="hover:underline cursor-pointer"
           @click="manualAccountMode ? (manualAccountMode = false) : enterManualAccountMode()"
         >
-          {{ manualAccountMode && auth.savedAccounts.length ? '返回头像选号' : '其他登录方式' }}
+          {{ manualAccountMode && auth.savedAccounts.length ? '返回头像选号' : '切换其他账号' }}
         </button>
         <template v-if="auth.savedAccounts.length">
           <span class="text-line">|</span>
@@ -382,7 +382,7 @@ onMounted(async () => {
       >
         <div class="mb-1.5 flex items-center justify-center gap-1 text-[length:var(--text-xs)] text-ink-3">
           <Download class="size-3.5 text-accent" />
-          <span>客户端下载（支持自动静默热更新）</span>
+          <span>下载客户端</span>
         </div>
         <div class="grid grid-cols-2 gap-[var(--space-1)]">
           <a
@@ -393,7 +393,7 @@ onMounted(async () => {
             data-testid="login-download-pc"
           >
             <Monitor class="size-3.5 text-accent" />
-            <span>{{ updaterStore.resolvedDownloads.windowsExe || updaterStore.resolvedDownloads.windowsMsi ? 'Windows PC' : 'Windows 安装包暂未提供' }}</span>
+            <span>{{ updaterStore.resolvedDownloads.windowsExe || updaterStore.resolvedDownloads.windowsMsi ? 'Windows PC' : 'Windows 端暂未上线' }}</span>
           </a>
           <a
             :href="updaterStore.resolvedDownloads.androidApk || undefined"
@@ -403,7 +403,7 @@ onMounted(async () => {
             data-testid="login-download-android"
           >
             <Smartphone class="size-3.5 text-accent" />
-            <span>{{ updaterStore.resolvedDownloads.androidApk ? 'Android APK' : 'Android 安装包暂未提供' }}</span>
+            <span>{{ updaterStore.resolvedDownloads.androidApk ? 'Android APK' : 'Android 端暂未上线' }}</span>
           </a>
         </div>
       </section>

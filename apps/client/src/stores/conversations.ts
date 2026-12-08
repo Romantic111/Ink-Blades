@@ -20,7 +20,7 @@ import { useDesktopStore } from './desktop';
 export type ConversationType = 'public' | 'group' | 'dm';
 
 const RECALL_LIMIT_MS = 120_000;
-const RECALLED_TEXT = '[该消息已撤回]';
+const RECALLED_TEXT = '[已撤回]';
 
 /** 将聊天附件占位符转换为列表摘要与通知可读文案 */
 export function summarizeChatBody(raw: string): string {
@@ -254,7 +254,7 @@ export const useConversationsStore = defineStore('conversations', () => {
         type: 'public',
         id: 0,
         title: '公共聊天室',
-        subtitle: lastPublic ? `${lastPublic.nickname}：${pubPreview}` : '全站公共频道 · 点击发言',
+        subtitle: lastPublic ? `${lastPublic.nickname}：${pubPreview}` : '大家都在这聊天，进来看看',
         lastPosted: lastPublic?.posted ?? 0,
         unread: 0,
         unreadMentions: meta.publicMeta.unreadMentions ?? 0,

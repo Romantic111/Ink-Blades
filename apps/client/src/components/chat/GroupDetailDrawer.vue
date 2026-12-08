@@ -392,7 +392,7 @@ onMounted(() => {
       <!-- 底部退群 / 解散操作 -->
       <div class="shrink-0 border-t border-line bg-surface p-[var(--space-2)] space-y-[var(--space-1)]">
         <p v-if="confirmLeave" class="m-0 text-center text-[length:var(--text-xs)] text-accent">
-          {{ detail.isOwner ? '你是群主，退出将解散该群聊！再次点击确认。' : '确认退出当前群聊？再次点击确认。' }}
+          {{ detail.isOwner ? '你是群主，退出会直接解散群聊，再点一次确认。' : '确定要退群吗？再点一次确认。' }}
         </p>
         <div class="flex gap-[var(--space-1)]">
           <AppButton v-if="confirmLeave" variant="secondary" block @click="confirmLeave = false">

@@ -109,7 +109,7 @@ const receiptMeta = computed(() => {
   return {
     label: '待主办审核',
     tips: [
-      '报名信息已记录，请耐心等待主办审核。',
+      '报名已提交，等主办审核通过就行。',
       '双人/三人队队长可前往「我的队伍」按 UID 邀请队友。',
       '审核通过后即可进入「赛事工作台」参与比赛。',
     ],
@@ -261,7 +261,7 @@ onUnmounted(() => {
         </span>
       </div>
       <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
-        主办与评委账号不参与选手报名，可直接进入「赛事工作台」管理比赛、审核名单或评阅作品。
+        主办和评委不用报名，直接进「赛事工作台」就行。
       </p>
       <AppButton size="sm" @click="emit('navigate', 'workstation')">进入赛事工作台</AppButton>
     </section>
@@ -341,10 +341,10 @@ onUnmounted(() => {
         你当前已在队伍「{{ state.team.name }}」中，由队长统一修改队伍报名配置；可前往「我的队伍」切换你的干员或调整入队设置。
       </template>
       <template v-else-if="state.phase === 'upcoming'">
-        2026 年 12 月 3 日 00:00（北京时间）开放报名，届时刷新即可提交。
+        12 月 3 日 00:00 开放报名，到点刷新就能提交。
       </template>
       <template v-else>
-        当前处于非可编辑阶段（报名已截止或赛事已开赛），无法新建或修改报名信息。
+        报名已截止，现在不能新建或修改报名信息了。
       </template>
     </section>
 

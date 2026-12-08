@@ -79,7 +79,7 @@ defineExpose({ openComposer });
           <template v-else>好友朋友圈</template>
         </h2>
         <span class="hidden sm:inline rounded-[var(--radius-sm)] bg-subtle px-2 py-0.5 text-[length:var(--text-xs)] text-ink-3">
-          仅双向好友可见
+          仅好友可见
         </span>
       </div>
 
@@ -178,7 +178,7 @@ defineExpose({ openComposer });
             data-testid="moments-empty-state"
           >
             <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
-              当前范围内暂无好友朋友圈，发一条只给双向好友看的动态吧。
+              这里还空着，发一条朋友圈给好友看吧。
             </p>
             <AppButton size="sm" @click="openComposer">发一条朋友圈</AppButton>
           </div>

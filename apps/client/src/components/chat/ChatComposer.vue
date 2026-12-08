@@ -30,7 +30,7 @@ const props = withDefaults(
     sending: false,
     allowMentions: true,
     candidates: () => [],
-    placeholder: '输入消息，支持 @ 提醒、Ctrl+V 贴图或拖拽发送文件...',
+    placeholder: '说点什么...（支持 @人、贴图或拖入文件）',
     maxlength: 1000,
   }
 );
@@ -115,7 +115,7 @@ function addExternalFiles(incoming: FileList | File[]): void {
   const list = Array.from(incoming);
   for (const file of list) {
     if (pendingFiles.value.length >= 6) {
-      attachError.value = '单次最多附带 6 个文件或图片。';
+      attachError.value = '一次最多发 6 个附件';
       break;
     }
     const isImage = file.type.startsWith('image/');

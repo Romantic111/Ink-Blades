@@ -85,7 +85,7 @@ onMounted(() => {
     >
       <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">需要审核参赛资格</h3>
       <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
-        已登录平台账号（{{ me.name }}）。选手须在「比赛报名」提交报名并通过主办审核后才能进入工作台。
+        当前账号：{{ me.name }}。提交报名并通过主办审核后，就能进工作台参赛了。
       </p>
       <AppButton size="sm" @click="emit('navigate', 'signup')">前往比赛报名</AppButton>
     </section>

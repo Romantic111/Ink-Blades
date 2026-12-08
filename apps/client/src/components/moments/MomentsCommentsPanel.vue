@@ -131,7 +131,7 @@ async function handleSubmit(): Promise<void> {
           v-model="draft"
           type="text"
           maxlength="1000"
-          :placeholder="replyTarget ? `回复 ${replyTarget.nickname}...` : '写一句好友评论，支持 @好友...'"
+          :placeholder="replyTarget ? `回复 ${replyTarget.nickname}...` : '写句评论，支持 @好友...'"
           data-testid="moments-comment-input"
           class="h-9 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-2)] text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
         />
@@ -151,10 +151,10 @@ async function handleSubmit(): Promise<void> {
     </div>
 
     <p v-if="loading && !comments.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-      正在加载好友评论...
+      加载评论中...
     </p>
     <p v-else-if="!comments.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-      还没有好友评论。
+      还没有评论
     </p>
     <div v-else class="space-y-[var(--space-1)]">
       <div

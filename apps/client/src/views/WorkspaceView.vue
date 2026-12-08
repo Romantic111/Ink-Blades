@@ -449,7 +449,7 @@ onUnmounted(() => {
     >
       <div class="min-w-0">
         <strong class="text-accent">
-          {{ updaterStore.available === 'hot' ? `发现新版本热更新 v${updaterStore.remoteInfo?.hotUpdate.uiVersion}` : `发现客户端新版本 v${updaterStore.remoteInfo?.nativeVersion}` }}
+          {{ updaterStore.available === 'hot' ? `有新版本 v${updaterStore.remoteInfo?.hotUpdate.uiVersion}` : `客户端有新版本 v${updaterStore.remoteInfo?.nativeVersion}` }}
         </strong>
         <span v-if="updaterStore.remoteInfo?.notes" class="ml-1.5 text-ink-2">
           {{ updaterStore.remoteInfo.notes }}
@@ -463,7 +463,7 @@ onUnmounted(() => {
           data-testid="banner-apply-hot-update-btn"
           @click="updaterStore.applyHotUpdateNow()"
         >
-          立即热更新
+          立即更新
         </AppButton>
         <AppButton
           v-else
@@ -557,7 +557,7 @@ onUnmounted(() => {
             {{ store.listError }}
           </p>
           <p v-else-if="store.loadingList && !store.conversations.length" class="p-[var(--space-3)] text-center text-[length:var(--text-sm)] text-ink-3">
-            正在拉取真实会话列表...
+            正在加载会话...
           </p>
           <p v-else-if="!filteredConversations.length" class="p-[var(--space-3)] text-center text-[length:var(--text-sm)] text-ink-3">
             暂无匹配会话
@@ -663,7 +663,7 @@ onUnmounted(() => {
                     好友私聊 · UID #{{ store.activeConversation.id }}
                   </template>
                   <template v-else>
-                    全站公开大厅 · 实时同步
+                    全站大厅
                   </template>
                 </p>
               </div>
@@ -803,7 +803,7 @@ onUnmounted(() => {
                   </button>
                 </div>
                 <p class="m-0 line-clamp-3 text-[length:var(--text-xs)] leading-[var(--leading-sm)] text-ink-2">
-                  {{ store.activeConversation.announcement || '暂无群公告，群主可在详情中发布公告。' }}
+                  {{ store.activeConversation.announcement || '还没有群公告' }}
                 </p>
               </div>
 
@@ -885,7 +885,7 @@ onUnmounted(() => {
             选择左侧会话开始聊天
           </h2>
           <p class="m-0 max-w-md text-[length:var(--text-sm)] text-ink-2">
-            当前登录账号 {{ auth.user?.nickname }}（UID {{ auth.user?.uid }}），所有业务数据均来自真实 SQLite 后端接口。
+            挑一个会话，开始聊聊吧。
           </p>
         </div>
 
@@ -896,7 +896,7 @@ onUnmounted(() => {
           data-testid="chat-drop-overlay"
         >
           <Upload class="size-8" />
-          <p class="m-0 text-[length:var(--text-md)] font-semibold">松开即可添加到待发送附件（≤ 2 MB）</p>
+          <p class="m-0 text-[length:var(--text-md)] font-semibold">松手添加附件（2 MB 以内）</p>
         </div>
       </main>
     </div>

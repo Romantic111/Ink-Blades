@@ -213,13 +213,13 @@ defineExpose({
         v-if="loading && !messages.length"
         class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
       >
-        正在加载真实消息...
+        正在加载消息...
       </p>
       <p
         v-else-if="!messages.length"
         class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
       >
-        暂无消息记录，发一条打个招呼吧。
+        还没有消息，打个招呼吧
       </p>
 
       <!-- @tanstack/vue-virtual 虚拟列表容器 -->

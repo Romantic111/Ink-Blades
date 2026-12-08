@@ -262,7 +262,7 @@ onMounted(() => {
                     {{ c.name }}
                   </option>
                 </select>
-                <span v-else class="text-[length:var(--text-sm)] text-ink-3">非好友关系</span>
+                <span v-else class="text-[length:var(--text-sm)] text-ink-3">还不是好友</span>
 
                 <div class="flex items-center gap-1.5">
                   <AppButton
@@ -310,7 +310,7 @@ onMounted(() => {
                   加载中...
                 </span>
                 <span v-else class="truncate text-[length:var(--text-xs)] text-ink-3">
-                  {{ profileMomentsSnippet || '查看 Ta 的私人朋友圈' }}
+                  {{ profileMomentsSnippet || '去看看 Ta 的朋友圈' }}
                 </span>
               </div>
               <ChevronRight class="size-4 shrink-0 text-ink-3" />
@@ -397,7 +397,7 @@ onMounted(() => {
             v-if="!groupedFriends.length"
             class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
           >
-            当前分组暂无双向好友，点击右上角「加好友」按 UID 或昵称搜索添加。
+            这个分组还没有好友，点右上角「加好友」找找认识的人吧。
           </p>
 
           <div v-else class="pr-6 space-y-[var(--space-2)]" data-testid="contacts-alpha-list">
@@ -464,7 +464,7 @@ onMounted(() => {
               收到的好友申请（{{ store.incomingRequests.length }}）
             </h3>
             <p v-if="!store.incomingRequests.length" class="m-0 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] text-[length:var(--text-sm)] text-ink-3">
-              暂无待处理的好友申请。
+              暂时没有新的好友申请
             </p>
             <div
               v-for="req in store.incomingRequests"
@@ -502,7 +502,7 @@ onMounted(() => {
               待处理群聊邀请（{{ store.invitations.length }}）
             </h3>
             <p v-if="!store.invitations.length" class="m-0 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] text-[length:var(--text-sm)] text-ink-3">
-              暂无待处理的群聊邀请。
+              暂时没有群聊邀请
             </p>
             <div
               v-for="inv in store.invitations"
@@ -538,7 +538,7 @@ onMounted(() => {
         <!-- 3. 我的群聊目录 -->
         <template v-else-if="store.activeSection === 'groups'">
           <p v-if="!store.groups.length" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-            尚未加入任何群聊。
+            还没加入群聊
           </p>
           <div v-else class="grid grid-cols-1 gap-[var(--space-2)] sm:grid-cols-2">
             <div

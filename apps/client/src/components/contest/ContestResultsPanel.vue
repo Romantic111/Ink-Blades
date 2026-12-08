@@ -68,7 +68,7 @@ onMounted(() => {
           />
         </div>
         <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
-          全服公开的个人榜、小队榜、现金带出兑换奖金与非洲之心四项隐藏条件。
+          个人榜、小队榜、奖金折算与非洲之心四项隐藏条件。
         </p>
       </div>
       <AppButton variant="secondary" size="sm" :loading="loading" @click="loadRankings">
@@ -89,7 +89,7 @@ onMounted(() => {
       class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] text-[length:var(--text-sm)] text-ink-2"
       data-testid="results-pending-notice"
     >
-      赛事仍在进行或终局复核中，主办在工作台点击「公布榜单与奖金」后，将在此实时公开个人榜、小队榜、奖金与非洲之心隐藏条件。
+      比赛还在进行中，终局结算并由主办公布后，这里会展示完整榜单、奖金和非洲之心隐藏条件。
     </div>
 
     <template v-else-if="data?.published">

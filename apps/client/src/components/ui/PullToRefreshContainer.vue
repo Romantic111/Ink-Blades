@@ -46,9 +46,9 @@ const isDragging = computed(() => tracking && (phase.value === 'pulling' || phas
 const indicatorHeight = computed(() => (phase.value === 'idle' ? 0 : pullY.value));
 
 const statusText = computed(() => {
-  if (phase.value === 'pulling') return `继续下拉刷新 · ${Math.round(progress.value * 100)}%`;
-  if (phase.value === 'ready') return '松手立即刷新';
-  if (phase.value === 'refreshing') return '正在获取最新内容...';
+  if (phase.value === 'pulling') return `下拉刷新 · ${Math.round(progress.value * 100)}%`;
+  if (phase.value === 'ready') return '松手刷新';
+  if (phase.value === 'refreshing') return '刷新中...';
   if (phase.value === 'done') return `${updatedCount.value} 条已更新`;
   return '';
 });

@@ -119,7 +119,7 @@ onMounted(() => {
           加载话题中...
         </p>
         <p v-else-if="!store.topics.length" class="m-0 px-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-          发帖带上 #话题# 即可创建讨论话题
+          发帖带 #话题# 就能建话题
         </p>
         <div v-else class="space-y-0.5">
           <button

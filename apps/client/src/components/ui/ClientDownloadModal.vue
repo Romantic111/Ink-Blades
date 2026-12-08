@@ -55,7 +55,7 @@ onUnmounted(() => {
             <AppBadge variant="neutral" :label="`UI v${updaterStore.currentUiVersion}`" />
           </div>
           <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
-            安装后支持启动自动静默热更新，后续界面更新无需重新下载安装包。
+            装一次就行，后续更新会自动完成。
           </p>
         </div>
         <button
@@ -79,7 +79,7 @@ onUnmounted(() => {
             <div class="min-w-0 space-y-0.5">
               <div class="font-semibold text-[length:var(--text-sm)] text-ink-1">Windows PC 客户端 <AppBadge v-if="updaterStore.resolvedDownloads.windowsVersion" variant="neutral" :label="`v${updaterStore.resolvedDownloads.windowsVersion}`" /></div>
               <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
-                Windows 10/11 (x64) · 支持系统托盘、独立聊天窗与自动静默热更新
+                Windows 10/11 (x64) · 托盘常驻、多窗聊天、自动更新
               </p>
             </div>
           </div>
@@ -93,7 +93,7 @@ onUnmounted(() => {
               data-testid="download-modal-windows-exe"
             >
               <Download class="size-3.5" />
-              <span>{{ updaterStore.resolvedDownloads.windowsExe ? '下载 Windows 安装包 (.exe)' : 'Windows EXE 暂未提供' }}</span>
+              <span>{{ updaterStore.resolvedDownloads.windowsExe ? '下载 Windows 安装包 (.exe)' : 'Windows 安装包暂未上线' }}</span>
             </a>
             <a
               v-if="updaterStore.resolvedDownloads.windowsMsi"
@@ -117,7 +117,7 @@ onUnmounted(() => {
             <div class="min-w-0 space-y-0.5">
               <div class="font-semibold text-[length:var(--text-sm)] text-ink-1">Android 手机客户端 <AppBadge v-if="updaterStore.resolvedDownloads.androidVersion" variant="neutral" :label="`v${updaterStore.resolvedDownloads.androidVersion}`" /></div>
               <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
-                Android 7.0+ (ARM64 / ARMv7 通用) · 同步支持启动自动静默热更新
+                Android 7.0+ · 手机端体验，支持自动更新
               </p>
             </div>
           </div>
@@ -131,7 +131,7 @@ onUnmounted(() => {
               data-testid="download-modal-android-apk"
             >
               <Download class="size-3.5" />
-              <span>{{ updaterStore.resolvedDownloads.androidApk ? '下载 Android 安装包 (.apk)' : 'Android APK 暂未提供' }}</span>
+              <span>{{ updaterStore.resolvedDownloads.androidApk ? '下载 Android 安装包 (.apk)' : 'Android 安装包暂未上线' }}</span>
             </a>
           </div>
         </section>

@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.19",
+  "uiVersion": "1.0.20",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "a74a4485d47f5d34",
-  "notes": "赛事中心精简合并为 5 项主导航并优化排序（v1.0.19）",
-  "publishedAt": 1796729347799
+  "hash": "5d8d39c0d6f0cc2a",
+  "notes": "全面优化界面文案，去除机械感与冗余技术提示（v1.0.20）",
+  "publishedAt": 1796729731192
 }

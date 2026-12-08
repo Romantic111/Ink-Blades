@@ -380,7 +380,7 @@ defineExpose({ openComposer });
                 data-testid="plaza-empty-state"
               >
                 <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
-                  当前频道暂无动态，点击右上角「发帖」发布第一条广场内容吧。
+                  这里还没有动态，来发第一条吧。
                 </p>
                 <AppButton size="sm" @click="openComposer">立即发帖</AppButton>
               </div>
@@ -434,7 +434,7 @@ defineExpose({ openComposer });
               </button>
             </div>
             <p v-if="!store.topics.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-              发帖携带 #话题# 即可上榜
+              带 #话题# 发帖就能上榜
             </p>
             <ol v-else class="m-0 list-none p-0 space-y-1">
               <li v-for="(topic, idx) in store.topics.slice(0, 8)" :key="topic.id">

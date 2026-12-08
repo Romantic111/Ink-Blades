@@ -28,7 +28,7 @@ function loadBitmap(blob: Blob): Promise<HTMLImageElement> {
     };
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      reject(new Error('无法读取该图片文件，请检查格式是否损坏。'));
+      reject(new Error('这张图片打不开，换一张试试吧。'));
     };
     img.src = objectUrl;
   });
@@ -45,7 +45,7 @@ function renderJpegDataUrl(
   canvas.height = targetHeight;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('浏览器画布初始化失败，无法压缩图片。');
+    throw new Error('图片处理失败，请重试。');
   }
   const bgColor =
     typeof document !== 'undefined'
@@ -114,7 +114,7 @@ export async function compressImageToJpeg(
   }
 
   if (chosenBase64.length > maxBase64Length) {
-    throw new Error('图片体积过大，压缩后仍超过服务端限制，请换一张细节更简洁的图片。');
+    throw new Error('图片还是太大了，换一张小一点的吧。');
   }
 
   return {
@@ -147,7 +147,7 @@ export async function compressImageToAvatarPng(
     canvas.width = targetSize;
     canvas.height = targetSize;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('浏览器画布初始化失败，无法处理头像。');
+    if (!ctx) throw new Error('头像处理失败，请重试。');
     ctx.drawImage(img, sx, sy, cropSide, cropSide, 0, 0, targetSize, targetSize);
     const dataUrl = canvas.toDataURL('image/png');
     const commaIdx = dataUrl.indexOf(',');
@@ -156,5 +156,5 @@ export async function compressImageToAvatarPng(
       return { base64, dataUrl, size: targetSize };
     }
   }
-  throw new Error('头像图片过大，请换一张细节更简洁的图片。');
+  throw new Error('头像太大了，换一张小一点的吧。');
 }

@@ -155,7 +155,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
           parsedJson = JSON.parse(rawText);
         } catch {
           if (response.ok) {
-            throw new ApiError('VALIDATION_ERROR', '服务端返回了非 JSON 数据。', response.status);
+            throw new ApiError('VALIDATION_ERROR', '服务器响应异常，请稍后重试。', response.status);
           }
         }
       }
@@ -179,7 +179,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
 
       const checked = options.schema.safeParse(parsedJson);
       if (!checked.success) {
-        throw new ApiError('VALIDATION_ERROR', '接口响应结构校验失败，请检查服务端版本。', response.status);
+        throw new ApiError('VALIDATION_ERROR', '数据格式不匹配，请更新客户端或稍后重试。', response.status);
       }
       return checked.data;
     } catch (error) {

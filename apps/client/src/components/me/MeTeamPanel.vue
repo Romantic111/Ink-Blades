@@ -245,7 +245,7 @@ defineExpose({ loadTeam });
         </AppButton>
       </div>
       <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
-        你可以在官网赛事报名入口创建自己的队伍，或在下方接受其他队长的入队邀请。
+        去「比赛报名」可以建队，或者在下面接受别人的入队邀请。
       </p>
     </section>
 
@@ -448,7 +448,7 @@ defineExpose({ loadTeam });
       </div>
 
       <p v-if="!invitations.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">
-        暂无待处理的队伍邀请。
+        暂时没人发来入队邀请
       </p>
 
       <div v-else class="space-y-[var(--space-1)]">
@@ -477,7 +477,7 @@ defineExpose({ loadTeam });
               </AppButton>
             </template>
             <span v-else class="text-[length:var(--text-xs)] text-ink-3">
-              已有所属队伍，无法同时加入
+              你已经在别的队伍里了
             </span>
             <AppButton variant="danger" size="sm" :loading="busy" @click="handleDeclineInvitation(inv.id)">
               <X class="size-3.5" />

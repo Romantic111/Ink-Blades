@@ -16,8 +16,8 @@ export type PlatformUser = z.infer<typeof userSchema>;
 
 /** 登录 / 注册入参校验 */
 export const loginInputSchema = z.object({
-  qq: z.string().trim().regex(/^[1-9][0-9]{4,19}$/, '请输入 5–20 位有效 QQ 号（首位不能为 0）。'),
-  password: z.string().min(8, '密码长度需在 8–128 位之间。').max(128, '密码长度需在 8–128 位之间。'),
+  qq: z.string().trim().regex(/^[1-9][0-9]{4,19}$/, '请输入正确的 QQ 号（5–20 位数字）'),
+  password: z.string().min(8, '密码至少 8 位，最多 128 位').max(128, '密码至少 8 位，最多 128 位'),
   remember: z.boolean().default(true),
 });
 
@@ -25,9 +25,9 @@ export const registerInputSchema = loginInputSchema.extend({
   nickname: z
     .string()
     .trim()
-    .min(1, '昵称不能为空。')
-    .refine(v => Array.from(v).length <= 24, '昵称最多 24 个字符。')
-    .refine(v => !/^[0-9]+$/.test(v), '昵称须包含至少一个非数字字符。'),
+    .min(1, '起个昵称吧')
+    .refine(v => Array.from(v).length <= 24, '昵称最多 24 个字')
+    .refine(v => !/^[0-9]+$/.test(v), '昵称不能全是数字'),
 });
 
 /** 认证返回 */

@@ -137,7 +137,7 @@ onMounted(() => {
         </h1>
         <span class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-medium text-accent">
           <Lock class="size-3" />
-          <span>仅双向好友可见</span>
+          <span>仅好友可见</span>
         </span>
       </div>
       <button
@@ -156,7 +156,7 @@ onMounted(() => {
         rows="4"
         maxlength="3000"
         autofocus
-        placeholder="记录日常或只分享给双向好友看的内容（不会进入公开广场）..."
+        placeholder="分享点日常，只有好友能看到..."
         data-testid="moments-composer-textarea"
         class="w-full resize-y rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
       />
@@ -184,7 +184,7 @@ onMounted(() => {
             <span>添加图片 ({{ draftImages.length }}/9)</span>
           </AppButton>
           <span class="text-[length:var(--text-xs)] text-ink-3">
-            上传前压缩（长边 ≤ 1920 / JPEG 0.85）
+            图片会自动压缩，最多 9 张
           </span>
         </div>
 

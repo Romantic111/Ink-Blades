@@ -198,7 +198,7 @@ function navigateSection(target: ContestNavTarget): void {
           <Trophy class="size-10 text-accent" />
           <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">其他赛事 · 敬请期待</h2>
           <p class="m-0 max-w-md text-[length:var(--text-sm)] text-ink-2">
-            更多三国杀 DIY 赛事正在筹备中，届时将在此同步开放报名与赛程追踪。
+            新赛事筹备中，开放后会第一时间在这里上线。
           </p>
         </section>
       </div>

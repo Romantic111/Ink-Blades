@@ -608,7 +608,7 @@ onUnmounted(() => {
                 : state.phase === 'move'
                   ? (state.firstMove ? '确认首次落点后可立即查看题目并投稿。' : '选格结算后将在此显示本轮是否需要投稿。')
                   : state.enrolled
-                    ? '本轮当前无需投稿。'
+                    ? '这轮不用投稿'
                     : '开赛后按落点揭题。'
             }}
           </p>
@@ -689,7 +689,7 @@ onUnmounted(() => {
               提交 / 更新作品
             </AppButton>
             <span class="text-[length:var(--text-xs)] text-ink-3">
-              {{ canSubmit ? '草稿自动暂存在本地，锁稿前可随时修改。' : '本轮已锁稿，当前仅供查看。' }}
+              {{ canSubmit ? '草稿会自动保存，锁稿前随时能改。' : '本轮已锁稿，当前仅供查看。' }}
             </span>
           </div>
         </form>
@@ -742,7 +742,7 @@ onUnmounted(() => {
 
       <!-- 评分列表 -->
       <div v-if="recordTab === 'scores'" class="space-y-2">
-        <p v-if="!state.scores.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">暂无评委评分记录。</p>
+        <p v-if="!state.scores.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">还没有评委打分</p>
         <article
           v-for="(r, idx) in state.scores"
           :key="idx"
@@ -779,7 +779,7 @@ onUnmounted(() => {
           </thead>
           <tbody>
             <tr v-if="!state.ledger.length">
-              <td colspan="4" class="py-4 text-center text-ink-3">暂无现金流水记录。</td>
+              <td colspan="4" class="py-4 text-center text-ink-3">还没有资金变动</td>
             </tr>
             <tr v-for="(row, idx) in state.ledger" :key="idx" class="border-b border-line/60 last:border-b-0">
               <td class="py-2 pr-3 text-ink-2">{{ matchLabel(row.round) }}</td>
@@ -836,7 +836,7 @@ onUnmounted(() => {
         </form>
 
         <div class="space-y-2">
-          <p v-if="!state.appeals.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">暂无复核申诉记录。</p>
+          <p v-if="!state.appeals.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">还没有提交过复核</p>
           <article
             v-for="item in state.appeals"
             :key="item.id"

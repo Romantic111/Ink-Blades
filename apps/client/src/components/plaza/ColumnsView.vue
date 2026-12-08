@@ -125,7 +125,7 @@ async function handleDeleteColumn(colId: number): Promise<void> {
                 {{ store.activeColumnDetail.title }}
               </h2>
               <p class="mt-[var(--space-half)] mb-0 text-[length:var(--text-sm)] text-ink-2 whitespace-pre-wrap">
-                {{ store.activeColumnDetail.description || '作者暂无填写专栏简介。' }}
+                {{ store.activeColumnDetail.description || '作者还没写简介' }}
               </p>
             </div>
             <AppButton
@@ -170,7 +170,7 @@ async function handleDeleteColumn(colId: number): Promise<void> {
 
         <div v-if="showAddArticle" class="space-y-[var(--space-1)] border-t border-line pt-[var(--space-1)]">
           <p v-if="loadingMyPosts" class="m-0 text-[length:var(--text-xs)] text-ink-3">正在加载你发布的公开文章...</p>
-          <p v-else-if="!myPublicPosts.length" class="m-0 text-[length:var(--text-xs)] text-ink-3">暂无可收录的公开广场文章。</p>
+          <p v-else-if="!myPublicPosts.length" class="m-0 text-[length:var(--text-xs)] text-ink-3">你还没在广场发过帖子</p>
           <div
             v-for="mp in myPublicPosts"
             :key="mp.id"
@@ -197,7 +197,7 @@ async function handleDeleteColumn(colId: number): Promise<void> {
           正在加载目录...
         </p>
         <p v-else-if="!store.activeColumnArticles.length" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] text-center text-[length:var(--text-sm)] text-ink-3">
-          该专栏暂未收录任何文章。
+          这个专栏还没收录文章
         </p>
         <div
           v-for="(art, idx) in store.activeColumnArticles"
@@ -269,7 +269,7 @@ async function handleDeleteColumn(colId: number): Promise<void> {
         v-else-if="!store.columns.length"
         class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
       >
-        暂无作者专栏，点击右上角「新建专栏」创建第一个连载专栏。
+        还没有专栏，点右上角建一个吧。
       </p>
 
       <div v-else class="grid grid-cols-1 gap-[var(--space-2)] lg:grid-cols-2">
@@ -294,7 +294,7 @@ async function handleDeleteColumn(colId: number): Promise<void> {
                 <AppBadge v-if="col.mine" variant="accent" label="我的" />
               </div>
               <p class="mt-[var(--space-1)] mb-0 text-[length:var(--text-sm)] text-ink-2 line-clamp-2">
-                {{ col.description || '作者暂无填写专栏简介。' }}
+                {{ col.description || '作者还没写简介' }}
               </p>
             </div>
             <div class="flex items-center justify-between border-t border-line pt-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">

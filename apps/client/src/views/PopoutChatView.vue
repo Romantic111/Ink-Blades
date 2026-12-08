@@ -118,7 +118,7 @@ onUnmounted(() => {
             {{ target?.title || '独立会话窗口' }}
           </h1>
           <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
-            独立窗口模式 · 实时同步主会话
+            独立聊天窗
           </p>
         </div>
       </div>
@@ -151,7 +151,7 @@ onUnmounted(() => {
       {{ store.messageError }}
     </p>
 
-    <p v-if="!target && !store.loadingList" role="status" class="p-4">目标会话不可用，请刷新或返回主窗口。</p>
+    <p v-if="!target && !store.loadingList" role="status" class="p-4">这个会话暂时打不开，刷新一下或回主窗口看看。</p>
     <VirtualMessageList
       v-if="target"
       :messages="store.messages"
@@ -185,7 +185,7 @@ onUnmounted(() => {
       class="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-[var(--space-1)] border-2 border-dashed border-accent bg-surface/90 text-accent"
     >
       <Upload class="size-8" />
-      <p class="m-0 text-[length:var(--text-md)] font-semibold">松开即可添加图片或文件（≤ 2 MB）</p>
+      <p class="m-0 text-[length:var(--text-md)] font-semibold">松手添加附件（2 MB 以内）</p>
     </div>
 
     <!-- 图片灯箱预览 -->

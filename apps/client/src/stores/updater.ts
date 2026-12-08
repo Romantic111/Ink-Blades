@@ -100,7 +100,7 @@ export const useUpdaterStore = defineStore('updater', () => {
         available.value = 'native';
         dismissedBanner.value = false;
         if (!silent) {
-          statusMessage.value = `需更新客户端至 v${info.nativeVersion} 以上以启用新原生能力。`;
+          statusMessage.value = `客户端版本较旧，请升级到 v${info.nativeVersion} 以上。`;
         }
         return 'native';
       }
@@ -118,7 +118,7 @@ export const useUpdaterStore = defineStore('updater', () => {
           available.value = 'hot';
           dismissedBanner.value = false;
           if (!silent) {
-            statusMessage.value = `发现界面热更新 v${info.hotUpdate.uiVersion}，可直接应用无需重装。`;
+            statusMessage.value = `发现新版本 v${info.hotUpdate.uiVersion}，点一下就能更新。`;
           }
           return 'hot';
         }
@@ -126,13 +126,13 @@ export const useUpdaterStore = defineStore('updater', () => {
 
       available.value = 'none';
       if (!silent) {
-        statusMessage.value = `当前已是最新版本 v${currentUiVersion.value}。`;
+        statusMessage.value = `已经是最新版 v${currentUiVersion.value}`;
       }
       return 'none';
     } catch (err) {
       remoteInfo.value = null;
       if (!silent) {
-        statusMessage.value = err instanceof Error ? err.message : '检查更新失败，请确认服务端已升级。';
+        statusMessage.value = err instanceof Error ? err.message : '检查更新失败，稍后再试吧。';
       }
       return 'none';
     } finally {
@@ -161,7 +161,7 @@ export const useUpdaterStore = defineStore('updater', () => {
       }
 
       const installed = await applyClientHotUpdate(targetUrl, info.hotUpdate.hash);
-      if (!installed) throw new Error('热更新安装失败，当前界面仍可使用。');
+      if (!installed) throw new Error('更新没装上，不影响继续使用。');
       await Promise.all([
         setStoredItem(HOT_UI_VERSION_KEY, info.hotUpdate.uiVersion),
         setStoredItem(HOT_UI_HASH_KEY, info.hotUpdate.hash),
@@ -235,7 +235,7 @@ export const useUpdaterStore = defineStore('updater', () => {
     if (url) {
       void openExternalDownload(url);
     } else {
-      statusMessage.value = '服务器暂未提供该平台的安装包。';
+      statusMessage.value = '这个平台的安装包还没上传。';
     }
   }
 

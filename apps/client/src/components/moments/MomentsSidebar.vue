@@ -82,7 +82,7 @@ function handleSearch(): void {
           好友列表（{{ store.friendSummaries.length }}）
         </h2>
         <p v-if="!store.friendSummaries.length" class="m-0 px-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-          暂无已确认的双向好友
+          还没有好友
         </p>
         <div v-else class="space-y-0.5">
           <button

@@ -183,7 +183,7 @@ onMounted(() => {
         rows="4"
         maxlength="3000"
         autofocus
-        placeholder="分享你的武将设计、DIY 战报或思路，支持输入 #话题# 自动归档..."
+        placeholder="聊聊你的武将设计、脑洞或战报，输入 #话题# 会自动打标签..."
         data-testid="post-composer-textarea"
         class="w-full resize-y rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
       />
@@ -243,7 +243,7 @@ onMounted(() => {
           aria-label="收录到我的专栏"
           class="h-9 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-1)] text-[length:var(--text-sm)] text-ink-1 focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <option value="">不收录到专栏（仅发到公开广场）</option>
+          <option value="">不收入专栏</option>
           <option v-for="col in myColumns" :key="col.id" :value="String(col.id)">
             收录到专栏：{{ col.title }}
           </option>
@@ -274,7 +274,7 @@ onMounted(() => {
             <span>上传配图 ({{ draftImages.length }}/9)</span>
           </AppButton>
           <span class="text-[length:var(--text-xs)] text-ink-3">
-            上传前自动压缩（长边 ≤ 1920 / JPEG 0.85）
+            图片会自动压缩，最多 9 张
           </span>
         </div>
 

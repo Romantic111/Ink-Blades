@@ -53,7 +53,7 @@ const isWebBrowser = !isTauri();
 
 async function handleToggleAutostart(): Promise<void> {
   if (!desktop.isDesktop()) {
-    desktopNoticeStatus.value = '开机自启仅在 Windows / 桌面安装版客户端生效。';
+    desktopNoticeStatus.value = '开机自启仅桌面端可用';
     return;
   }
   const next = await desktop.toggleAutostart(!desktop.autostartEnabled);
@@ -63,10 +63,10 @@ async function handleToggleAutostart(): Promise<void> {
 async function handleTestNotification(): Promise<void> {
   const sent = await sendDesktopNotification(
     'Ink & Blades 通知测试',
-    '点击系统通知可直接聚焦主窗口并定位到消息。',
+    '这是一条测试通知，点一下就能回到聊天窗口。',
     'chat:public:0',
   );
-  desktopNoticeStatus.value = sent ? '已发送系统通知（支持点击跳转）。' : '当前环境通知权限未授予或暂不可用。';
+  desktopNoticeStatus.value = sent ? '测试通知已发出' : '没法发送通知，检查一下系统通知权限吧。';
 }
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -160,7 +160,7 @@ async function handleAvatarChange(event: Event): Promise<void> {
     await platformApi.uploadAvatar(base64);
     await auth.refreshSession();
     await loadOverview();
-    avatarMessage.value = `头像已更新（${size}x${size} PNG）。`;
+    avatarMessage.value = '头像换好了';
   } catch (err) {
     avatarMessage.value = err instanceof Error ? err.message : '头像上传失败。';
   } finally {
@@ -329,7 +329,7 @@ onMounted(() => {
               </div>
               <div class="rounded-[var(--radius-sm)] bg-canvas p-[var(--space-1)] text-center">
                 <div class="text-[length:var(--text-md)] font-bold text-ink-1">{{ friendCount }}</div>
-                <div class="text-[length:var(--text-xs)] text-ink-3">双向好友</div>
+                <div class="text-[length:var(--text-xs)] text-ink-3">好友</div>
               </div>
               <div class="rounded-[var(--radius-sm)] bg-canvas p-[var(--space-1)] text-center">
                 <div class="text-[length:var(--text-md)] font-bold text-ink-1">{{ myMomentsCount }}</div>
@@ -366,9 +366,9 @@ onMounted(() => {
             <div class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-2">
               <span class="flex items-center gap-1.5">
                 <Server class="size-3.5 text-ink-3" />
-                <span>当前连接服务端：{{ auth.serverUrl }}</span>
+                <span>服务器：{{ auth.serverUrl }}</span>
               </span>
-              <span class="text-ink-3">Bearer 令牌持久化已启用</span>
+              <span class="text-ink-3">已保持登录</span>
             </div>
 
             <!-- 桌面端快捷键、通知与开机自启 -->
@@ -457,7 +457,7 @@ onMounted(() => {
                   {{
                     desktop.isDesktop()
                       ? (desktop.autostartEnabled ? '已开启' : '未开启')
-                      : '仅桌面安装端可用'
+                      : '仅桌面端可用'
                   }}
                 </button>
               </div>
@@ -473,12 +473,12 @@ onMounted(() => {
                 <div class="space-y-0.5">
                   <div class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-sm)] font-medium text-ink-1">
                     <Sparkles class="size-4 text-accent" />
-                    <span>客户端版本与热更新</span>
+                    <span>版本与更新</span>
                     <AppBadge variant="neutral" :label="`UI v${updater.currentUiVersion}`" />
-                    <AppBadge v-if="updater.isRunningHotUi" variant="accent" label="热更新运行中" />
+                    <AppBadge v-if="updater.isRunningHotUi" variant="accent" label="已更新" />
                   </div>
                   <div class="text-[length:var(--text-xs)] text-ink-3">
-                    原生内核版本：v{{ updater.nativeVersion }}（已启用启动自动静默热更新）
+                    客户端 v{{ updater.nativeVersion }} · 启动自动检查更新
                   </div>
                 </div>
 
@@ -502,7 +502,7 @@ onMounted(() => {
                     @click="updater.applyHotUpdateNow()"
                   >
                     <Download class="size-3.5" />
-                    <span>立即热更新</span>
+                    <span>立即更新</span>
                   </AppButton>
 
                   <AppButton
@@ -540,7 +540,7 @@ onMounted(() => {
                 data-testid="me-web-downloads"
               >
                 <span class="text-[length:var(--text-xs)] text-ink-3">
-                  下载本地安装包以启用自动静默热更新与桌面/手机原生体验：
+                  下载客户端，消息提醒和更新更省心：
                 </span>
                 <div class="flex flex-wrap items-center gap-1.5">
                   <a
@@ -551,7 +551,7 @@ onMounted(() => {
                     data-testid="me-download-pc"
                   >
                     <Monitor class="size-3.5 text-accent" />
-                    <span>{{ updater.resolvedDownloads.windowsExe || updater.resolvedDownloads.windowsMsi ? 'Windows PC' : 'Windows 安装包暂未提供' }}</span>
+                    <span>{{ updater.resolvedDownloads.windowsExe || updater.resolvedDownloads.windowsMsi ? 'Windows PC' : 'Windows 安装包暂未上线' }}</span>
                   </a>
                   <a
                     :href="updater.resolvedDownloads.androidApk || undefined"
@@ -561,7 +561,7 @@ onMounted(() => {
                     data-testid="me-download-android"
                   >
                     <Smartphone class="size-3.5 text-accent" />
-                    <span>{{ updater.resolvedDownloads.androidApk ? 'Android APK' : 'Android 安装包暂未提供' }}</span>
+                    <span>{{ updater.resolvedDownloads.androidApk ? 'Android APK' : 'Android 安装包暂未上线' }}</span>
                   </a>
                 </div>
               </div>
@@ -608,7 +608,7 @@ onMounted(() => {
             v-else-if="!myPosts.length"
             class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
           >
-            {{ postSubTab === 'blog' ? '你还没有发布过公开广场动态。' : '你还没有收藏过公开动态。' }}
+            {{ postSubTab === 'blog' ? '还没发过帖子' : '还没收藏过帖子' }}
           </p>
           <div v-else class="space-y-[var(--space-1)]">
             <div

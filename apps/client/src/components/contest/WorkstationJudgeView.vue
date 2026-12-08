@@ -434,7 +434,7 @@ onMounted(() => {
         </div>
 
         <p v-else class="m-0 text-[length:var(--text-sm)] text-ink-3">
-          当前轮次暂无可评分作品，或请在左侧点击亮起的格位。
+          这一轮暂时没有待评作品，或者点左侧亮起的格位查看。
         </p>
       </section>
     </div>

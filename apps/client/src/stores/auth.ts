@@ -146,7 +146,7 @@ export const useAuthStore = defineStore('auth', () => {
         remember: payload.remember,
       });
       if (!auth.token) {
-        throw new Error('服务端未返回 Bearer 令牌，请确认服务端已升级至阶段 1 版本。');
+        throw new Error('登录凭证获取失败，请稍后重试。');
       }
       token.value = auth.token;
       setAuthToken(auth.token);
@@ -161,7 +161,7 @@ export const useAuthStore = defineStore('auth', () => {
       const session = await platformApi.getSession();
       if (!session.user) {
         await clearLocalAuth();
-        throw new Error('登录状态校验失败，请重试。');
+        throw new Error('登录状态异常，请重新登录。');
       }
       user.value = session.user;
       await upsertSavedAccount({
@@ -194,7 +194,7 @@ export const useAuthStore = defineStore('auth', () => {
         remember: payload.remember,
       });
       if (!auth.token) {
-        throw new Error('服务端未返回 Bearer 令牌，请确认服务端已升级至阶段 1 版本。');
+        throw new Error('登录凭证获取失败，请稍后重试。');
       }
       token.value = auth.token;
       setAuthToken(auth.token);
@@ -206,7 +206,7 @@ export const useAuthStore = defineStore('auth', () => {
       const session = await platformApi.getSession();
       if (!session.user) {
         await clearLocalAuth();
-        throw new Error('注册后会话校验失败，请重试。');
+        throw new Error('注册成功，但自动登录失败，请手动登录一次。');
       }
       user.value = session.user;
       await upsertSavedAccount({

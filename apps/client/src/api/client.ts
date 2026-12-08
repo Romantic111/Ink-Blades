@@ -23,6 +23,7 @@ import {
   createFeedPostResponseSchema,
   createFriendCategoryResponseSchema,
   createGroupResponseSchema,
+  designerLeaderboardResponseSchema,
   directMessagesResponseSchema,
   dmSettingsResponseSchema,
   feedCommentsResponseSchema,
@@ -1066,6 +1067,14 @@ export const platformApi = {
     return apiRequest(`/api/seasons/${encodeURIComponent(String(seasonId))}/archives`, {
       method: 'GET',
       schema: seasonArchivesResponseSchema,
+    });
+  },
+
+  /** 获取跨届赛事设计师荣誉榜 */
+  getSeasonLeaderboard() {
+    return apiRequest('/api/seasons/leaderboard', {
+      method: 'GET',
+      schema: designerLeaderboardResponseSchema,
     });
   },
 

@@ -3,9 +3,15 @@
  * 多届赛事框架与历届获奖作品档案馆（版主可在页面内直接编辑届次信息与荣誉殿堂作品）
  */
 import { computed, onMounted, ref, watch } from 'vue';
-import { Archive, Award, Calendar, Check, Pencil, Plus, Trash2, Trophy, X } from 'lucide-vue-next';
+import { Archive, Award, Calendar, Check, Crown, Layers, Pencil, Plus, Trash2, Trophy, Users, X } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
-import type { ContestArchiveEntry, ContestArchiveSkill, ContestSeason } from '@/api/schemas';
+import type {
+  ContestArchiveEntry,
+  ContestArchiveSkill,
+  ContestSeason,
+  DesignerLeaderboardItem,
+  DesignerLeaderboardResponse,
+} from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -30,6 +36,10 @@ const loadingList = ref(false);
 const loadingEntries = ref(false);
 const errorMsg = ref('');
 const selectedRound = ref('全部');
+const viewMode = ref<'archive' | 'leaderboard'>('archive');
+const leaderboardData = ref<DesignerLeaderboardResponse | null>(null);
+const loadingLeaderboard = ref(false);
+const pendingRoundAfterSwitch = ref<string | null>(null);
 
 // 编辑届次弹窗状态
 const seasonEditorOpen = ref(false);
@@ -116,7 +126,11 @@ async function loadArchives(id: number): Promise<void> {
   try {
     const res = await platformApi.getSeasonArchives(id);
     entries.value = res.entries;
-    if (selectedRound.value !== '全部' && !res.entries.some((e) => (e.awardTitle || '').trim() === selectedRound.value)) {
+    const targetRound = pendingRoundAfterSwitch.value;
+    pendingRoundAfterSwitch.value = null;
+    if (targetRound && res.entries.some((e) => (e.awardTitle || '').trim() === targetRound)) {
+      selectedRound.value = targetRound;
+    } else if (selectedRound.value !== '全部' && !res.entries.some((e) => (e.awardTitle || '').trim() === selectedRound.value)) {
       selectedRound.value = '全部';
     }
   } catch (err) {
@@ -124,6 +138,39 @@ async function loadArchives(id: number): Promise<void> {
   } finally {
     loadingEntries.value = false;
   }
+}
+
+async function loadLeaderboard(): Promise<void> {
+  loadingLeaderboard.value = true;
+  errorMsg.value = '';
+  try {
+    leaderboardData.value = await platformApi.getSeasonLeaderboard();
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '加载设计师荣誉榜失败。';
+  } finally {
+    loadingLeaderboard.value = false;
+  }
+}
+
+function switchView(mode: 'archive' | 'leaderboard'): void {
+  viewMode.value = mode;
+  if (mode === 'leaderboard') {
+    void loadLeaderboard();
+  }
+}
+
+function jumpToWork(work: DesignerLeaderboardItem['works'][number]): void {
+  viewMode.value = 'archive';
+  const targetRound = work.round.trim();
+  if (selectedId.value === work.seasonId) {
+    selectedRound.value = targetRound && entries.value.some((e) => (e.awardTitle || '').trim() === targetRound)
+      ? targetRound
+      : '全部';
+    return;
+  }
+  pendingRoundAfterSwitch.value = targetRound || null;
+  selectedId.value = work.seasonId;
+  emit('selectSeason', work.seasonId);
 }
 
 function chooseSeason(id: number): void {
@@ -167,7 +214,7 @@ async function saveSeasonEditor(): Promise<void> {
       championSummary: editSeasonChampion.value.trim(),
     });
     seasonEditorOpen.value = false;
-    await loadSeasons();
+    await Promise.all([loadSeasons(), ...(leaderboardData.value ? [loadLeaderboard()] : [])]);
     emit('seasonsChanged');
   } catch (err) {
     seasonFormError.value = err instanceof Error ? err.message : '保存届次信息失败。';
@@ -265,7 +312,11 @@ async function saveEntryEditor(): Promise<void> {
       });
     }
     entryEditorOpen.value = false;
-    await Promise.all([loadArchives(activeSeason.value.id), loadSeasons()]);
+    await Promise.all([
+      loadArchives(activeSeason.value.id),
+      loadSeasons(),
+      ...(leaderboardData.value ? [loadLeaderboard()] : []),
+    ]);
     emit('seasonsChanged');
   } catch (err) {
     entryFormError.value = err instanceof Error ? err.message : '保存归档作品失败。';
@@ -281,7 +332,11 @@ async function handleDeleteEntry(entry: ContestArchiveEntry): Promise<void> {
   }
   try {
     await platformApi.deleteAdminArchiveEntry(entry.id);
-    await Promise.all([loadArchives(activeSeason.value.id), loadSeasons()]);
+    await Promise.all([
+      loadArchives(activeSeason.value.id),
+      loadSeasons(),
+      ...(leaderboardData.value ? [loadLeaderboard()] : []),
+    ]);
     emit('seasonsChanged');
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : '删除归档作品失败。';
@@ -315,7 +370,7 @@ onMounted(() => {
 
 <template>
   <div class="space-y-[var(--space-3)]" data-testid="contest-archive-panel">
-    <!-- 顶部横幅与多届赛事卡片切换 -->
+    <!-- 顶部横幅、视图切换与多届赛事卡片切换 -->
     <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
@@ -327,55 +382,195 @@ onMounted(() => {
             </p>
           </div>
         </div>
-        <AppButton
-          v-if="activeSeason?.slug === 's1-sjd-action'"
-          size="sm"
-          @click="emit('enterActiveSjd')"
-        >
-          <Trophy class="size-3.5" />
-          <span>回到三角D行动赛区</span>
-        </AppButton>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-[var(--radius-sm)] border border-line bg-canvas p-0.5">
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
+              :class="viewMode === 'archive' ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink-1'"
+              data-testid="archive-tab-works"
+              @click="switchView('archive')"
+            >
+              <Archive class="size-3.5" />
+              <span>历届作品档案</span>
+            </button>
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
+              :class="viewMode === 'leaderboard' ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink-1'"
+              data-testid="archive-tab-leaderboard"
+              @click="switchView('leaderboard')"
+            >
+              <Crown class="size-3.5" />
+              <span>设计师荣誉榜</span>
+            </button>
+          </div>
+          <AppButton
+            v-if="viewMode === 'archive' && activeSeason?.slug === 's1-sjd-action'"
+            size="sm"
+            @click="emit('enterActiveSjd')"
+          >
+            <Trophy class="size-3.5" />
+            <span>回到三角D行动赛区</span>
+          </AppButton>
+        </div>
       </div>
 
       <p v-if="errorMsg" class="m-0 rounded-[var(--radius-sm)] bg-accent-soft px-3 py-2 text-[length:var(--text-xs)] text-accent">
         {{ errorMsg }}
       </p>
 
-      <p v-if="loadingList && !seasons.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
-        加载赛事列表...
+      <template v-if="viewMode === 'archive'">
+        <p v-if="loadingList && !seasons.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
+          加载赛事列表...
+        </p>
+        <div v-else class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <button
+            v-for="s in seasons"
+            :key="s.id"
+            type="button"
+            class="flex cursor-pointer flex-col justify-between gap-1.5 rounded-[var(--radius-sm)] border p-3 text-left transition-colors"
+            :class="
+              activeSeason?.id === s.id
+                ? 'border-accent bg-accent-soft'
+                : 'border-line bg-canvas hover:border-ink-3'
+            "
+            :data-testid="`contest-season-card-${s.id}`"
+            @click="chooseSeason(s.id)"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-[length:var(--text-sm)] font-bold text-ink-1">{{ s.name }}</span>
+              <AppBadge :variant="s.status === 'active' ? 'accent' : 'neutral'" :label="statusLabel(s.status)" />
+            </div>
+            <p v-if="s.subtitle" class="m-0 truncate text-[length:var(--text-xs)] text-ink-2">{{ s.subtitle }}</p>
+            <div class="flex items-center justify-between text-[11px] text-ink-3">
+              <span class="inline-flex items-center gap-1">
+                <Calendar class="size-3" />
+                {{ s.startDate || '待定' }}{{ s.endDate ? ` ~ ${s.endDate}` : '' }}
+              </span>
+              <span>归档 {{ s.archiveCount }} 件</span>
+            </div>
+          </button>
+        </div>
+      </template>
+    </section>
+
+    <!-- 跨届设计师荣誉榜 -->
+    <section
+      v-if="viewMode === 'leaderboard'"
+      class="space-y-3 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]"
+      data-testid="contest-designer-leaderboard"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <Crown class="size-4 text-accent" />
+          <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">跨届设计师荣誉榜</h3>
+        </div>
+        <div v-if="leaderboardData" class="flex flex-wrap items-center gap-2 text-[11px] text-ink-2">
+          <span class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-0.5">
+            <Users class="size-3 text-accent" />
+            上榜设计师 {{ leaderboardData.totalDesigners }} 位
+          </span>
+          <span class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-0.5">
+            <Award class="size-3 text-accent" />
+            已计入作品 {{ leaderboardData.countedEntries }} / {{ leaderboardData.totalEntries }} 件
+          </span>
+          <span class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-0.5">
+            <Layers class="size-3 text-accent" />
+            关联届次 {{ leaderboardData.totalSeasons }} 届
+          </span>
+        </div>
+      </div>
+
+      <p class="m-0 rounded-[var(--radius-sm)] bg-canvas px-3 py-2 text-[length:var(--text-xs)] text-ink-2">
+        按设计师在所有届次（如「第一届 · 旌旗」「第二届 · 三角D行动」及后续赛事）进入荣誉殿堂的累计次数由高到低排序；后续新届次归档作品将自动累加次数。
+        <span v-if="leaderboardData && leaderboardData.unattributedCount > 0" class="text-ink-3">
+          （另有 {{ leaderboardData.unattributedCount }} 件待补充署名的作品暂未计入个人排行）
+        </span>
       </p>
-      <div v-else class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <button
-          v-for="s in seasons"
-          :key="s.id"
-          type="button"
-          class="flex cursor-pointer flex-col justify-between gap-1.5 rounded-[var(--radius-sm)] border p-3 text-left transition-colors"
-          :class="
-            activeSeason?.id === s.id
-              ? 'border-accent bg-accent-soft'
-              : 'border-line bg-canvas hover:border-ink-3'
-          "
-          :data-testid="`contest-season-card-${s.id}`"
-          @click="chooseSeason(s.id)"
+
+      <p v-if="loadingLeaderboard && !leaderboardData" class="m-0 py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+        正在汇总跨届设计师战绩...
+      </p>
+      <p
+        v-else-if="!leaderboardData || !leaderboardData.leaderboard.length"
+        class="m-0 py-6 text-center text-[length:var(--text-xs)] text-ink-3"
+      >
+        暂无设计师荣誉榜记录。
+      </p>
+      <div v-else class="space-y-2">
+        <article
+          v-for="item in leaderboardData.leaderboard"
+          :key="`${item.rank}-${item.authorName}`"
+          class="space-y-2 rounded-[var(--radius-sm)] border p-3 transition-colors"
+          :class="item.rank <= 3 ? 'border-accent/50 bg-accent-soft/40' : 'border-line bg-canvas'"
+          :data-testid="`leaderboard-item-${item.rank}-${item.authorName}`"
         >
-          <div class="flex items-center justify-between gap-2">
-            <span class="truncate text-[length:var(--text-sm)] font-bold text-ink-1">{{ s.name }}</span>
-            <AppBadge :variant="s.status === 'active' ? 'accent' : 'neutral'" :label="statusLabel(s.status)" />
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span
+                class="inline-flex min-w-12 items-center justify-center gap-1 rounded-[var(--radius-sm)] border px-2 py-0.5 text-[11px] font-bold"
+                :class="
+                  item.rank === 1
+                    ? 'border-accent bg-accent text-white'
+                    : item.rank <= 3
+                      ? 'border-accent/50 bg-accent-soft text-accent'
+                      : 'border-line bg-surface text-ink-2'
+                "
+              >
+                <Trophy v-if="item.rank <= 3" class="size-3" />
+                <span>#{{ item.rank }}</span>
+              </span>
+              <span class="text-[length:var(--text-sm)] font-bold text-ink-1">{{ item.authorName }}</span>
+              <span
+                v-if="item.authorUid"
+                class="rounded-[var(--radius-sm)] border border-line bg-surface px-1.5 py-0.5 text-[11px] text-ink-3"
+              >
+                UID {{ item.authorUid }}
+              </span>
+              <AppBadge
+                v-if="item.seasonCount > 1"
+                variant="accent"
+                :label="`横跨 ${item.seasonCount} 届`"
+              />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-1">
+                <span
+                  v-for="sec in item.seasons"
+                  :key="sec.seasonId"
+                  class="rounded-[var(--radius-sm)] border border-line bg-surface px-2 py-0.5 text-[11px] text-ink-2"
+                >
+                  {{ sec.seasonName }} ×{{ sec.count }}
+                </span>
+              </div>
+              <span class="rounded-[var(--radius-sm)] border border-accent/40 bg-accent-soft px-2.5 py-0.5 text-[length:var(--text-xs)] font-bold text-accent">
+                {{ item.totalCount }} 次入殿
+              </span>
+            </div>
           </div>
-          <p v-if="s.subtitle" class="m-0 truncate text-[length:var(--text-xs)] text-ink-2">{{ s.subtitle }}</p>
-          <div class="flex items-center justify-between text-[11px] text-ink-3">
-            <span class="inline-flex items-center gap-1">
-              <Calendar class="size-3" />
-              {{ s.startDate || '待定' }}{{ s.endDate ? ` ~ ${s.endDate}` : '' }}
-            </span>
-            <span>归档 {{ s.archiveCount }} 件</span>
+
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="work in item.works"
+              :key="work.id"
+              type="button"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2 py-0.5 text-[11px] text-ink-2 transition-colors hover:border-accent hover:text-accent"
+              :title="`${work.seasonName}${work.round ? ` · ${work.round}` : ''}（点击查看对应武将）`"
+              @click="jumpToWork(work)"
+            >
+              <span class="font-medium text-ink-1">{{ work.workTitle }}</span>
+              <span v-if="work.round" class="text-ink-3">· {{ work.round }}</span>
+              <span v-if="work.score" class="text-accent">({{ work.score }})</span>
+            </button>
           </div>
-        </button>
+        </article>
       </div>
     </section>
 
     <!-- 当前选定届次详情 + 荣誉殿堂作品 -->
-    <template v-if="activeSeason">
+    <template v-else-if="activeSeason">
       <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">

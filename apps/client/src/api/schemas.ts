@@ -1260,6 +1260,44 @@ export const seasonArchivesResponseSchema = z.object({
   entries: z.array(contestArchiveEntrySchema),
 });
 
+export const designerLeaderboardSeasonSchema = z.object({
+  seasonId: z.number(),
+  seasonName: z.string(),
+  seasonStatus: z.enum(['upcoming', 'active', 'archived']),
+  count: z.number(),
+});
+
+export const designerLeaderboardWorkSchema = z.object({
+  id: z.number(),
+  seasonId: z.number(),
+  seasonName: z.string(),
+  round: z.string().default(''),
+  rankLabel: z.string().default(''),
+  workTitle: z.string(),
+  score: z.string().default(''),
+});
+
+export const designerLeaderboardItemSchema = z.object({
+  rank: z.number(),
+  authorName: z.string(),
+  authorUid: z.number().nullable().optional(),
+  totalCount: z.number(),
+  seasonCount: z.number(),
+  seasons: z.array(designerLeaderboardSeasonSchema),
+  works: z.array(designerLeaderboardWorkSchema),
+});
+export type DesignerLeaderboardItem = z.infer<typeof designerLeaderboardItemSchema>;
+
+export const designerLeaderboardResponseSchema = z.object({
+  totalEntries: z.number(),
+  countedEntries: z.number(),
+  unattributedCount: z.number(),
+  totalDesigners: z.number(),
+  totalSeasons: z.number(),
+  leaderboard: z.array(designerLeaderboardItemSchema),
+});
+export type DesignerLeaderboardResponse = z.infer<typeof designerLeaderboardResponseSchema>;
+
 /** 全站公告与管理后台 */
 export const siteAnnouncementSchema = z.object({
   id: z.number(),

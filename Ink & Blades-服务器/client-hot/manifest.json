@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.31",
+  "uiVersion": "1.0.32",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "55e48d392d668c55",
-  "notes": "荣誉殿堂新增按比赛轮次筛选（多赛道/高洋/刘宏/东方不败等）",
-  "publishedAt": 1796744971873
+  "hash": "9ff98b49b5cbdfbc",
+  "notes": "新增跨届设计师荣誉榜，按进入荣誉殿堂累计次数实时排行",
+  "publishedAt": 1796746957278
 }

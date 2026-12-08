@@ -703,6 +703,139 @@ export async function platformExpansionApi(db, request, env, url) {
       });
     }
 
+    if (request.method === 'GET' && pathname === '/api/seasons/leaderboard') {
+      const seasonRows = rows(
+        db,
+        'SELECT id, slug, name, status FROM contest_season ORDER BY id ASC',
+      );
+      const entryRows = rows(
+        db,
+        `SELECT e.id, e.season_id AS seasonId, s.slug AS seasonSlug, s.name AS seasonName,
+          s.status AS seasonStatus, e.rank_label AS rankLabel, e.award_title AS awardTitle,
+          e.author_name AS authorName, e.author_uid AS authorUid, e.work_title AS workTitle,
+          e.score, u.nickname AS userNickname
+        FROM contest_archive_entry e
+        JOIN contest_season s ON s.id = e.season_id
+        LEFT JOIN platform_user u ON u.id = e.author_uid
+        ORDER BY e.id ASC`,
+      );
+
+      // 优先使用绑定的平台 UID 归并同一设计师，兼容历史未绑定 UID 的同昵称作品
+      const normName = (v) => String(v || '').trim().toLowerCase();
+      const nameToUid = new Map();
+      for (const row of entryRows) {
+        const uid = row.authorUid ? Number(row.authorUid) : null;
+        if (!uid) continue;
+        const rawAuthor = String(row.authorName || '').trim();
+        const nick = String(row.userNickname || '').trim();
+        if (nick && nick !== '待补充' && !nameToUid.has(normName(nick))) {
+          nameToUid.set(normName(nick), uid);
+        }
+        if (rawAuthor && rawAuthor !== '待补充' && !nameToUid.has(normName(rawAuthor))) {
+          nameToUid.set(normName(rawAuthor), uid);
+        }
+      }
+
+      let unattributedCount = 0;
+      const buckets = new Map();
+      for (const row of entryRows) {
+        const rawAuthor = String(row.authorName || '').trim();
+        if (!rawAuthor || rawAuthor === '待补充') {
+          unattributedCount += 1;
+          continue;
+        }
+        const directUid = row.authorUid ? Number(row.authorUid) : null;
+        const resolvedUid = directUid || nameToUid.get(normName(rawAuthor)) || null;
+        const key = resolvedUid ? `uid:${resolvedUid}` : `name:${normName(rawAuthor)}`;
+
+        let bucket = buckets.get(key);
+        if (!bucket) {
+          bucket = {
+            authorName: String(row.userNickname || '').trim() || rawAuthor,
+            authorUid: resolvedUid,
+            firstEntryId: Number(row.id),
+            seasonMap: new Map(),
+            works: [],
+          };
+          buckets.set(key, bucket);
+        } else if (resolvedUid && !bucket.authorUid) {
+          bucket.authorUid = resolvedUid;
+          if (row.userNickname) bucket.authorName = String(row.userNickname).trim();
+        }
+
+        const seasonId = Number(row.seasonId);
+        let seasonStat = bucket.seasonMap.get(seasonId);
+        if (!seasonStat) {
+          seasonStat = {
+            seasonId,
+            seasonName: row.seasonName,
+            seasonStatus: row.seasonStatus,
+            count: 0,
+          };
+          bucket.seasonMap.set(seasonId, seasonStat);
+        }
+        seasonStat.count += 1;
+        bucket.works.push({
+          id: Number(row.id),
+          seasonId,
+          seasonName: row.seasonName,
+          round: String(row.awardTitle || '').trim(),
+          rankLabel: String(row.rankLabel || '').trim(),
+          workTitle: String(row.workTitle || '').trim(),
+          score: String(row.score || '').trim(),
+        });
+      }
+
+      const sorted = Array.from(buckets.values())
+        .map((b) => {
+          const seasons = Array.from(b.seasonMap.values()).sort((a, c) => a.seasonId - c.seasonId);
+          return {
+            authorName: b.authorName,
+            authorUid: b.authorUid,
+            firstEntryId: b.firstEntryId,
+            totalCount: b.works.length,
+            seasonCount: seasons.length,
+            seasons,
+            works: b.works,
+          };
+        })
+        .sort((a, b) => {
+          if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+          if (b.seasonCount !== a.seasonCount) return b.seasonCount - a.seasonCount;
+          return a.firstEntryId - b.firstEntryId;
+        });
+
+      // 标准并列排名（同次数同名词，下一名顺延）
+      const leaderboard = sorted.map((item, idx) => {
+        const rank = idx === 0
+          ? 1
+          : (item.totalCount === sorted[idx - 1].totalCount ? undefined : idx + 1);
+        return { item, rank };
+      });
+      for (let i = 1; i < leaderboard.length; i += 1) {
+        if (leaderboard[i].rank === undefined) {
+          leaderboard[i].rank = leaderboard[i - 1].rank;
+        }
+      }
+
+      return jsonResponse({
+        totalEntries: entryRows.length,
+        countedEntries: entryRows.length - unattributedCount,
+        unattributedCount,
+        totalDesigners: leaderboard.length,
+        totalSeasons: seasonRows.length,
+        leaderboard: leaderboard.map(({ item, rank }) => ({
+          rank,
+          authorName: item.authorName,
+          authorUid: item.authorUid,
+          totalCount: item.totalCount,
+          seasonCount: item.seasonCount,
+          seasons: item.seasons,
+          works: item.works,
+        })),
+      });
+    }
+
     if (request.method === 'GET' && pathname === '/api/seasons') {
       const list = rows(
         db,

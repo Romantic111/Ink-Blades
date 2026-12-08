@@ -291,7 +291,65 @@ try {
   const archivesAfterDelete = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
   assert.equal(archivesAfterDelete.data.entries.length, 38);
 
-  console.log('PASS 荣誉殿堂独立技能框(skills)解析、持久化与版主增删改权限验证。');
+  // 验证跨届设计师荣誉榜汇总排序、未署名跳过与跨届次数累加
+  const lbInitial = await api('/api/seasons/leaderboard');
+  assert.equal(lbInitial.status, 200);
+  assert.equal(lbInitial.data.totalEntries, 38);
+  assert.equal(lbInitial.data.unattributedCount, 2);
+  assert.equal(lbInitial.data.countedEntries, 36);
+  assert.equal(lbInitial.data.leaderboard.some((row) => row.authorName === '待补充'), false);
+  assert.equal(lbInitial.data.leaderboard[0].authorName, 'ab');
+  assert.equal(lbInitial.data.leaderboard[0].rank, 1);
+  assert.equal(lbInitial.data.leaderboard[0].totalCount, 4);
+
+  const yyuanBefore = lbInitial.data.leaderboard.find((row) => row.authorName === 'yyuaN');
+  const juntengBefore = lbInitial.data.leaderboard.find((row) => row.authorName === '君腾天下');
+  assert.ok(yyuanBefore && juntengBefore);
+  assert.equal(yyuanBefore.totalCount, 3);
+  assert.equal(yyuanBefore.rank, 2);
+  assert.equal(juntengBefore.totalCount, 3);
+  assert.equal(juntengBefore.rank, 2);
+
+  // 向第二届 · 三角D行动新增 2 条 yyuaN（含大小写变体），验证跨届次累加并升至榜首
+  const s2Add1 = await api('/api/admin/seasons/archive-entry', ownerToken, {
+    seasonId: s2.id,
+    awardTitle: '测试组别',
+    workTitle: '测试三角D甲',
+    authorName: 'yyuaN',
+    score: '20',
+    skills: [{ name: '测试技', desc: '用于验证跨届荣誉榜累加' }],
+  });
+  const s2Add2 = await api('/api/admin/seasons/archive-entry', ownerToken, {
+    seasonId: s2.id,
+    awardTitle: '测试组别',
+    workTitle: '测试三角D乙',
+    authorName: 'YYUAN',
+    score: '19',
+    skills: [{ name: '测试技二', desc: '大小写同一作者跨届合并' }],
+  });
+  assert.equal(s2Add1.status, 200);
+  assert.equal(s2Add2.status, 200);
+
+  const lbCrossSeason = await api('/api/seasons/leaderboard');
+  assert.equal(lbCrossSeason.status, 200);
+  assert.equal(lbCrossSeason.data.totalEntries, 40);
+  assert.equal(lbCrossSeason.data.leaderboard[0].authorName, 'yyuaN');
+  assert.equal(lbCrossSeason.data.leaderboard[0].rank, 1);
+  assert.equal(lbCrossSeason.data.leaderboard[0].totalCount, 5);
+  assert.equal(lbCrossSeason.data.leaderboard[0].seasonCount, 2);
+  assert.equal(lbCrossSeason.data.leaderboard[0].seasons.length, 2);
+
+  assert.equal((await api('/api/admin/seasons/archive-entry/delete', ownerToken, { id: s2Add1.data.id })).status, 200);
+  assert.equal((await api('/api/admin/seasons/archive-entry/delete', ownerToken, { id: s2Add2.data.id })).status, 200);
+
+  const lbRestored = await api('/api/seasons/leaderboard');
+  assert.equal(lbRestored.data.totalEntries, 38);
+  const yyuanRestored = lbRestored.data.leaderboard.find((row) => row.authorName === 'yyuaN');
+  assert.equal(yyuanRestored.totalCount, 3);
+  assert.equal(yyuanRestored.seasonCount, 1);
+  assert.equal(yyuanRestored.rank, 2);
+
+  console.log('PASS 荣誉殿堂独立技能框(skills)解析、持久化、跨届设计师荣誉榜与版主增删改权限验证。');
 } finally {
   if (server.exitCode === null) server.kill();
   await stopped;

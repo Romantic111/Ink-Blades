@@ -1239,6 +1239,8 @@ export const contestArchiveEntrySchema = z.object({
   authorName: z.string(),
   authorUid: z.number().nullable().optional(),
   workTitle: z.string(),
+  title: z.string().default(''),
+  hp: z.string().default(''),
   faction: z.string(),
   summary: z.string(),
   score: z.string(),

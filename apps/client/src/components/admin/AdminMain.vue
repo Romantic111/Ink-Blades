@@ -106,12 +106,11 @@ const editSeasonChampionSummary = ref('');
 
 // 归档获奖作品表单（支持新增与编辑）
 const editingArchiveId = ref<number | null>(null);
-const arcRank = ref('冠军');
-const arcAward = ref('一等奖');
+const arcWorkTitle = ref('');
+const arcTitle = ref('');
+const arcHp = ref('');
 const arcAuthorName = ref('');
 const arcAuthorUid = ref('');
-const arcWorkTitle = ref('');
-const arcFaction = ref('群');
 const arcScore = ref('');
 const arcSummary = ref('');
 
@@ -325,24 +324,22 @@ function syncSelectedSeasonForm(): void {
 
 function resetArchiveForm(): void {
   editingArchiveId.value = null;
-  arcRank.value = '冠军';
-  arcAward.value = '一等奖';
+  arcWorkTitle.value = '';
+  arcTitle.value = '';
+  arcHp.value = '';
   arcAuthorName.value = '';
   arcAuthorUid.value = '';
-  arcWorkTitle.value = '';
-  arcFaction.value = '群';
   arcScore.value = '';
   arcSummary.value = '';
 }
 
 function startEditArchiveEntry(e: ContestArchiveEntry): void {
   editingArchiveId.value = e.id;
-  arcRank.value = e.rankLabel;
-  arcAward.value = e.awardTitle;
+  arcWorkTitle.value = e.workTitle;
+  arcTitle.value = e.title || '';
+  arcHp.value = e.hp || '';
   arcAuthorName.value = e.authorName;
   arcAuthorUid.value = e.authorUid ? String(e.authorUid) : '';
-  arcWorkTitle.value = e.workTitle;
-  arcFaction.value = e.faction || '群';
   arcScore.value = e.score || '';
   arcSummary.value = e.summary || '';
 }
@@ -400,29 +397,29 @@ async function handleAddArchiveEntry(): Promise<void> {
   if (editingArchiveId.value !== null) {
     await platformApi.updateAdminArchiveEntry({
       id: editingArchiveId.value,
-      rankLabel: arcRank.value.trim() || '优秀奖',
-      awardTitle: arcAward.value.trim() || '获奖作品',
+      workTitle: arcWorkTitle.value.trim(),
+      title: arcTitle.value.trim(),
+      hp: arcHp.value.trim(),
       authorName: arcAuthorName.value.trim(),
       authorUid: parsedUid,
-      workTitle: arcWorkTitle.value.trim(),
-      faction: arcFaction.value,
       score: arcScore.value.trim(),
       summary: arcSummary.value.trim(),
     });
-    notice.value = '已更新获奖作品档案';
+    notice.value = '已更新荣誉殿堂作品';
   } else {
     await platformApi.addAdminArchiveEntry({
       seasonId: selectedSeasonId.value,
-      rankLabel: arcRank.value.trim() || '优秀奖',
-      awardTitle: arcAward.value.trim() || '获奖作品',
+      rankLabel: '',
+      awardTitle: '',
+      workTitle: arcWorkTitle.value.trim(),
+      title: arcTitle.value.trim(),
+      hp: arcHp.value.trim(),
       authorName: arcAuthorName.value.trim(),
       ...(parsedUid ? { authorUid: parsedUid } : {}),
-      workTitle: arcWorkTitle.value.trim(),
-      faction: arcFaction.value,
       score: arcScore.value.trim(),
       summary: arcSummary.value.trim(),
     });
-    notice.value = '已录入获奖作品档案';
+    notice.value = '已录入荣誉殿堂作品';
   }
   resetArchiveForm();
   await loadSeasons();
@@ -932,24 +929,14 @@ onMounted(() => {
             </form>
 
             <form class="grid gap-2 sm:grid-cols-3" @submit.prevent="handleAddArchiveEntry">
-              <input v-model="arcRank" type="text" placeholder="名次（第1名/并列第3名）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcAward" type="text" placeholder="赛题/奖项（齐文宣帝 · 高洋）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcWorkTitle" type="text" placeholder="获奖作品名 *" data-testid="admin-archive-work-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcAuthorName" type="text" placeholder="作者昵称 *" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcWorkTitle" type="text" placeholder="武将名 *" data-testid="admin-archive-work-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcTitle" type="text" placeholder="称号（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcHp" type="text" placeholder="血量（如 4 或 3/4）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcAuthorName" type="text" placeholder="Des（设计者）*" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcScore" type="text" placeholder="总分（如 24.5）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
               <input v-model="arcAuthorUid" type="text" placeholder="作者 UID（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <div class="flex gap-1.5">
-                <select v-model="arcFaction" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1">
-                  <option value="魏">魏</option>
-                  <option value="蜀">蜀</option>
-                  <option value="吴">吴</option>
-                  <option value="群">群</option>
-                  <option value="神">神</option>
-                  <option value="晋">晋</option>
-                </select>
-                <input v-model="arcScore" type="text" placeholder="分数 24.5分" class="h-8 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              </div>
-              <input v-model="arcSummary" type="text" placeholder="评委短评/技能摘要..." class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1 sm:col-span-2" />
-              <div class="flex gap-1.5">
+              <textarea v-model="arcSummary" rows="3" maxlength="3000" placeholder="技能一：【xxx】...&#10;技能二：【xxx】..." class="rounded-[var(--radius-sm)] border border-line bg-canvas p-2 text-[length:var(--text-xs)] text-ink-1 sm:col-span-2" />
+              <div class="flex items-end gap-1.5">
                 <AppButton type="submit" size="sm" class="flex-1" data-testid="admin-archive-add-btn">
                   {{ editingArchiveId !== null ? '保存修改' : '添加归档' }}
                 </AppButton>
@@ -962,7 +949,11 @@ onMounted(() => {
             <div class="divide-y divide-line">
               <div v-for="e in seasonEntries" :key="e.id" class="flex items-center justify-between gap-2 py-2 text-[length:var(--text-xs)]">
                 <span class="min-w-0 truncate">
-                  <strong class="text-accent">{{ e.rankLabel }}</strong> · {{ e.awardTitle }} · {{ e.workTitle }}（{{ e.authorName }} · {{ e.faction }}<template v-if="e.score"> · {{ e.score }}</template>）
+                  <strong class="text-ink-1">{{ e.workTitle }}</strong>
+                  <template v-if="e.title"> · {{ e.title }}</template>
+                  <template v-if="e.hp"> · 血量 {{ e.hp }}</template>
+                  · Des：{{ e.authorName }}
+                  <template v-if="e.score"> · 总分 <span class="text-accent font-semibold">{{ e.score }}</span></template>
                 </span>
                 <div class="flex shrink-0 items-center gap-1">
                   <AppButton variant="ghost" size="sm" @click="startEditArchiveEntry(e)">编辑</AppButton>

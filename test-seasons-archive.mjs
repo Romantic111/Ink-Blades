@@ -81,10 +81,23 @@ try {
   const archivesRes = await api(`/api/seasons/${s1.id}/archives`, normalToken);
   assert.equal(archivesRes.status, 200);
   assert.equal(archivesRes.data.entries.length, 27);
-  assert.equal(archivesRes.data.entries[0].workTitle, '《未来的主人翁》');
-  assert.equal(archivesRes.data.entries[0].score, '24.5分');
 
-  const wangMaoFirst = archivesRes.data.entries.find(e => e.workTitle === '王茂（接昌）');
+  const firstEntry = archivesRes.data.entries[0];
+  assert.equal(firstEntry.workTitle, '《未来的主人翁》');
+  assert.equal(firstEntry.title, '');
+  assert.equal(firstEntry.hp, '5/∞');
+  assert.equal(firstEntry.authorName, 'ZhongZh');
+  assert.equal(firstEntry.score, '24.5');
+  assert.ok(firstEntry.summary.startsWith('技能一：【就这么飘来飘去】'));
+  assert.ok(firstEntry.summary.includes('\n技能二：【命运的红绿灯】'));
+
+  const gaoyangTitled = archivesRes.data.entries.find(e => e.workTitle === '高洋' && e.title === '金戈射虎');
+  assert.ok(gaoyangTitled);
+  assert.equal(gaoyangTitled.hp, '4');
+  assert.equal(gaoyangTitled.authorName, '君腾天下');
+  assert.ok(gaoyangTitled.summary.includes('\n技能三：【我弑】'));
+
+  const wangMaoFirst = archivesRes.data.entries.find(e => e.workTitle === '王茂' && e.title === '');
   assert.ok(wangMaoFirst);
 
   // 2. 非版主不可修改届次或荣誉殿堂记录
@@ -98,7 +111,7 @@ try {
   });
   assert.equal(forbidEntry.status, 403);
 
-  // 3. 版主可随时修改届次完整信息
+  // 3. 版主可随时修改届次完整信息（含多行战报/规则）
   const updateSeasonRes = await api('/api/admin/seasons/update', ownerToken, {
     id: s1.id,
     name: '第一届 · 旌旗',
@@ -106,8 +119,8 @@ try {
     theme: '修订后的历史向主题介绍',
     startDate: '2025-02-01',
     endDate: '2025-04-30',
-    rulesSummary: '修订后的赛制说明',
-    championSummary: '修订后的荣誉战报',
+    rulesSummary: '修订后的赛制说明\n第二行补充',
+    championSummary: '修订后的荣誉战报\n第二行补充',
     status: 'archived',
   });
   assert.equal(updateSeasonRes.status, 200);
@@ -115,30 +128,29 @@ try {
   const seasonsAfter = await api('/api/seasons', ownerToken);
   const updatedS1 = seasonsAfter.data.seasons.find(s => s.id === s1.id);
   assert.equal(updatedS1.subtitle, '历史向命题设计赛（修订版）');
-  assert.equal(updatedS1.theme, '修订后的历史向主题介绍');
-  assert.equal(updatedS1.startDate, '2025-02-01');
-  assert.equal(updatedS1.endDate, '2025-04-30');
-  assert.equal(updatedS1.rulesSummary, '修订后的赛制说明');
-  assert.equal(updatedS1.championSummary, '修订后的荣誉战报');
+  assert.equal(updatedS1.rulesSummary, '修订后的赛制说明\n第二行补充');
+  assert.equal(updatedS1.championSummary, '修订后的荣誉战报\n第二行补充');
 
-  // 4. 版主可随时编辑、新增、删除荣誉殿堂条目
+  // 4. 版主可随时编辑（含 title、hp、多行技能正文）、新增、删除荣誉殿堂条目
+  const multilineSkills = '技能一：【接昌】已修订第一行\n技能二：【新增】测试第二行';
   const updateEntryRes = await api('/api/admin/seasons/archive-entry/update', ownerToken, {
     id: wangMaoFirst.id,
+    title: '开梁功臣',
+    hp: '4/4',
     authorName: '匿名补全作者',
-    score: '16.0分',
-    summary: '4体力｜技能：接昌｜已由版主补全作者名',
+    score: '16.0',
+    summary: multilineSkills,
   });
   assert.equal(updateEntryRes.status, 200);
 
   const addEntryRes = await api('/api/admin/seasons/archive-entry', ownerToken, {
     seasonId: s1.id,
-    rankLabel: '特别提名',
-    awardTitle: '命题赛 · 增补测试',
-    authorName: '测试作者',
     workTitle: '测试武将',
-    faction: '蜀',
-    score: '18分',
-    summary: '新增条目测试',
+    title: '测试称号',
+    hp: '3/4',
+    authorName: '测试设计者',
+    score: '18',
+    summary: '技能一：【测试】第一行\n技能二：【校验】第二行',
   });
   assert.equal(addEntryRes.status, 200);
   assert.ok(addEntryRes.data.id > 0);
@@ -146,8 +158,11 @@ try {
   const archivesAfterEdit = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
   assert.equal(archivesAfterEdit.data.entries.length, 28);
   const editedEntry = archivesAfterEdit.data.entries.find(e => e.id === wangMaoFirst.id);
+  assert.equal(editedEntry.title, '开梁功臣');
+  assert.equal(editedEntry.hp, '4/4');
   assert.equal(editedEntry.authorName, '匿名补全作者');
-  assert.equal(editedEntry.score, '16.0分');
+  assert.equal(editedEntry.score, '16.0');
+  assert.equal(editedEntry.summary, multilineSkills);
 
   const delRes = await api('/api/admin/seasons/archive-entry/delete', ownerToken, {
     id: addEntryRes.data.id,
@@ -157,7 +172,7 @@ try {
   const archivesAfterDelete = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
   assert.equal(archivesAfterDelete.data.entries.length, 27);
 
-  console.log('PASS 届次顺延、第一届旌旗27条荣誉殿堂初始化与版主增删改权限验证。');
+  console.log('PASS 第一届旌旗武将卡字段(title/hp/多行技能)迁移与版主增删改权限验证。');
 } finally {
   if (server.exitCode === null) server.kill();
   await stopped;

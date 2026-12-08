@@ -531,11 +531,12 @@ function buildPortfolioPayload(db, targetUser) {
     targetUser.nickname,
   );
   for (const a of archiveMatches) {
+    const labelParts = [a.rankLabel, a.awardTitle].filter(Boolean);
     contestHistory.push({
       seasonName: a.seasonName,
-      teamName: `${a.rankLabel} · ${a.awardTitle}`,
+      teamName: labelParts.join(' · ') || '荣誉殿堂',
       operator: a.workTitle,
-      status: a.score ? `评审得分 ${a.score}` : '已收录历届档案馆',
+      status: a.score ? `总分 ${a.score}` : '已收录历届档案馆',
       cash: 0,
     });
   }
@@ -580,10 +581,19 @@ function buildPortfolioPayload(db, targetUser) {
   };
 }
 
+const BAD_MULTILINE_CHARS = /(?![\n\r\t])\p{Cc}|(?![\u200D\uFE0E\uFE0F])\p{Cf}/u;
+
 function safeCleanText(val, maxLen) {
   if (typeof val !== 'string') return '';
   const cleaned = val.trim();
   if (BAD_CHARS.test(cleaned)) return '';
+  return Array.from(cleaned).slice(0, maxLen).join('');
+}
+
+function safeCleanMultilineText(val, maxLen) {
+  if (typeof val !== 'string') return '';
+  const cleaned = val.replace(/\r\n?/g, '\n').trim();
+  if (BAD_MULTILINE_CHARS.test(cleaned)) return '';
   return Array.from(cleaned).slice(0, maxLen).join('');
 }
 
@@ -671,7 +681,7 @@ export async function platformExpansionApi(db, request, env, url) {
       const entries = rows(
         db,
         `SELECT id, rank_label AS rankLabel, award_title AS awardTitle, author_name AS authorName,
-          author_uid AS authorUid, work_title AS workTitle, faction, summary, score, created_at AS createdAt
+          author_uid AS authorUid, work_title AS workTitle, title, hp, faction, summary, score, created_at AS createdAt
         FROM contest_archive_entry
         WHERE season_id=?
         ORDER BY id ASC`,
@@ -697,6 +707,8 @@ export async function platformExpansionApi(db, request, env, url) {
           authorName: e.authorName,
           authorUid: e.authorUid ? Number(e.authorUid) : null,
           workTitle: e.workTitle,
+          title: e.title || '',
+          hp: e.hp || '',
           faction: e.faction,
           summary: e.summary,
           score: e.score,
@@ -1860,8 +1872,8 @@ export async function platformExpansionApi(db, request, env, url) {
         const startDate = body.startDate !== undefined ? safeCleanText(body.startDate, 30) : existing.start_date;
         const endDate = body.endDate !== undefined ? safeCleanText(body.endDate, 30) : existing.end_date;
         const championSummary =
-          body.championSummary !== undefined ? safeCleanText(body.championSummary, 240) : existing.champion_summary;
-        const rulesSummary = body.rulesSummary !== undefined ? safeCleanText(body.rulesSummary, 500) : existing.rules_summary;
+          body.championSummary !== undefined ? safeCleanMultilineText(body.championSummary, 240) : existing.champion_summary;
+        const rulesSummary = body.rulesSummary !== undefined ? safeCleanMultilineText(body.rulesSummary, 500) : existing.rules_summary;
         run(
           db,
           `UPDATE contest_season
@@ -1885,25 +1897,29 @@ export async function platformExpansionApi(db, request, env, url) {
         const seasonId = parsePositiveInt(body.seasonId, '赛事编号');
         const season = first(db, 'SELECT id FROM contest_season WHERE id=?', seasonId);
         if (!season) fail(404, '目标赛事不存在。', 'SEASON_NOT_FOUND');
-        const rankLabel = safeCleanText(body.rankLabel || '优秀奖', 20);
-        const awardTitle = safeCleanText(body.awardTitle || '获奖作品', 40);
+        const rankLabel = safeCleanText(body.rankLabel || '', 20);
+        const awardTitle = safeCleanText(body.awardTitle || '', 40);
         const authorName = safeCleanText(body.authorName, 30);
         const workTitle = safeCleanText(body.workTitle, 60);
+        const title = safeCleanText(body.title || '', 40);
+        const hp = safeCleanText(body.hp || '', 16);
         const faction = typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : '群';
-        const summary = safeCleanText(body.summary || '', 500);
+        const summary = safeCleanMultilineText(body.summary || '', 3000);
         const score = safeCleanText(body.score || '', 20);
         const authorUid = body.authorUid ? parsePositiveInt(body.authorUid, '作者 UID') : null;
-        if (!authorName || !workTitle) fail(400, '请填写作者与获奖作品名。', 'INVALID_ARCHIVE');
+        if (!authorName || !workTitle) fail(400, '请填写武将名与设计者（Des）。', 'INVALID_ARCHIVE');
         const res = run(
           db,
-          `INSERT INTO contest_archive_entry(season_id, rank_label, award_title, author_name, author_uid, work_title, faction, summary, score, created_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?)`,
+          `INSERT INTO contest_archive_entry(season_id, rank_label, award_title, author_name, author_uid, work_title, title, hp, faction, summary, score, created_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
           seasonId,
           rankLabel,
           awardTitle,
           authorName,
           authorUid,
           workTitle,
+          title,
+          hp,
           faction,
           summary,
           score,
@@ -1917,16 +1933,20 @@ export async function platformExpansionApi(db, request, env, url) {
         const existing = first(db, 'SELECT * FROM contest_archive_entry WHERE id=?', id);
         if (!existing) fail(404, '对应归档作品不存在。', 'ARCHIVE_ENTRY_NOT_FOUND');
         const rankLabel =
-          body.rankLabel !== undefined ? safeCleanText(body.rankLabel, 20) || existing.rank_label : existing.rank_label;
+          body.rankLabel !== undefined ? safeCleanText(body.rankLabel, 20) : existing.rank_label;
         const awardTitle =
-          body.awardTitle !== undefined ? safeCleanText(body.awardTitle, 40) || existing.award_title : existing.award_title;
+          body.awardTitle !== undefined ? safeCleanText(body.awardTitle, 40) : existing.award_title;
         const authorName =
           body.authorName !== undefined ? safeCleanText(body.authorName, 30) : existing.author_name;
         const workTitle =
           body.workTitle !== undefined ? safeCleanText(body.workTitle, 60) : existing.work_title;
+        const title =
+          body.title !== undefined ? safeCleanText(body.title, 40) : (existing.title || '');
+        const hp =
+          body.hp !== undefined ? safeCleanText(body.hp, 16) : (existing.hp || '');
         const faction =
           typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : existing.faction;
-        const summary = body.summary !== undefined ? safeCleanText(body.summary, 500) : existing.summary;
+        const summary = body.summary !== undefined ? safeCleanMultilineText(body.summary, 3000) : existing.summary;
         const score = body.score !== undefined ? safeCleanText(body.score, 20) : existing.score;
         let authorUid = existing.author_uid ? Number(existing.author_uid) : null;
         if (body.authorUid === null || body.authorUid === '') {
@@ -1934,17 +1954,19 @@ export async function platformExpansionApi(db, request, env, url) {
         } else if (body.authorUid !== undefined) {
           authorUid = parsePositiveInt(body.authorUid, '作者 UID');
         }
-        if (!authorName || !workTitle) fail(400, '请填写作者与获奖作品名。', 'INVALID_ARCHIVE');
+        if (!authorName || !workTitle) fail(400, '请填写武将名与设计者（Des）。', 'INVALID_ARCHIVE');
         run(
           db,
           `UPDATE contest_archive_entry
-          SET rank_label=?, award_title=?, author_name=?, author_uid=?, work_title=?, faction=?, summary=?, score=?
+          SET rank_label=?, award_title=?, author_name=?, author_uid=?, work_title=?, title=?, hp=?, faction=?, summary=?, score=?
           WHERE id=?`,
           rankLabel,
           awardTitle,
           authorName,
           authorUid,
           workTitle,
+          title,
+          hp,
           faction,
           summary,
           score,

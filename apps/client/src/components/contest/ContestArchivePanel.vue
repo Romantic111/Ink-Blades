@@ -3,7 +3,7 @@
  * 多届赛事框架与历届获奖作品档案馆（版主可在页面内直接编辑届次信息与荣誉殿堂作品）
  */
 import { computed, onMounted, ref, watch } from 'vue';
-import { Archive, Award, Calendar, Check, Pencil, Plus, Sparkles, Trash2, Trophy, X } from 'lucide-vue-next';
+import { Archive, Award, Calendar, Check, Pencil, Plus, Trash2, Trophy, X } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { ContestArchiveEntry, ContestSeason } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
@@ -29,9 +29,6 @@ const entries = ref<ContestArchiveEntry[]>([]);
 const loadingList = ref(false);
 const loadingEntries = ref(false);
 const errorMsg = ref('');
-const selectedAwardFilter = ref('全部');
-
-const factions: Array<'魏' | '蜀' | '吴' | '群' | '神' | '晋'> = ['魏', '蜀', '吴', '群', '神', '晋'];
 
 // 编辑届次弹窗状态
 const seasonEditorOpen = ref(false);
@@ -51,30 +48,15 @@ const entryEditorOpen = ref(false);
 const entrySaving = ref(false);
 const entryFormError = ref('');
 const editingEntryId = ref<number | null>(null);
-const editEntryRank = ref('第1名');
-const editEntryAward = ref('');
 const editEntryWorkTitle = ref('');
+const editEntryTitle = ref('');
+const editEntryHp = ref('');
 const editEntryAuthorName = ref('');
 const editEntryAuthorUid = ref('');
-const editEntryFaction = ref('群');
 const editEntryScore = ref('');
 const editEntrySummary = ref('');
 
 const activeSeason = computed(() => seasons.value.find((s) => s.id === selectedId.value) ?? seasons.value[0] ?? null);
-
-// 提取当前届次内出现过的所有命题/奖项分类，供快速筛选
-const awardCategories = computed(() => {
-  const seen = new Set<string>();
-  for (const e of entries.value) {
-    if (e.awardTitle) seen.add(e.awardTitle);
-  }
-  return Array.from(seen);
-});
-
-const filteredEntries = computed(() => {
-  if (selectedAwardFilter.value === '全部') return entries.value;
-  return entries.value.filter((e) => e.awardTitle === selectedAwardFilter.value);
-});
 
 function statusLabel(status: ContestSeason['status']): string {
   if (status === 'active') return '进行中';
@@ -165,12 +147,11 @@ async function saveSeasonEditor(): Promise<void> {
 
 function openCreateEntry(): void {
   editingEntryId.value = null;
-  editEntryRank.value = '第1名';
-  editEntryAward.value = selectedAwardFilter.value !== '全部' ? selectedAwardFilter.value : '';
   editEntryWorkTitle.value = '';
+  editEntryTitle.value = '';
+  editEntryHp.value = '';
   editEntryAuthorName.value = '';
   editEntryAuthorUid.value = '';
-  editEntryFaction.value = '群';
   editEntryScore.value = '';
   editEntrySummary.value = '';
   entryFormError.value = '';
@@ -179,12 +160,11 @@ function openCreateEntry(): void {
 
 function openEditEntry(entry: ContestArchiveEntry): void {
   editingEntryId.value = entry.id;
-  editEntryRank.value = entry.rankLabel;
-  editEntryAward.value = entry.awardTitle;
   editEntryWorkTitle.value = entry.workTitle;
+  editEntryTitle.value = entry.title || '';
+  editEntryHp.value = entry.hp || '';
   editEntryAuthorName.value = entry.authorName;
   editEntryAuthorUid.value = entry.authorUid ? String(entry.authorUid) : '';
-  editEntryFaction.value = entry.faction || '群';
   editEntryScore.value = entry.score || '';
   editEntrySummary.value = entry.summary || '';
   entryFormError.value = '';
@@ -194,7 +174,7 @@ function openEditEntry(entry: ContestArchiveEntry): void {
 async function saveEntryEditor(): Promise<void> {
   if (!activeSeason.value) return;
   if (!editEntryWorkTitle.value.trim() || !editEntryAuthorName.value.trim()) {
-    entryFormError.value = '请填写作品名与作者昵称。';
+    entryFormError.value = '请填写武将名与设计者（Des）。';
     return;
   }
   const uidText = editEntryAuthorUid.value.trim();
@@ -209,24 +189,24 @@ async function saveEntryEditor(): Promise<void> {
     if (editingEntryId.value !== null) {
       await platformApi.updateAdminArchiveEntry({
         id: editingEntryId.value,
-        rankLabel: editEntryRank.value.trim() || '优秀奖',
-        awardTitle: editEntryAward.value.trim() || '获奖作品',
+        workTitle: editEntryWorkTitle.value.trim(),
+        title: editEntryTitle.value.trim(),
+        hp: editEntryHp.value.trim(),
         authorName: editEntryAuthorName.value.trim(),
         authorUid: parsedUid,
-        workTitle: editEntryWorkTitle.value.trim(),
-        faction: editEntryFaction.value,
         score: editEntryScore.value.trim(),
         summary: editEntrySummary.value.trim(),
       });
     } else {
       await platformApi.addAdminArchiveEntry({
         seasonId: activeSeason.value.id,
-        rankLabel: editEntryRank.value.trim() || '优秀奖',
-        awardTitle: editEntryAward.value.trim() || '获奖作品',
+        rankLabel: '',
+        awardTitle: '',
+        workTitle: editEntryWorkTitle.value.trim(),
+        title: editEntryTitle.value.trim(),
+        hp: editEntryHp.value.trim(),
         authorName: editEntryAuthorName.value.trim(),
         ...(parsedUid ? { authorUid: parsedUid } : {}),
-        workTitle: editEntryWorkTitle.value.trim(),
-        faction: editEntryFaction.value,
         score: editEntryScore.value.trim(),
         summary: editEntrySummary.value.trim(),
       });
@@ -267,7 +247,6 @@ watch(
 watch(
   () => activeSeason.value?.id,
   (id) => {
-    selectedAwardFilter.value = '全部';
     if (id) {
       void loadArchives(id);
     }
@@ -368,11 +347,11 @@ onMounted(() => {
         <div class="grid gap-2 sm:grid-cols-2">
           <div class="rounded-[var(--radius-sm)] bg-canvas p-2.5 text-[length:var(--text-xs)] text-ink-2">
             <div class="font-semibold text-ink-1">赛制概述</div>
-            <p class="m-0 mt-1 leading-relaxed">{{ activeSeason.rulesSummary || '待补充' }}</p>
+            <p class="m-0 mt-1 whitespace-pre-line leading-relaxed">{{ activeSeason.rulesSummary || '待补充' }}</p>
           </div>
           <div class="rounded-[var(--radius-sm)] bg-canvas p-2.5 text-[length:var(--text-xs)] text-ink-2">
             <div class="font-semibold text-ink-1">冠军与荣誉战报</div>
-            <p class="m-0 mt-1 leading-relaxed">{{ activeSeason.championSummary || '暂未录入战报' }}</p>
+            <p class="m-0 mt-1 whitespace-pre-line leading-relaxed">{{ activeSeason.championSummary || '暂未录入战报' }}</p>
           </div>
         </div>
       </section>
@@ -381,7 +360,7 @@ onMounted(() => {
         <div class="flex flex-wrap items-center justify-between gap-2 px-1">
           <h3 class="m-0 flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-ink-2">
             <Award class="size-4 text-accent" />
-            <span>获奖与精选归档作品（{{ filteredEntries.length }}<template v-if="selectedAwardFilter !== '全部'"> / {{ entries.length }}</template>）</span>
+            <span>荣誉殿堂作品（{{ entries.length }}）</span>
           </h3>
           <AppButton
             v-if="isOwner"
@@ -395,88 +374,62 @@ onMounted(() => {
           </AppButton>
         </div>
 
-        <!-- 按赛题/奖项筛选 -->
-        <div v-if="awardCategories.length >= 2" class="flex flex-wrap items-center gap-1.5 px-1">
-          <button
-            type="button"
-            class="cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-[length:var(--text-xs)] transition-colors"
-            :class="
-              selectedAwardFilter === '全部'
-                ? 'border-accent bg-accent-soft text-accent font-semibold'
-                : 'border-line bg-surface text-ink-2 hover:text-ink-1'
-            "
-            @click="selectedAwardFilter = '全部'"
-          >
-            全部（{{ entries.length }}）
-          </button>
-          <button
-            v-for="cat in awardCategories"
-            :key="cat"
-            type="button"
-            class="cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-[length:var(--text-xs)] transition-colors"
-            :class="
-              selectedAwardFilter === cat
-                ? 'border-accent bg-accent-soft text-accent font-semibold'
-                : 'border-line bg-surface text-ink-2 hover:text-ink-1'
-            "
-            @click="selectedAwardFilter = cat"
-          >
-            {{ cat }}
-          </button>
-        </div>
-
         <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
           <p v-if="loadingEntries" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
             加载归档作品中...
           </p>
-          <p v-else-if="!filteredEntries.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
-            本届赛事暂无归档获奖作品，版主可直接点击右上角「新增作品」或前往管理后台录入。
+          <p v-else-if="!entries.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
+            本届赛事暂无归档作品，版主可直接点击右上角「新增作品」或前往管理后台录入。
           </p>
-          <div v-else class="grid gap-2 sm:grid-cols-2">
+          <div v-else class="grid gap-3 lg:grid-cols-2">
             <article
-              v-for="entry in filteredEntries"
+              v-for="entry in entries"
               :key="entry.id"
-              class="space-y-1.5 rounded-[var(--radius-sm)] border border-line bg-canvas p-3"
+              class="space-y-2 rounded-[var(--radius-sm)] border border-line bg-canvas p-3"
               :data-testid="`contest-archive-entry-${entry.id}`"
             >
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <AppBadge variant="accent" :label="entry.rankLabel" />
-                  <span class="text-[length:var(--text-sm)] font-bold text-ink-1">{{ entry.workTitle }}</span>
+              <div class="flex items-start justify-between gap-2 border-b border-line pb-2">
+                <div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-[length:var(--text-xs)] text-ink-2">
+                  <span>
+                    <strong class="text-ink-1">武将名：</strong>
+                    <span class="text-[length:var(--text-sm)] font-bold text-ink-1">{{ entry.workTitle }}</span>
+                  </span>
+                  <span>
+                    <strong class="text-ink-1">称号：</strong>{{ entry.title || '—' }}
+                  </span>
+                  <span>
+                    <strong class="text-ink-1">血量：</strong>{{ entry.hp || '—' }}
+                  </span>
+                  <span>
+                    <strong class="text-ink-1">Des（设计者）：</strong>{{ entry.authorName }}
+                  </span>
+                  <span>
+                    <strong class="text-ink-1">总分：</strong>
+                    <span class="font-semibold text-accent">{{ entry.score || '—' }}</span>
+                  </span>
                 </div>
-                <div class="flex shrink-0 items-center gap-1">
-                  <AppBadge variant="neutral" :label="entry.faction" />
-                  <template v-if="isOwner">
-                    <button
-                      type="button"
-                      title="编辑此归档作品"
-                      class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-ink-1"
-                      :data-testid="`contest-archive-edit-${entry.id}`"
-                      @click="openEditEntry(entry)"
-                    >
-                      <Pencil class="size-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title="删除此归档作品"
-                      class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-accent"
-                      :data-testid="`contest-archive-delete-${entry.id}`"
-                      @click="handleDeleteEntry(entry)"
-                    >
-                      <Trash2 class="size-3.5" />
-                    </button>
-                  </template>
+                <div v-if="isOwner" class="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    title="编辑此作品"
+                    class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-ink-1"
+                    :data-testid="`contest-archive-edit-${entry.id}`"
+                    @click="openEditEntry(entry)"
+                  >
+                    <Pencil class="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    title="删除此作品"
+                    class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-accent"
+                    :data-testid="`contest-archive-delete-${entry.id}`"
+                    @click="handleDeleteEntry(entry)"
+                  >
+                    <Trash2 class="size-3.5" />
+                  </button>
                 </div>
               </div>
-              <div class="flex flex-wrap items-center gap-2 text-[length:var(--text-xs)] text-ink-2">
-                <span class="inline-flex items-center gap-1">
-                  <Sparkles class="size-3 text-accent" />
-                  {{ entry.awardTitle }}
-                </span>
-                <span>· 作者：{{ entry.authorName }}</span>
-                <span v-if="entry.score" class="text-accent font-semibold">· {{ entry.score }}</span>
-              </div>
-              <p v-if="entry.summary" class="m-0 text-[length:var(--text-xs)] leading-relaxed text-ink-2">
+              <p v-if="entry.summary" class="m-0 whitespace-pre-line text-[length:var(--text-xs)] leading-relaxed text-ink-2">
                 {{ entry.summary }}
               </p>
             </article>
@@ -591,33 +544,25 @@ onMounted(() => {
 
         <div class="grid gap-2 sm:grid-cols-2">
           <label class="block space-y-1">
-            <span class="block text-[length:var(--text-xs)] text-ink-2">名次标签</span>
-            <input v-model="editEntryRank" type="text" maxlength="20" placeholder="第1名 / 并列第3名" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
+            <span class="block text-[length:var(--text-xs)] text-ink-2">武将名 *</span>
+            <input v-model="editEntryWorkTitle" type="text" maxlength="60" placeholder="如：高洋" data-testid="contest-archive-work-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
           </label>
           <label class="block space-y-1">
-            <span class="block text-[length:var(--text-xs)] text-ink-2">赛题 / 奖项分类</span>
-            <input v-model="editEntryAward" type="text" maxlength="40" placeholder="如：齐文宣帝 · 高洋" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
+            <span class="block text-[length:var(--text-xs)] text-ink-2">称号</span>
+            <input v-model="editEntryTitle" type="text" maxlength="40" placeholder="如：金戈射虎（没有可留空）" data-testid="contest-archive-title-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
           </label>
           <label class="block space-y-1">
-            <span class="block text-[length:var(--text-xs)] text-ink-2">获奖作品名 *</span>
-            <input v-model="editEntryWorkTitle" type="text" maxlength="60" placeholder="武将名或作品称号" data-testid="contest-archive-work-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
+            <span class="block text-[length:var(--text-xs)] text-ink-2">血量</span>
+            <input v-model="editEntryHp" type="text" maxlength="16" placeholder="如：4 或 3/4" data-testid="contest-archive-hp-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
           </label>
           <label class="block space-y-1">
-            <span class="block text-[length:var(--text-xs)] text-ink-2">作者昵称 *</span>
-            <input v-model="editEntryAuthorName" type="text" maxlength="30" placeholder="作者圈名/昵称" data-testid="contest-archive-author-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
+            <span class="block text-[length:var(--text-xs)] text-ink-2">Des（设计者）*</span>
+            <input v-model="editEntryAuthorName" type="text" maxlength="30" placeholder="设计者圈名/昵称" data-testid="contest-archive-author-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
           </label>
-          <div class="grid grid-cols-2 gap-2">
-            <label class="block space-y-1">
-              <span class="block text-[length:var(--text-xs)] text-ink-2">势力</span>
-              <select v-model="editEntryFaction" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1">
-                <option v-for="f in factions" :key="f" :value="f">{{ f }}</option>
-              </select>
-            </label>
-            <label class="block space-y-1">
-              <span class="block text-[length:var(--text-xs)] text-ink-2">总分 / 评分</span>
-              <input v-model="editEntryScore" type="text" maxlength="20" placeholder="如：24.5分" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-            </label>
-          </div>
+          <label class="block space-y-1">
+            <span class="block text-[length:var(--text-xs)] text-ink-2">总分</span>
+            <input v-model="editEntryScore" type="text" maxlength="20" placeholder="如：24.5" data-testid="contest-archive-score-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
+          </label>
           <label class="block space-y-1">
             <span class="block text-[length:var(--text-xs)] text-ink-2">作者 UID（选填）</span>
             <input v-model="editEntryAuthorUid" type="text" placeholder="留空则不绑定站内账号" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
@@ -625,8 +570,15 @@ onMounted(() => {
         </div>
 
         <label class="block space-y-1">
-          <span class="block text-[length:var(--text-xs)] text-ink-2">作品摘要 / 评委短评</span>
-          <textarea v-model="editEntrySummary" rows="3" maxlength="500" placeholder="体力、技能概要、分项打分或评委短评..." class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2 text-[length:var(--text-xs)] text-ink-1" />
+          <span class="block text-[length:var(--text-xs)] text-ink-2">技能正文</span>
+          <textarea
+            v-model="editEntrySummary"
+            rows="6"
+            maxlength="3000"
+            placeholder="技能一：【xxx】...&#10;技能二：【xxx】..."
+            data-testid="contest-archive-summary-input"
+            class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2 text-[length:var(--text-xs)] leading-relaxed text-ink-1"
+          />
         </label>
 
         <div class="flex justify-end gap-2">

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Trophy } from 'lucide-vue-next';
 import MeTeamPanel from '@/components/me/MeTeamPanel.vue';
 import ContestAnnouncementsPanel from './ContestAnnouncementsPanel.vue';
+import ContestArchivePanel from './ContestArchivePanel.vue';
 import ContestMapPanel from './ContestMapPanel.vue';
 import ContestOperatorsPanel from './ContestOperatorsPanel.vue';
 import ContestPeoplePanel from './ContestPeoplePanel.vue';
@@ -29,10 +29,12 @@ type TeamsSubTab = 'publication' | 'mine' | 'signup';
 
 defineProps<{
   section: ContestSection;
+  seasonId?: number | null;
 }>();
 
 const emit = defineEmits<{
   'update:section': [value: ContestSection];
+  'update:seasonId': [value: number];
 }>();
 
 const guideSubTab = ref<GuideSubTab>('rules');
@@ -93,6 +95,19 @@ function navigateSection(target: ContestNavTarget): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
+    <!-- 移动端历届档案快捷入口（位于 5 项切换栏上方，保持 5 项栏目结构完整） -->
+    <div class="flex md:hidden shrink-0 items-center justify-between border-b border-line bg-canvas px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)]">
+      <span class="font-medium text-ink-2">当前赛区：三角D行动</span>
+      <button
+        type="button"
+        class="cursor-pointer font-semibold text-accent hover:underline"
+        data-testid="contest-mobile-archive-btn"
+        @click="navigateSection('other')"
+      >
+        多届赛事与档案 →
+      </button>
+    </div>
+
     <!-- 移动端快捷子栏目切换（与桌面端 5 项顺序一致，< 768px 展示） -->
     <div
       class="flex md:hidden shrink-0 items-center justify-between gap-1 border-b border-line bg-surface px-[var(--space-2)] py-2"
@@ -190,17 +205,13 @@ function navigateSection(target: ContestNavTarget): void {
         <!-- 5. 赛事成绩 -->
         <ContestResultsPanel v-else-if="section === 'results'" />
 
-        <!-- 其他赛事占位 -->
-        <section
+        <!-- 6. 多届赛事与历届档案馆 -->
+        <ContestArchivePanel
           v-else
-          class="flex flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-6)] text-center"
-        >
-          <Trophy class="size-10 text-accent" />
-          <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">其他赛事 · 敬请期待</h2>
-          <p class="m-0 max-w-md text-[length:var(--text-sm)] text-ink-2">
-            新赛事筹备中，开放后会第一时间在这里上线。
-          </p>
-        </section>
+          :season-id="seasonId"
+          @select-season="emit('update:seasonId', $event)"
+          @enter-active-sjd="emit('update:section', 'overview')"
+        />
       </div>
     </div>
   </div>

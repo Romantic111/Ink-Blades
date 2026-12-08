@@ -8,12 +8,15 @@ import {
   Check,
   Download,
   ExternalLink,
+  History,
   LogOut,
+  Megaphone,
   Pin,
   Plus,
   RefreshCw,
   Search,
   Settings2,
+  Shield,
   Upload,
   Users,
   X,
@@ -21,11 +24,12 @@ import {
 import { registerAndroidBackHandler } from '@/adapters/android';
 import { openPopoutChatWindow, setDesktopWindowMode } from '@/adapters/desktop';
 import { isTauri } from '@/adapters/runtime';
-import ClientDownloadModal from '@/components/ui/ClientDownloadModal.vue';
-import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-tooltip/FluidTooltipNav.vue';
-import GlassTabMenuNav from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
-import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
+import { platformApi } from '@/api/client';
+import type { SiteAnnouncement } from '@/api/schemas';
+import AdminMain from '@/components/admin/AdminMain.vue';
+import AdminSidebar, { type AdminSection } from '@/components/admin/AdminSidebar.vue';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
+import ChatHistoryDrawer from '@/components/chat/ChatHistoryDrawer.vue';
 import CreateGroupDialog from '@/components/chat/CreateGroupDialog.vue';
 import GroupDetailDrawer from '@/components/chat/GroupDetailDrawer.vue';
 import VirtualMessageList from '@/components/chat/VirtualMessageList.vue';
@@ -33,10 +37,13 @@ import ContactsMain from '@/components/contacts/ContactsMain.vue';
 import ContactsSidebar from '@/components/contacts/ContactsSidebar.vue';
 import ContestMain from '@/components/contest/ContestMain.vue';
 import ContestSidebar, { type ContestSection } from '@/components/contest/ContestSidebar.vue';
+import GlobalSearchModal from '@/components/search/GlobalSearchModal.vue';
 import MeMain from '@/components/me/MeMain.vue';
 import MeSidebar, { type MeSection } from '@/components/me/MeSidebar.vue';
+import UserPortfolioModal from '@/components/me/UserPortfolioModal.vue';
 import MomentsMain from '@/components/moments/MomentsMain.vue';
 import MomentsSidebar from '@/components/moments/MomentsSidebar.vue';
+import NotificationCenterDrawer from '@/components/notifications/NotificationCenterDrawer.vue';
 import PlazaMain from '@/components/plaza/PlazaMain.vue';
 import PlazaSidebar from '@/components/plaza/PlazaSidebar.vue';
 import SettingsMain from '@/components/settings/SettingsMain.vue';
@@ -46,13 +53,21 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppListItem from '@/components/ui/AppListItem.vue';
+import ClientDownloadModal from '@/components/ui/ClientDownloadModal.vue';
+import ImageLightbox from '@/components/ui/ImageLightbox.vue';
+import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-tooltip/FluidTooltipNav.vue';
+import GlassTabMenuNav from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
+import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useContactsStore } from '@/stores/contacts';
 import {
+  formatQuotePrefix,
+  summarizeChatBody,
   useConversationsStore,
   type ChatBubbleMessage,
   type ConversationItem,
 } from '@/stores/conversations';
+import { useLightboxStore } from '@/stores/lightbox';
 import { useMomentsStore } from '@/stores/moments';
 import { useDesktopStore } from '@/stores/desktop';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -60,7 +75,7 @@ import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
 import { useUpdaterStore } from '@/stores/updater';
 
-type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
+type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings' | 'admin';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -72,20 +87,30 @@ const notificationsStore = useNotificationsStore();
 const plazaStore = usePlazaStore();
 const theme = useThemeStore();
 const updaterStore = useUpdaterStore();
+const lightboxStore = useLightboxStore();
 
 const activeTab = ref<NavTab>('messages');
 const contestSection = ref<ContestSection>('overview');
+const contestSeasonId = ref<number | null>(null);
 const meSection = ref<MeSection>('profile');
 const settingsSection = ref<SettingsSection>('general');
+const adminSection = ref<AdminSection>('reports');
 const searchQuery = ref('');
 const mobileDetailOpen = ref(false);
 const createGroupOpen = ref(false);
 const groupDrawerOpen = ref(false);
+const chatSearchOpen = ref(false);
+const notificationDrawerOpen = ref(false);
+const globalSearchOpen = ref(false);
+const inspectPortfolioUid = ref<number | null>(null);
 const groupMemberFilter = ref('');
 const chatDragActive = ref(false);
-const previewLightbox = ref<{ src: string; filename: string } | null>(null);
+const replyTarget = ref<{ id: number; sender: string; snippet: string } | null>(null);
+const siteAnnouncements = ref<SiteAnnouncement[]>([]);
+const dismissedAnnouncementIds = ref<number[]>([]);
 const downloadModalOpen = ref(false);
 const isWebBrowser = !isTauri();
+const messageListRef = ref<InstanceType<typeof VirtualMessageList> | null>(null);
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null);
 const plazaMainRef = ref<InstanceType<typeof PlazaMain> | null>(null);
 const momentsMainRef = ref<InstanceType<typeof MomentsMain> | null>(null);
@@ -132,7 +157,37 @@ function openSettings(sec: SettingsSection = 'general'): void {
   switchTab('settings');
 }
 
+const visibleAnnouncements = computed(() =>
+  siteAnnouncements.value.filter((a) => !dismissedAnnouncementIds.value.includes(a.id))
+);
+
+function dismissAnnouncement(id: number): void {
+  if (!dismissedAnnouncementIds.value.includes(id)) {
+    dismissedAnnouncementIds.value.push(id);
+  }
+}
+
+async function loadSiteAnnouncements(): Promise<void> {
+  try {
+    const res = await platformApi.getSiteAnnouncements();
+    siteAnnouncements.value = res.announcements;
+  } catch {
+    // 公告加载失败不影响主界面
+  }
+}
+
 function handleGlobalShortcut(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    globalSearchOpen.value = !globalSearchOpen.value;
+    return;
+  }
+  if (event.key === 'Escape') {
+    if (globalSearchOpen.value) { globalSearchOpen.value = false; return; }
+    if (notificationDrawerOpen.value) { notificationDrawerOpen.value = false; return; }
+    if (chatSearchOpen.value) { chatSearchOpen.value = false; return; }
+    if (inspectPortfolioUid.value) { inspectPortfolioUid.value = null; return; }
+  }
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
   const key = event.key;
   if (key === '1') { event.preventDefault(); switchTab('messages'); }
@@ -170,6 +225,8 @@ function formatClock(ts?: number | null): string {
 
 async function openConversation(key: string): Promise<void> {
   groupDrawerOpen.value = false;
+  chatSearchOpen.value = false;
+  replyTarget.value = null;
   await store.selectConversation(key);
   mobileDetailOpen.value = true;
 }
@@ -217,10 +274,75 @@ async function openPlazaScope(scope: 'blog' | 'bookmarks'): Promise<void> {
 
 async function handleSend(payload: { text: string; files: File[]; mentionUids: number[] }): Promise<void> {
   try {
-    await store.sendWithAttachments(payload.text, payload.files, payload.mentionUids);
+    let finalText = payload.text;
+    if (replyTarget.value) {
+      const prefix = formatQuotePrefix(
+        replyTarget.value.id,
+        replyTarget.value.sender,
+        replyTarget.value.snippet
+      );
+      finalText = finalText.trim() ? `${prefix}\n${finalText.trim()}` : `${prefix}\n回复`;
+    }
+    await store.sendWithAttachments(finalText, payload.files, payload.mentionUids);
+    replyTarget.value = null;
   } catch {
     // 错误状态由 store.messageError 统一展示
   }
+}
+
+function handleBubbleQuote(msg: ChatBubbleMessage): void {
+  replyTarget.value = {
+    id: msg.id,
+    sender: msg.sender,
+    snippet: summarizeChatBody(msg.body),
+  };
+}
+
+async function handleBubblePin(msg: ChatBubbleMessage): Promise<void> {
+  await store.togglePinMessage(msg.id);
+}
+
+function handleChatImagePreview(payload: { src: string; filename: string }): void {
+  lightboxStore.open({ src: payload.src, title: payload.filename, filename: payload.filename });
+}
+
+async function handleNotificationNavigate(payload: { tab: string; target: string; kind: string }): Promise<void> {
+  if (payload.tab === 'messages') {
+    if (payload.target) {
+      await openConversation(payload.target);
+    }
+    switchTab('messages');
+  } else if (payload.tab === 'contest') {
+    if (payload.target === 'teams') contestSection.value = 'teams';
+    switchTab('contest');
+  } else if (payload.tab === 'plaza') {
+    switchTab('plaza');
+  } else if (payload.tab === 'contacts') {
+    switchTab('contacts');
+  } else if (payload.tab === 'me') {
+    if (payload.target === 'portfolio') meSection.value = 'portfolio';
+    switchTab('me');
+  }
+}
+
+async function handleGlobalSearchPost(postId: number): Promise<void> {
+  switchTab('plaza');
+  plazaStore.closeColumnDetail();
+  const res = await platformApi.getFeedPost(postId);
+  plazaStore.posts = [res.post];
+  plazaStore.hasMore = false;
+}
+
+async function handleGlobalSearchColumn(columnId: number): Promise<void> {
+  switchTab('plaza');
+  plazaStore.channel = 'columns';
+  await plazaStore.loadColumnDetail(columnId);
+}
+
+async function handleGlobalSearchChat(payload: { scope: 'public' | 'group' | 'dm'; targetId: number }): Promise<void> {
+  const key = payload.scope === 'public' ? 'public:0' : `${payload.scope}:${payload.targetId}`;
+  switchTab('messages');
+  await openConversation(key);
 }
 
 async function handlePopoutConversation(
@@ -344,8 +466,24 @@ let workspaceMounted = false;
 onMounted(async () => {
   workspaceMounted = true;
   unregisterAndroidBack = registerAndroidBackHandler(() => {
-    if (previewLightbox.value) {
-      previewLightbox.value = null;
+    if (lightboxStore.isOpen) {
+      lightboxStore.close();
+      return true;
+    }
+    if (globalSearchOpen.value) {
+      globalSearchOpen.value = false;
+      return true;
+    }
+    if (notificationDrawerOpen.value) {
+      notificationDrawerOpen.value = false;
+      return true;
+    }
+    if (chatSearchOpen.value) {
+      chatSearchOpen.value = false;
+      return true;
+    }
+    if (inspectPortfolioUid.value) {
+      inspectPortfolioUid.value = null;
       return true;
     }
     if (downloadModalOpen.value) {
@@ -389,6 +527,8 @@ onMounted(async () => {
   void Promise.all([
     contactsStore.loadContacts(),
     notificationsStore.loadNotifications(),
+    notificationsStore.loadCenter('all').catch(() => undefined),
+    loadSiteAnnouncements(),
     momentsStore.loadSummary(),
   ]).then(() => {
     if (!workspaceMounted || !auth.user) return;
@@ -439,6 +579,49 @@ onUnmounted(() => {
 
       <div class="flex items-center gap-[var(--space-1)]">
         <AppButton
+          variant="ghost"
+          size="sm"
+          title="全站搜索 (Ctrl+K)"
+          aria-label="全站搜索"
+          data-testid="top-global-search-btn"
+          @click="globalSearchOpen = true"
+        >
+          <Search class="size-4" />
+          <span class="hidden md:inline">搜索</span>
+        </AppButton>
+
+        <button
+          type="button"
+          class="relative inline-flex h-8 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle"
+          title="互动通知中心"
+          aria-label="互动通知中心"
+          data-testid="top-notifications-btn"
+          @click="notificationDrawerOpen = true"
+        >
+          <Bell class="size-4" />
+          <span class="hidden md:inline">通知</span>
+          <span
+            v-if="notificationsStore.centerCounts.totalUnread > 0"
+            class="rounded-[var(--radius-full)] bg-accent px-1.5 text-[10px] font-bold text-accent-ink"
+            data-testid="top-notifications-badge"
+          >
+            {{ notificationsStore.centerCounts.totalUnread }}
+          </span>
+        </button>
+
+        <AppButton
+          v-if="auth.user?.role === 'admin'"
+          :variant="activeTab === 'admin' ? 'primary' : 'secondary'"
+          size="sm"
+          title="站内管理后台"
+          data-testid="top-admin-btn"
+          @click="switchTab('admin')"
+        >
+          <Shield class="size-4" />
+          <span class="hidden sm:inline">管理</span>
+        </AppButton>
+
+        <AppButton
           v-if="isWebBrowser"
           variant="secondary"
           size="sm"
@@ -461,6 +644,28 @@ onUnmounted(() => {
         </AppButton>
       </div>
     </header>
+
+    <!-- 全站顶部官方公告横幅 -->
+    <div
+      v-for="ann in visibleAnnouncements.slice(0, 1)"
+      :key="ann.id"
+      class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)] text-ink-1"
+      data-testid="site-announcement-banner"
+    >
+      <div class="flex min-w-0 items-center gap-1.5">
+        <Megaphone class="size-3.5 shrink-0 text-accent" />
+        <strong class="shrink-0 text-accent">{{ ann.title }}：</strong>
+        <span class="truncate text-ink-1">{{ ann.body }}</span>
+      </div>
+      <button
+        type="button"
+        class="shrink-0 cursor-pointer text-ink-3 hover:text-ink-1"
+        aria-label="关闭公告"
+        @click="dismissAnnouncement(ann.id)"
+      >
+        <X class="size-3.5" />
+      </button>
+    </div>
 
     <!-- 界面热更新 / 新版本横幅提示 -->
     <div
@@ -504,16 +709,16 @@ onUnmounted(() => {
       <!-- 桌面左侧流体提示导航栏 -->
       <FluidTooltipNav
         :items="desktopNavItems"
-        :active-key="activeTab"
+        :active-key="activeTab === 'admin' ? 'me' : activeTab"
         :ui-version="updaterStore.currentUiVersion"
         @select="switchTab"
       />
 
-      <!-- 中间列表栏（广场/朋友圈/通讯录/我的/设置在移动端直达主工作区，消息 Tab 在推入详情后隐藏） -->
+      <!-- 中间列表栏（广场/朋友圈/通讯录/我的/设置/管理在移动端直达主工作区，消息 Tab 在推入详情后隐藏） -->
       <section
         class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-surface"
         :class="[
-          activeTab === 'settings' ? 'md:w-56' : 'md:w-80',
+          activeTab === 'settings' || activeTab === 'admin' ? 'md:w-56' : 'md:w-80',
           activeTab !== 'messages' || mobileDetailOpen ? 'hidden md:flex' : 'flex',
         ]"
       >
@@ -623,7 +828,11 @@ onUnmounted(() => {
         </template>
 
         <!-- 赛事中心侧边栏 -->
-        <ContestSidebar v-else-if="activeTab === 'contest'" v-model:section="contestSection" />
+        <ContestSidebar
+          v-else-if="activeTab === 'contest'"
+          v-model:section="contestSection"
+          v-model:season-id="contestSeasonId"
+        />
 
         <!-- 广场 Tab 频道、热门话题与搜索栏 -->
         <PlazaSidebar v-else-if="activeTab === 'plaza'" @open-composer="plazaMainRef?.openComposer()" />
@@ -636,6 +845,9 @@ onUnmounted(() => {
 
         <!-- 设置分类侧边栏 -->
         <SettingsSidebar v-else-if="activeTab === 'settings'" v-model:section="settingsSection" />
+
+        <!-- 站内管理后台侧边栏 -->
+        <AdminSidebar v-else-if="activeTab === 'admin'" v-model:section="adminSection" />
 
         <!-- 我的 Tab 个人菜单 -->
         <MeSidebar v-else v-model:section="meSection" @open-settings="openSettings()" />
@@ -733,6 +945,16 @@ onUnmounted(() => {
               <AppButton
                 variant="ghost"
                 size="sm"
+                title="聊天记录、图片与文件搜索"
+                aria-label="聊天记录搜索"
+                data-testid="chat-history-search-btn"
+                @click="chatSearchOpen = true"
+              >
+                <History class="size-4" />
+              </AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
                 title="独立窗口打开"
                 aria-label="独立窗口打开"
                 data-testid="chat-popout-btn"
@@ -762,6 +984,34 @@ onUnmounted(() => {
             </span>
           </div>
 
+          <!-- 会话置顶消息条 -->
+          <div
+            v-if="store.activePins.length"
+            class="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)]"
+            data-testid="chat-pinned-bar"
+          >
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-ink-1 hover:text-accent"
+              @click="messageListRef?.scrollToMessage(store.activePins[0].msgId)"
+            >
+              <Pin class="size-3.5 shrink-0 text-accent" />
+              <span class="shrink-0 font-semibold text-accent">置顶消息</span>
+              <span class="shrink-0 font-medium text-ink-2">{{ store.activePins[0].senderName }}：</span>
+              <span class="truncate">{{ store.activePins[0].snippet }}</span>
+              <span v-if="store.activePins.length > 1" class="shrink-0 text-ink-3">(+{{ store.activePins.length - 1 }})</span>
+            </button>
+            <button
+              type="button"
+              class="shrink-0 cursor-pointer text-ink-3 hover:text-accent"
+              aria-label="取消置顶"
+              data-testid="chat-unpin-top-btn"
+              @click="store.togglePinMessage(store.activePins[0].msgId)"
+            >
+              <X class="size-3.5" />
+            </button>
+          </div>
+
           <!-- 错误提示横幅 -->
           <p
             v-if="store.messageError"
@@ -775,9 +1025,11 @@ onUnmounted(() => {
             <div class="flex min-h-0 min-w-0 flex-1 flex-col">
               <!-- 虚拟滚动消息流 -->
               <VirtualMessageList
+                ref="messageListRef"
                 :messages="store.messages"
                 :conversation-key="store.activeConversation.key"
                 :conversation-type="store.activeConversation.type"
+                :pinned-ids="store.pinnedMsgIdSet"
                 :has-more-older="store.hasMoreOlder"
                 :loading-older="store.loadingOlder"
                 :loading="store.loadingMessages"
@@ -785,10 +1037,12 @@ onUnmounted(() => {
                 :on-load-older="store.loadOlderMessages"
                 @recall="handleRecall"
                 @mention="handleBubbleMention"
-                @preview-image="previewLightbox = $event"
+                @quote="handleBubbleQuote"
+                @pin="handleBubblePin"
+                @preview-image="handleChatImagePreview"
               />
 
-              <!-- 消息输入区（支持 @ 自动补全、表情、Enter/Ctrl+Enter 切换） -->
+              <!-- 消息输入区（支持 @ 自动补全、引用回复、表情、Enter/Ctrl+Enter 切换） -->
               <ChatComposer
                 ref="composerRef"
                 :disabled="isComposerDisabled"
@@ -796,12 +1050,14 @@ onUnmounted(() => {
                 :sending="store.sending"
                 :allow-mentions="store.activeConversation.type !== 'dm'"
                 :candidates="store.mentionCandidates"
+                :reply-target="replyTarget"
                 :maxlength="store.activeConversation.type === 'public' ? 500 : 1000"
                 :placeholder="
                   store.activeConversation.type === 'dm'
                     ? `发消息给 ${store.activeConversation.title}...`
                     : '输入消息，@ 可提醒成员...'
                 "
+                @clear-reply="replyTarget = null"
                 @send="handleSend"
               />
             </div>
@@ -876,8 +1132,12 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <!-- 赛事中心主内容（工作台 / 公告 / 报名 / 队伍 / 招募 / 干员 / 地图 / 规则 / 人员 / 成绩） -->
-        <ContestMain v-else-if="activeTab === 'contest'" v-model:section="contestSection" />
+        <!-- 赛事中心主内容（工作台 / 公告 / 报名 / 队伍 / 招募 / 干员 / 地图 / 规则 / 人员 / 成绩 / 历届档案） -->
+        <ContestMain
+          v-else-if="activeTab === 'contest'"
+          v-model:section="contestSection"
+          v-model:season-id="contestSeasonId"
+        />
 
         <!-- 公开广场主内容流（动态、话题、专栏、互动） -->
         <PlazaMain v-else-if="activeTab === 'plaza'" ref="plazaMainRef" />
@@ -910,6 +1170,13 @@ onUnmounted(() => {
           @open-settings="openSettings()"
         />
 
+        <!-- 站内管理后台 -->
+        <AdminMain
+          v-else-if="activeTab === 'admin'"
+          v-model:section="adminSection"
+          @announcements-changed="loadSiteAnnouncements()"
+        />
+
         <!-- 空态 -->
         <div v-else class="flex flex-1 flex-col items-center justify-center gap-[var(--space-2)] p-[var(--space-4)] text-center">
           <AppBrandLogo size="lg" />
@@ -936,7 +1203,7 @@ onUnmounted(() => {
     <!-- 移动端玻璃底栏 + 展开六宫格菜单（< 768px 展示，进入聊天详情时收起） -->
     <GlassTabMenuNav
       v-show="!(activeTab === 'messages' && mobileDetailOpen)"
-      :active-tab="activeTab"
+      :active-tab="activeTab === 'admin' ? 'me' : activeTab"
       :message-unread="store.totalMessageUnread"
       :plaza-dot="notificationsStore.spaceUnread > 0"
       :moments-dot="notificationsStore.hasUnreadMoments"
@@ -967,30 +1234,46 @@ onUnmounted(() => {
       :on-leave-or-kick="store.leaveOrKickGroup"
     />
 
-    <!-- 聊天图片灯箱预览 -->
-    <div
-      v-if="previewLightbox"
-      class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-[var(--space-2)] bg-ink-1/80 p-[var(--space-3)]"
-      data-testid="chat-image-lightbox"
-      @click.self="previewLightbox = null"
-    >
-      <div class="flex w-full max-w-3xl items-center justify-between text-accent-ink">
-        <span class="truncate text-[length:var(--text-sm)]">{{ previewLightbox.filename }}</span>
-        <button
-          type="button"
-          class="inline-flex size-8 items-center justify-center rounded-[var(--radius-full)] bg-surface/20 hover:bg-surface/40 cursor-pointer"
-          aria-label="关闭预览"
-          @click="previewLightbox = null"
-        >
-          <X class="size-4" />
-        </button>
-      </div>
-      <img
-        :src="previewLightbox.src"
-        :alt="previewLightbox.filename"
-        class="max-h-[80vh] max-w-full rounded-[var(--radius-md)] object-contain shadow-lg"
-      />
-    </div>
+    <!-- 全局高清卡图灯箱 -->
+    <ImageLightbox />
+
+    <!-- 会话内聊天记录检索抽屉 -->
+    <ChatHistoryDrawer
+      v-if="store.activeConversation"
+      :open="chatSearchOpen"
+      :scope="store.activeConversation.type"
+      :target="store.activeConversation.type === 'public' ? undefined : store.activeConversation.id"
+      :title="store.activeConversation.title"
+      @close="chatSearchOpen = false"
+      @jump-to-message="messageListRef?.scrollToMessage($event)"
+    />
+
+    <!-- 全站统一互动通知中心抽屉 -->
+    <NotificationCenterDrawer
+      :open="notificationDrawerOpen"
+      @close="notificationDrawerOpen = false"
+      @navigate="handleNotificationNavigate"
+    />
+
+    <!-- 全站统一搜索弹窗 (Ctrl+K) -->
+    <GlobalSearchModal
+      :open="globalSearchOpen"
+      @close="globalSearchOpen = false"
+      @open-user-portfolio="inspectPortfolioUid = $event"
+      @open-post="handleGlobalSearchPost"
+      @open-topic="
+        switchTab('plaza');
+        plazaStore.selectTopic($event);
+      "
+      @open-column="handleGlobalSearchColumn"
+      @open-chat="handleGlobalSearchChat"
+    />
+
+    <!-- 他人作品集与荣誉勋章查看弹窗 -->
+    <UserPortfolioModal
+      :uid="inspectPortfolioUid"
+      @close="inspectPortfolioUid = null"
+    />
 
     <!-- 网页端客户端下载弹窗 -->
     <ClientDownloadModal :open="downloadModalOpen" @close="downloadModalOpen = false" />

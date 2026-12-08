@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { AtSign, Copy, Download, FileText, RotateCcw } from 'lucide-vue-next';
+import { AtSign, Copy, Download, FileText, Pin, Reply, RotateCcw } from 'lucide-vue-next';
 import { downloadAuthorizedFile, fetchAuthorizedMedia } from '@/adapters/media';
+import { parseQuotePrefix } from '@/stores/conversations';
 import AppBadge from './AppBadge.vue';
 
 const props = withDefaults(
@@ -14,6 +15,9 @@ const props = withDefaults(
     showHeader?: boolean;
     recalled?: boolean;
     canRecall?: boolean;
+    pinned?: boolean;
+    canPin?: boolean;
+    highlighted?: boolean;
     mentionsMe?: boolean;
     receiptLabel?: string;
     readByNames?: string[];
@@ -24,6 +28,9 @@ const props = withDefaults(
     showHeader: true,
     recalled: false,
     canRecall: false,
+    pinned: false,
+    canPin: false,
+    highlighted: false,
     mentionsMe: false,
     receiptLabel: '',
     readByNames: () => [],
@@ -33,6 +40,9 @@ const props = withDefaults(
 const emit = defineEmits<{
   recall: [];
   mention: [];
+  quote: [];
+  pin: [];
+  jumpToMessage: [msgId: number];
   copy: [];
   previewImage: [payload: { src: string; filename: string }];
 }>();
@@ -61,11 +71,16 @@ function splitTextMentions(text: string): TextSegment[] {
     }));
 }
 
-/** 拆分正文文本与独立展示的图片/文件附件，附件卡片脱离彩色气泡外框直接显示 */
-const parsedBody = computed<{ textSegments: TextSegment[]; attachments: AttachmentSegment[] }>(() => {
+/** 拆分引用头、正文文本与独立展示的图片/文件附件 */
+const parsedBody = computed<{
+  quote: { id: number; sender: string; snippet: string } | null;
+  textSegments: TextSegment[];
+  attachments: AttachmentSegment[];
+}>(() => {
+  const { quote, body: bodyWithoutQuote } = parseQuotePrefix(props.body);
   const rawTextChunks: string[] = [];
   const attachments: AttachmentSegment[] = [];
-  const chunks = props.body.split(TOKEN_RE);
+  const chunks = bodyWithoutQuote.split(TOKEN_RE);
 
   for (const chunk of chunks) {
     if (!chunk) continue;
@@ -93,7 +108,7 @@ const parsedBody = computed<{ textSegments: TextSegment[]; attachments: Attachme
 
   const cleanText = rawTextChunks.join('').trim();
   const textSegments = cleanText ? splitTextMentions(cleanText) : [];
-  return { textSegments, attachments };
+  return { quote, textSegments, attachments };
 });
 
 watch(
@@ -169,29 +184,47 @@ function handleCopy(): void {
 
       <div class="flex items-end gap-[var(--space-1)]" :class="mine ? 'flex-row-reverse' : 'flex-row'">
         <div class="flex flex-col gap-[var(--space-1)]" :class="mine ? 'items-end' : 'items-start'">
-          <!-- 纯文本消息气泡（仅含正文时渲染彩色/白底气泡） -->
+          <!-- 引用块 + 纯文本消息气泡 -->
           <div
-            v-if="parsedBody.textSegments.length > 0"
-            class="rounded-[var(--radius-md)] px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] whitespace-pre-wrap break-words"
+            v-if="parsedBody.quote || parsedBody.textSegments.length > 0"
+            class="rounded-[var(--radius-md)] px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] whitespace-pre-wrap break-words space-y-1.5 transition-shadow"
             :class="[
               mine
                 ? 'bg-accent text-accent-ink shadow-sm'
                 : mentionsMe
                   ? 'bg-surface text-ink-1 border border-accent shadow-sm'
                   : 'bg-surface text-ink-1 border border-line shadow-sm',
+              highlighted ? 'ring-2 ring-accent ring-offset-2 ring-offset-canvas' : '',
             ]"
           >
-            <template v-for="(seg, idx) in parsedBody.textSegments" :key="idx">
-              <span
-                v-if="seg.isMention"
-                :class="
-                  mine
-                    ? 'font-semibold underline underline-offset-2'
-                    : 'rounded-[var(--radius-sm)] bg-accent-soft px-1 font-semibold text-accent'
-                "
-              >{{ seg.text }}</span>
-              <template v-else>{{ seg.text }}</template>
-            </template>
+            <button
+              v-if="parsedBody.quote"
+              type="button"
+              class="block w-full cursor-pointer rounded-[var(--radius-sm)] border-l-2 px-2 py-1 text-left text-[length:var(--text-xs)] transition-opacity hover:opacity-85"
+              :class="
+                mine
+                  ? 'border-accent-ink/70 bg-ink-1/15 text-accent-ink/90'
+                  : 'border-accent bg-canvas text-ink-2'
+              "
+              data-testid="chat-bubble-quote-block"
+              @click="emit('jumpToMessage', parsedBody.quote.id)"
+            >
+              <div class="font-semibold">{{ parsedBody.quote.sender }}</div>
+              <div class="truncate opacity-85">{{ parsedBody.quote.snippet }}</div>
+            </button>
+            <div v-if="parsedBody.textSegments.length > 0">
+              <template v-for="(seg, idx) in parsedBody.textSegments" :key="idx">
+                <span
+                  v-if="seg.isMention"
+                  :class="
+                    mine
+                      ? 'font-semibold underline underline-offset-2'
+                      : 'rounded-[var(--radius-sm)] bg-accent-soft px-1 font-semibold text-accent'
+                  "
+                >{{ seg.text }}</span>
+                <template v-else>{{ seg.text }}</template>
+              </template>
+            </div>
           </div>
 
           <!-- 独立图片与文件卡片（不套红色/气泡外框，直接清晰呈现） -->
@@ -255,6 +288,28 @@ function handleCopy(): void {
         <div
           class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
         >
+          <button
+            type="button"
+            class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-3 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+            title="引用回复"
+            aria-label="引用回复"
+            data-testid="chat-bubble-quote-btn"
+            @click="emit('quote')"
+          >
+            <Reply class="size-3.5" />
+          </button>
+          <button
+            v-if="canPin"
+            type="button"
+            class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] hover:bg-subtle cursor-pointer"
+            :class="pinned ? 'text-accent' : 'text-ink-3 hover:text-ink-1'"
+            :title="pinned ? '取消置顶消息' : '置顶此消息'"
+            :aria-label="pinned ? '取消置顶消息' : '置顶此消息'"
+            data-testid="chat-bubble-pin-btn"
+            @click="emit('pin')"
+          >
+            <Pin class="size-3.5" />
+          </button>
           <button
             type="button"
             class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-3 hover:bg-subtle hover:text-ink-1 cursor-pointer"

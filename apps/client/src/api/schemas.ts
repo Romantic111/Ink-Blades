@@ -430,11 +430,18 @@ export const plazaRepostSourceSchema = z.object({
 });
 export type PlazaRepostSource = z.infer<typeof plazaRepostSourceSchema>;
 
+export const plazaPostFlagSchema = z.object({
+  pinned: z.boolean().default(false),
+  featured: z.boolean().default(false),
+});
+export type PlazaPostFlag = z.infer<typeof plazaPostFlagSchema>;
+
 export const plazaMetaResponseSchema = z.object({
   topicsByPost: z.record(z.array(z.string())),
   repostCountByPost: z.record(z.number()),
   repostSourceByPost: z.record(plazaRepostSourceSchema),
   reportedPostIds: z.array(z.number()),
+  postFlagsByPost: z.record(plazaPostFlagSchema).default({}),
 });
 export type PlazaMetaResponse = z.infer<typeof plazaMetaResponseSchema>;
 
@@ -1000,3 +1007,333 @@ export const reviewResultsResponseSchema = z.object({
 });
 
 export const genericOkSchema = z.object({}).passthrough();
+
+/** 账号安全：登录设备会话条目 */
+export const accountSessionItemSchema = z.object({
+  digest: z.string(),
+  deviceLabel: z.string(),
+  platform: z.string(),
+  ip: z.string().default(''),
+  createdAt: z.number(),
+  lastSeenAt: z.number(),
+  expires: z.number(),
+  isCurrent: z.boolean(),
+});
+export type AccountSessionItem = z.infer<typeof accountSessionItemSchema>;
+
+export const accountSessionsResponseSchema = z.object({
+  sessions: z.array(accountSessionItemSchema),
+});
+
+export const changePasswordResponseSchema = z.object({
+  ok: z.boolean(),
+  revokedCount: z.number().default(0),
+});
+
+/** 会话置顶消息 & 历史检索 */
+export const chatPinItemSchema = z.object({
+  id: z.number(),
+  msgId: z.number(),
+  senderName: z.string(),
+  snippet: z.string(),
+  pinnedByName: z.string().default('成员'),
+  pinnedAt: z.number(),
+});
+export type ChatPinItem = z.infer<typeof chatPinItemSchema>;
+
+export const chatPinsResponseSchema = z.object({
+  pins: z.array(chatPinItemSchema),
+});
+
+export const chatSearchHitSchema = z.object({
+  id: z.number(),
+  uid: z.number(),
+  sender: z.string(),
+  hasAvatar: boolFlagSchema,
+  body: z.string(),
+  posted: z.number(),
+});
+export type ChatSearchHit = z.infer<typeof chatSearchHitSchema>;
+
+export const chatSearchResponseSchema = z.object({
+  results: z.array(chatSearchHitSchema),
+});
+
+/** 全站统一互动通知中心 */
+export const centerNotificationItemSchema = z.object({
+  id: z.number(),
+  sourceType: z.string(),
+  category: z.enum(['social', 'mention', 'friend', 'system']),
+  kind: z.string(),
+  title: z.string(),
+  actorName: z.string(),
+  actorUid: z.number().nullable().optional(),
+  snippet: z.string().default(''),
+  read: z.boolean(),
+  createdAt: z.number(),
+  linkTab: z.string().default(''),
+  linkTarget: z.string().default(''),
+});
+export type CenterNotificationItem = z.infer<typeof centerNotificationItemSchema>;
+
+export const centerNotificationCountsSchema = z.object({
+  totalUnread: z.number().default(0),
+  socialUnread: z.number().default(0),
+  mentionUnread: z.number().default(0),
+  friendUnread: z.number().default(0),
+  systemUnread: z.number().default(0),
+});
+export type CenterNotificationCounts = z.infer<typeof centerNotificationCountsSchema>;
+
+export const notificationCenterResponseSchema = z.object({
+  items: z.array(centerNotificationItemSchema),
+  counts: centerNotificationCountsSchema,
+});
+
+/** 全站统一搜索 */
+export const globalSearchResponseSchema = z.object({
+  users: z.array(
+    z.object({
+      uid: z.number(),
+      nickname: z.string(),
+      hasAvatar: boolFlagSchema,
+      level: z.number(),
+      role: z.string(),
+    })
+  ),
+  posts: z.array(
+    z.object({
+      id: z.number(),
+      scope: z.string(),
+      body: z.string(),
+      posted: z.number(),
+      uid: z.number(),
+      nickname: z.string(),
+      hasAvatar: boolFlagSchema,
+    })
+  ),
+  columns: z.array(
+    z.object({
+      id: z.number(),
+      title: z.string(),
+      description: z.string(),
+      uid: z.number(),
+      authorName: z.string(),
+      articleCount: z.number(),
+    })
+  ),
+  chat: z.array(
+    z.object({
+      scope: z.enum(['public', 'group', 'dm']),
+      targetId: z.number(),
+      targetLabel: z.string(),
+      id: z.number(),
+      uid: z.number(),
+      sender: z.string(),
+      body: z.string(),
+      posted: z.number(),
+    })
+  ),
+  works: z.array(
+    z.object({
+      id: z.number(),
+      title: z.string(),
+      generalName: z.string(),
+      faction: z.string(),
+      hp: z.string(),
+      skills: z.string(),
+      tags: z.string(),
+      seasonLabel: z.string(),
+      hasImage: z.boolean(),
+      imageUrl: z.string().nullable(),
+      authorUid: z.number(),
+      authorName: z.string(),
+    })
+  ),
+  filters: z.object({
+    topics: z.array(z.string()).default([]),
+    seasons: z.array(z.string()).default([]),
+  }),
+});
+export type GlobalSearchResponse = z.infer<typeof globalSearchResponseSchema>;
+
+/** 个人作品集 & 荣誉勋章 */
+export const portfolioMedalSchema = z.object({
+  id: z.number(),
+  code: z.string(),
+  label: z.string(),
+  tier: z.enum(['gold', 'silver', 'bronze', 'judge', 'featured', 'special']),
+  seasonName: z.string(),
+  reason: z.string(),
+  createdAt: z.number(),
+});
+export type PortfolioMedal = z.infer<typeof portfolioMedalSchema>;
+
+export const portfolioContestRecordSchema = z.object({
+  seasonName: z.string(),
+  teamName: z.string(),
+  operator: z.string(),
+  status: z.string(),
+  cash: z.number().default(0),
+});
+
+export const portfolioCardSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  generalName: z.string(),
+  faction: z.enum(['魏', '蜀', '吴', '群', '神', '晋']),
+  hp: z.string(),
+  skills: z.string(),
+  notes: z.string(),
+  tags: z.string(),
+  seasonLabel: z.string(),
+  hasImage: z.boolean(),
+  imageUrl: z.string().nullable(),
+  postId: z.number().nullable().optional(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+export type PortfolioCard = z.infer<typeof portfolioCardSchema>;
+
+export const portfolioResponseSchema = z.object({
+  owner: z.object({
+    uid: z.number(),
+    nickname: z.string(),
+    hasAvatar: z.boolean(),
+    role: z.string(),
+    level: z.number(),
+  }),
+  medals: z.array(portfolioMedalSchema),
+  contestHistory: z.array(portfolioContestRecordSchema),
+  cards: z.array(portfolioCardSchema),
+});
+export type PortfolioResponse = z.infer<typeof portfolioResponseSchema>;
+
+/** 多届赛事 & 历届档案馆 */
+export const contestSeasonSchema = z.object({
+  id: z.number(),
+  slug: z.string(),
+  name: z.string(),
+  subtitle: z.string(),
+  theme: z.string(),
+  status: z.enum(['upcoming', 'active', 'archived']),
+  startDate: z.string(),
+  endDate: z.string(),
+  championSummary: z.string(),
+  rulesSummary: z.string(),
+  archiveCount: z.number().default(0),
+});
+export type ContestSeason = z.infer<typeof contestSeasonSchema>;
+
+export const seasonsResponseSchema = z.object({
+  seasons: z.array(contestSeasonSchema),
+});
+
+export const contestArchiveEntrySchema = z.object({
+  id: z.number(),
+  rankLabel: z.string(),
+  awardTitle: z.string(),
+  authorName: z.string(),
+  authorUid: z.number().nullable().optional(),
+  workTitle: z.string(),
+  faction: z.string(),
+  summary: z.string(),
+  score: z.string(),
+  createdAt: z.number(),
+});
+export type ContestArchiveEntry = z.infer<typeof contestArchiveEntrySchema>;
+
+export const seasonArchivesResponseSchema = z.object({
+  season: contestSeasonSchema.omit({ archiveCount: true }),
+  entries: z.array(contestArchiveEntrySchema),
+});
+
+/** 全站公告与管理后台 */
+export const siteAnnouncementSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  body: z.string(),
+  level: z.enum(['info', 'warning', 'contest']),
+  authorName: z.string().default('Ink & Blades'),
+  createdAt: z.number(),
+  active: z.boolean().optional(),
+});
+export type SiteAnnouncement = z.infer<typeof siteAnnouncementSchema>;
+
+export const siteAnnouncementsResponseSchema = z.object({
+  announcements: z.array(siteAnnouncementSchema),
+});
+
+export const adminOverviewSchema = z.object({
+  pendingReports: z.number(),
+  totalUsers: z.number(),
+  mutedUsers: z.number(),
+  bannedUsers: z.number(),
+  activeAnnouncements: z.number(),
+  totalSeasons: z.number(),
+  totalMedals: z.number(),
+});
+export type AdminOverview = z.infer<typeof adminOverviewSchema>;
+
+export const adminReportItemSchema = z.object({
+  id: z.number(),
+  targetType: z.enum(['post', 'comment']),
+  targetId: z.number(),
+  reason: z.string(),
+  detail: z.string(),
+  status: z.enum(['pending', 'reviewed', 'dismissed']),
+  createdAt: z.number(),
+  reporterUid: z.number(),
+  reporterName: z.string(),
+  targetBody: z.string(),
+  authorUid: z.number().nullable().optional(),
+  authorName: z.string(),
+});
+export type AdminReportItem = z.infer<typeof adminReportItemSchema>;
+
+export const adminReportsResponseSchema = z.object({
+  reports: z.array(adminReportItemSchema),
+});
+
+export const adminPostItemSchema = z.object({
+  id: z.number(),
+  scope: z.string(),
+  body: z.string(),
+  posted: z.number(),
+  uid: z.number(),
+  authorName: z.string(),
+  pinned: z.boolean(),
+  featured: z.boolean(),
+  comments: z.number(),
+  likes: z.number(),
+});
+export type AdminPostItem = z.infer<typeof adminPostItemSchema>;
+
+export const adminPostsResponseSchema = z.object({
+  posts: z.array(adminPostItemSchema),
+});
+
+export const adminUserItemSchema = z.object({
+  uid: z.number(),
+  qq: z.string(),
+  nickname: z.string(),
+  isAdmin: z.boolean(),
+  level: z.number(),
+  mutedUntil: z.number(),
+  banned: z.boolean(),
+  modReason: z.string(),
+  medals: z.array(
+    z.object({
+      id: z.number(),
+      code: z.string(),
+      label: z.string(),
+      tier: z.string(),
+      seasonName: z.string(),
+    })
+  ),
+});
+export type AdminUserItem = z.infer<typeof adminUserItemSchema>;
+
+export const adminUsersResponseSchema = z.object({
+  users: z.array(adminUserItemSchema),
+});

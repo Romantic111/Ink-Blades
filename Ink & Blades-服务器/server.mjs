@@ -9,6 +9,7 @@ import { backfillGroupNumbers } from './group-chat.mjs';
 import { chatEnhancementsApi } from './chat-enhancements.mjs';
 import { plazaEnhancementsApi } from './plaza-enhancements.mjs';
 import { momentsApi } from './moments-api.mjs';
+import { checkModerationGuard, platformExpansionApi } from './platform-expansion.mjs';
 import { clientUpdaterApi, serveUnifiedWebUi } from './client-updater.mjs';
 import { startDaqiaoBot } from './ai-bot.mjs';
 
@@ -17,7 +18,7 @@ mkdirSync(directory, { recursive: true });
 const connection = new DatabaseSync(join(directory, 'competition.sqlite'));
 connection.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
 connection.exec('CREATE TABLE IF NOT EXISTS migration (name TEXT PRIMARY KEY);');
-for (const name of ['0000_review.sql','0001_registration.sql','0002_game.sql','0003_map_version.sql','0004_matches.sql','0005_action_rules.sql','0006_switch_tasks.sql','0007_platform.sql','0008_profile.sql','0009_field_actions.sql','0010_complete_rules.sql','0011_teams_social.sql','0012_recruitment.sql','0013_community_feed.sql','0014_social_community.sql','0015_group_chat.sql','0016_columns.sql','0017_chat_inbox.sql','0018_group_profile_contacts.sql','0019_chat_enhancements.sql','0020_plaza_enhancements.sql','0021_chat_attachments.sql','0022_game_round_automation.sql','0023_first_task_revision.sql','0024_question_revision.sql']) {
+for (const name of ['0000_review.sql','0001_registration.sql','0002_game.sql','0003_map_version.sql','0004_matches.sql','0005_action_rules.sql','0006_switch_tasks.sql','0007_platform.sql','0008_profile.sql','0009_field_actions.sql','0010_complete_rules.sql','0011_teams_social.sql','0012_recruitment.sql','0013_community_feed.sql','0014_social_community.sql','0015_group_chat.sql','0016_columns.sql','0017_chat_inbox.sql','0018_group_profile_contacts.sql','0019_chat_enhancements.sql','0020_plaza_enhancements.sql','0021_chat_attachments.sql','0022_game_round_automation.sql','0023_first_task_revision.sql','0024_question_revision.sql','0025_platform_expansion.sql']) {
   const content = readFileSync(new URL(name, import.meta.url),'utf8');
   connection.exec('BEGIN IMMEDIATE');
   try {
@@ -244,6 +245,16 @@ const server=createServer(async(incoming,outgoing)=>{
       method,headers:incoming.headers,
       ...(['GET','HEAD'].includes(method)?{}:{body:Readable.toWeb(incoming),duplex:'half'}),
     });
+    const modBlockRes = await checkModerationGuard(session, request, environment, url.pathname);
+    const isExpansionRoute =
+      url.pathname.startsWith('/api/account/') ||
+      url.pathname.startsWith('/api/notifications/center') ||
+      url.pathname === '/api/search' ||
+      url.pathname.startsWith('/api/portfolio') ||
+      url.pathname === '/api/seasons' ||
+      url.pathname.startsWith('/api/seasons/') ||
+      url.pathname === '/api/announcements' ||
+      url.pathname.startsWith('/api/admin/');
     const isSpecialRoute =
       url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/review') ||
@@ -252,7 +263,9 @@ const server=createServer(async(incoming,outgoing)=>{
       url.pathname === '/downloads' ||
       url.pathname.startsWith('/downloads/');
     const unifiedWebRes = isSpecialRoute ? null : await serveUnifiedWebUi(request, url);
-    const response = unifiedWebRes
+    const response = modBlockRes
+      ? modBlockRes
+      : unifiedWebRes
       ? unifiedWebRes
       : url.pathname === '/api/client/update' ||
           url.pathname === '/client-hot' ||
@@ -260,13 +273,15 @@ const server=createServer(async(incoming,outgoing)=>{
           url.pathname === '/downloads' ||
           url.pathname.startsWith('/downloads/')
         ? await clientUpdaterApi(request, url)
-        : url.pathname.startsWith('/api/chat/')
-          ? await chatEnhancementsApi(session, request, environment, url)
-          : url.pathname.startsWith('/api/plaza/')
-            ? await plazaEnhancementsApi(session, request, environment, url)
-            : url.pathname.startsWith('/api/moments/')
-              ? await momentsApi(session, request, environment, url)
-              : await site.fetch(request, environment);
+        : isExpansionRoute
+          ? await platformExpansionApi(session, request, environment, url)
+          : url.pathname.startsWith('/api/chat/')
+            ? await chatEnhancementsApi(session, request, environment, url)
+            : url.pathname.startsWith('/api/plaza/')
+              ? await plazaEnhancementsApi(session, request, environment, url)
+              : url.pathname.startsWith('/api/moments/')
+                ? await momentsApi(session, request, environment, url)
+                : await site.fetch(request, environment);
     writeResponseHeaders(outgoing, response.headers, corsHeaders);
     outgoing.statusCode = response.status;
     if(response.body)Readable.fromWeb(response.body).pipe(outgoing);

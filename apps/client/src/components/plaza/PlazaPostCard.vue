@@ -24,6 +24,8 @@ const props = defineProps<{
   repostCount?: number;
   repostSource?: PlazaRepostSource | null;
   reported?: boolean;
+  pinned?: boolean;
+  featured?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -107,6 +109,20 @@ async function handleDeletePost(): Promise<void> {
           <div class="flex items-center gap-1.5">
             <span class="truncate text-[length:var(--text-base)] font-semibold text-ink-1">
               {{ post.nickname }}
+            </span>
+            <span
+              v-if="pinned"
+              class="shrink-0 rounded-[var(--radius-sm)] bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink"
+              data-testid="plaza-post-pinned-badge"
+            >
+              置顶
+            </span>
+            <span
+              v-if="featured"
+              class="shrink-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent"
+              data-testid="plaza-post-featured-badge"
+            >
+              精选
             </span>
           </div>
           <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-3">

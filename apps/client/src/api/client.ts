@@ -1,11 +1,20 @@
 import { apiRequest } from '@/adapters/http';
 import {
+  accountSessionsResponseSchema,
+  adminOverviewSchema,
+  adminPostsResponseSchema,
+  adminReportsResponseSchema,
+  adminUsersResponseSchema,
   authResponseSchema,
   bindTopicsResponseSchema,
   bookmarkFeedResponseSchema,
   cancelRegistrationResponseSchema,
+  centerNotificationCountsSchema,
+  changePasswordResponseSchema,
   chatAttachmentResponseSchema,
   chatMetaResponseSchema,
+  chatPinsResponseSchema,
+  chatSearchResponseSchema,
   clientUpdateResponseSchema,
   chatStateResponseSchema,
   columnDetailResponseSchema,
@@ -24,6 +33,7 @@ import {
   friendsResponseSchema,
   gameStatusResponseSchema,
   genericOkSchema,
+  globalSearchResponseSchema,
   groupDetailResponseSchema,
   groupInvitationsResponseSchema,
   groupMessagesResponseSchema,
@@ -33,16 +43,21 @@ import {
   markNotificationsReadResponseSchema,
   mentionsResponseSchema,
   momentsSummaryResponseSchema,
+  notificationCenterResponseSchema,
   notificationCountSchema,
   notificationsResponseSchema,
   okResponseSchema,
   plazaMetaResponseSchema,
   plazaTopicsResponseSchema,
+  portfolioResponseSchema,
   publicChatResponseSchema,
   rankingsResponseSchema,
   readResponseSchema,
   recallResponseSchema,
   recruitmentResponseSchema,
+  seasonArchivesResponseSchema,
+  seasonsResponseSchema,
+  siteAnnouncementsResponseSchema,
   teamPublicationSchema,
   registrationStateSchema,
   reportResponseSchema,
@@ -888,6 +903,310 @@ export const platformApi = {
     return apiRequest('/api/platform/grant-judge', {
       method: 'POST',
       body: { qq },
+      schema: okResponseSchema,
+    });
+  },
+
+  // -------------------- 平台扩展能力（安全、聊天置顶/检索、通知中心、全局搜索、作品集、多届赛事、管理后台） --------------------
+
+  /** 修改当前账号密码 */
+  changePassword(payload: { currentPassword: string; newPassword: string; revokeOthers?: boolean }) {
+    return apiRequest('/api/account/password', {
+      method: 'POST',
+      body: payload,
+      schema: changePasswordResponseSchema,
+    });
+  },
+
+  /** 获取当前账号已登录设备列表 */
+  getAccountSessions() {
+    return apiRequest('/api/account/sessions', {
+      method: 'GET',
+      schema: accountSessionsResponseSchema,
+    });
+  },
+
+  /** 下线指定设备或其他全部设备 */
+  revokeAccountSession(payload: { digest?: string; others?: boolean }) {
+    return apiRequest('/api/account/sessions/revoke', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  /** 读取当前会话置顶消息 */
+  getChatPins(scope: 'public' | 'group' | 'dm', target?: number) {
+    const qs = new URLSearchParams({ scope });
+    if (target !== undefined) qs.set('target', String(target));
+    return apiRequest(`/api/chat/pins?${qs.toString()}`, {
+      method: 'GET',
+      schema: chatPinsResponseSchema,
+    });
+  },
+
+  /** 置顶或取消置顶聊天消息 */
+  toggleChatPin(payload: { scope: 'public' | 'group' | 'dm'; target?: number; msgId: number; action: 'pin' | 'unpin' }) {
+    return apiRequest('/api/chat/pin', {
+      method: 'POST',
+      body: payload,
+      schema: chatPinsResponseSchema,
+    });
+  },
+
+  /** 会话内消息、图片与文件检索 */
+  searchChatHistory(params: { scope: 'public' | 'group' | 'dm'; target?: number; q?: string; kind?: 'all' | 'image' | 'file' }) {
+    const qs = new URLSearchParams({ scope: params.scope });
+    if (params.target !== undefined) qs.set('target', String(params.target));
+    if (params.q?.trim()) qs.set('q', params.q.trim());
+    if (params.kind) qs.set('kind', params.kind);
+    return apiRequest(`/api/chat/search?${qs.toString()}`, {
+      method: 'GET',
+      schema: chatSearchResponseSchema,
+    });
+  },
+
+  /** 获取全站统一互动通知中心 */
+  getNotificationCenter(filter: 'all' | 'social' | 'mention' | 'friend' | 'system' = 'all') {
+    return apiRequest(`/api/notifications/center?filter=${encodeURIComponent(filter)}`, {
+      method: 'GET',
+      schema: notificationCenterResponseSchema,
+    });
+  },
+
+  /** 标记统一通知中心已读 */
+  markNotificationCenterRead(payload: {
+    category?: 'all' | 'social' | 'mention' | 'friend' | 'system';
+    sourceType?: string;
+    id?: number;
+  }) {
+    return apiRequest('/api/notifications/center/read', {
+      method: 'POST',
+      body: payload,
+      schema: notificationCenterResponseSchema.extend({
+        ok: okResponseSchema.shape.ok,
+        counts: centerNotificationCountsSchema,
+      }),
+    });
+  },
+
+  /** 全站统一搜索（用户 / 帖子 / 专栏 / 聊天 / 作品） */
+  globalSearch(params: {
+    q?: string;
+    type?: 'all' | 'users' | 'posts' | 'columns' | 'chat' | 'works';
+    topic?: string;
+    faction?: string;
+    season?: string;
+  }) {
+    const qs = new URLSearchParams();
+    if (params.q?.trim()) qs.set('q', params.q.trim());
+    if (params.type) qs.set('type', params.type);
+    if (params.topic) qs.set('topic', params.topic);
+    if (params.faction) qs.set('faction', params.faction);
+    if (params.season) qs.set('season', params.season);
+    return apiRequest(`/api/search?${qs.toString()}`, {
+      method: 'GET',
+      schema: globalSearchResponseSchema,
+    });
+  },
+
+  /** 获取个人作品集、荣誉勋章与参赛履历 */
+  getPortfolio(uid?: number) {
+    const qs = uid !== undefined ? `?uid=${encodeURIComponent(String(uid))}` : '';
+    return apiRequest(`/api/portfolio${qs}`, {
+      method: 'GET',
+      schema: portfolioResponseSchema,
+    });
+  },
+
+  /** 保存（新增或编辑）DIY 武将作品卡 */
+  savePortfolioCard(payload: {
+    id?: number;
+    title: string;
+    generalName: string;
+    faction: '魏' | '蜀' | '吴' | '群' | '神' | '晋';
+    hp: string;
+    skills: string;
+    notes?: string;
+    tags?: string;
+    seasonLabel?: string;
+    image?: string | null;
+  }) {
+    return apiRequest('/api/portfolio/cards', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  /** 删除 DIY 武将作品卡 */
+  deletePortfolioCard(id: number) {
+    return apiRequest('/api/portfolio/cards/delete', {
+      method: 'POST',
+      body: { id },
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 获取多届赛事列表 */
+  getSeasons() {
+    return apiRequest('/api/seasons', {
+      method: 'GET',
+      schema: seasonsResponseSchema,
+    });
+  },
+
+  /** 获取指定届次赛事档案馆获奖作品 */
+  getSeasonArchives(seasonId: number) {
+    return apiRequest(`/api/seasons/${encodeURIComponent(String(seasonId))}/archives`, {
+      method: 'GET',
+      schema: seasonArchivesResponseSchema,
+    });
+  },
+
+  /** 获取全站有效公告 */
+  getSiteAnnouncements() {
+    return apiRequest('/api/announcements', {
+      method: 'GET',
+      schema: siteAnnouncementsResponseSchema,
+    });
+  },
+
+  /** 管理员：数据概览 */
+  getAdminOverview() {
+    return apiRequest('/api/admin/overview', {
+      method: 'GET',
+      schema: adminOverviewSchema,
+    });
+  },
+
+  /** 管理员：举报工单列表与处理 */
+  getAdminReports(status: 'pending' | 'reviewed' | 'dismissed' | 'all' = 'pending') {
+    return apiRequest(`/api/admin/reports?status=${encodeURIComponent(status)}`, {
+      method: 'GET',
+      schema: adminReportsResponseSchema,
+    });
+  },
+
+  resolveAdminReport(payload: { id: number; action: 'dismiss' | 'reviewed' | 'delete_target' }) {
+    return apiRequest('/api/admin/reports/resolve', {
+      method: 'POST',
+      body: payload,
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 管理员：帖子列表与置顶/加精/删除 */
+  getAdminPosts(q = '') {
+    const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+    return apiRequest(`/api/admin/posts${qs}`, {
+      method: 'GET',
+      schema: adminPostsResponseSchema,
+    });
+  },
+
+  moderateAdminPost(payload: { postId: number; action: 'pin' | 'unpin' | 'feature' | 'unfeature' | 'delete' }) {
+    return apiRequest('/api/admin/posts/moderate', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  /** 管理员：用户管控与勋章授勋 */
+  getAdminUsers(q = '') {
+    const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+    return apiRequest(`/api/admin/users${qs}`, {
+      method: 'GET',
+      schema: adminUsersResponseSchema,
+    });
+  },
+
+  moderateAdminUser(payload: { uid: number; action: 'mute' | 'unmute' | 'ban' | 'unban'; hours?: number; reason?: string }) {
+    return apiRequest('/api/admin/users/moderate', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  grantAdminMedal(payload: { uid: number; label: string; tier: 'gold' | 'silver' | 'bronze' | 'judge' | 'featured' | 'special'; seasonName?: string; reason?: string; code?: string }) {
+    return apiRequest('/api/admin/medals/grant', {
+      method: 'POST',
+      body: payload,
+      schema: okResponseSchema,
+    });
+  },
+
+  revokeAdminMedal(id: number) {
+    return apiRequest('/api/admin/medals/revoke', {
+      method: 'POST',
+      body: { id },
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 管理员：全站公告管理 */
+  getAdminAnnouncements() {
+    return apiRequest('/api/admin/announcements', {
+      method: 'GET',
+      schema: siteAnnouncementsResponseSchema,
+    });
+  },
+
+  createAdminAnnouncement(payload: { title: string; body: string; level: 'info' | 'warning' | 'contest' }) {
+    return apiRequest('/api/admin/announcements', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  toggleAdminAnnouncement(id: number) {
+    return apiRequest('/api/admin/announcements/toggle', {
+      method: 'POST',
+      body: { id },
+      schema: genericOkSchema,
+    });
+  },
+
+  deleteAdminAnnouncement(id: number) {
+    return apiRequest('/api/admin/announcements/delete', {
+      method: 'POST',
+      body: { id },
+      schema: okResponseSchema,
+    });
+  },
+
+  /** 管理员：多届赛事与归档管理 */
+  createAdminSeason(payload: { name: string; subtitle?: string; theme?: string; status: 'upcoming' | 'active' | 'archived'; startDate?: string; endDate?: string; championSummary?: string; rulesSummary?: string }) {
+    return apiRequest('/api/admin/seasons/create', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  updateAdminSeason(payload: { id: number; name?: string; status?: 'upcoming' | 'active' | 'archived'; championSummary?: string; rulesSummary?: string }) {
+    return apiRequest('/api/admin/seasons/update', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  addAdminArchiveEntry(payload: { seasonId: number; rankLabel: string; awardTitle: string; authorName: string; authorUid?: number; workTitle: string; faction: string; summary?: string; score?: string }) {
+    return apiRequest('/api/admin/seasons/archive-entry', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
+  deleteAdminArchiveEntry(id: number) {
+    return apiRequest('/api/admin/seasons/archive-entry/delete', {
+      method: 'POST',
+      body: { id },
       schema: okResponseSchema,
     });
   },

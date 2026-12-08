@@ -1,0 +1,832 @@
+<script setup lang="ts">
+/**
+ * 站内管理后台主面板：举报处理、帖子置顶加精删帖、用户禁言封禁授勋、全站公告与多届赛事档案维护
+ */
+import { onMounted, ref, watch } from 'vue';
+import {
+  Award,
+  Ban,
+  Check,
+  Flame,
+  Megaphone,
+  Pin,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-vue-next';
+import { platformApi } from '@/api/client';
+import type {
+  AdminOverview,
+  AdminPostItem,
+  AdminReportItem,
+  AdminUserItem,
+  ContestArchiveEntry,
+  ContestSeason,
+  SiteAnnouncement,
+} from '@/api/schemas';
+import AppBadge from '@/components/ui/AppBadge.vue';
+import AppButton from '@/components/ui/AppButton.vue';
+import type { AdminSection } from './AdminSidebar.vue';
+
+const props = defineProps<{
+  section: AdminSection;
+}>();
+
+const emit = defineEmits<{
+  'update:section': [value: AdminSection];
+  announcementsChanged: [];
+}>();
+
+const overview = ref<AdminOverview | null>(null);
+const reports = ref<AdminReportItem[]>([]);
+const reportStatus = ref<'pending' | 'reviewed' | 'dismissed' | 'all'>('pending');
+const posts = ref<AdminPostItem[]>([]);
+const postQuery = ref('');
+const users = ref<AdminUserItem[]>([]);
+const userQuery = ref('');
+const announcements = ref<SiteAnnouncement[]>([]);
+const seasons = ref<ContestSeason[]>([]);
+const selectedSeasonId = ref<number | null>(null);
+const seasonEntries = ref<ContestArchiveEntry[]>([]);
+
+const loading = ref(false);
+const notice = ref('');
+
+// 公告表单
+const annTitle = ref('');
+const annBody = ref('');
+const annLevel = ref<'info' | 'warning' | 'contest'>('info');
+
+// 授勋表单弹窗
+const medalTarget = ref<AdminUserItem | null>(null);
+const medalLabel = ref('冠军选手');
+const medalTier = ref<'gold' | 'silver' | 'bronze' | 'judge' | 'featured' | 'special'>('gold');
+const medalSeason = ref('第一届 · 三角D行动');
+const medalReason = ref('');
+
+// 禁言表单
+const muteReason = ref('请遵守社区交流规范');
+const muteHours = ref(24);
+
+// 新建赛事表单
+const seasonName = ref('');
+const seasonSubtitle = ref('');
+const seasonTheme = ref('');
+const seasonStatus = ref<'upcoming' | 'active' | 'archived'>('upcoming');
+const seasonStartDate = ref('');
+const seasonEndDate = ref('');
+
+// 归档获奖作品表单
+const arcRank = ref('冠军');
+const arcAward = ref('一等奖');
+const arcAuthorName = ref('');
+const arcAuthorUid = ref('');
+const arcWorkTitle = ref('');
+const arcFaction = ref('群');
+const arcScore = ref('');
+const arcSummary = ref('');
+
+const mobileTabs: Array<{ key: AdminSection; label: string }> = [
+  { key: 'reports', label: '举报' },
+  { key: 'posts', label: '帖子' },
+  { key: 'users', label: '用户' },
+  { key: 'announcements', label: '公告' },
+  { key: 'seasons', label: '赛事' },
+];
+
+async function loadOverview(): Promise<void> {
+  overview.value = await platformApi.getAdminOverview();
+}
+
+async function loadReports(): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await platformApi.getAdminReports(reportStatus.value);
+    reports.value = res.reports;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadPosts(): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await platformApi.getAdminPosts(postQuery.value);
+    posts.value = res.posts;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadUsers(): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await platformApi.getAdminUsers(userQuery.value);
+    users.value = res.users;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadAnnouncements(): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await platformApi.getAdminAnnouncements();
+    announcements.value = res.announcements;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadSeasons(): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await platformApi.getSeasons();
+    seasons.value = res.seasons;
+    if (!selectedSeasonId.value || !res.seasons.some((s) => s.id === selectedSeasonId.value)) {
+      selectedSeasonId.value = res.seasons[0]?.id ?? null;
+    }
+    if (selectedSeasonId.value) {
+      const arc = await platformApi.getSeasonArchives(selectedSeasonId.value);
+      seasonEntries.value = arc.entries;
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadCurrentTab(): Promise<void> {
+  notice.value = '';
+  await loadOverview().catch(() => {});
+  if (props.section === 'reports') await loadReports();
+  else if (props.section === 'posts') await loadPosts();
+  else if (props.section === 'users') await loadUsers();
+  else if (props.section === 'announcements') await loadAnnouncements();
+  else await loadSeasons();
+}
+
+async function handleResolveReport(id: number, action: 'dismiss' | 'reviewed' | 'delete_target'): Promise<void> {
+  await platformApi.resolveAdminReport({ id, action });
+  notice.value = action === 'delete_target' ? '已删除违规内容并标记工单完成' : '工单状态已更新';
+  await Promise.all([loadOverview(), loadReports()]);
+}
+
+async function handleModeratePost(postId: number, action: 'pin' | 'unpin' | 'feature' | 'unfeature' | 'delete'): Promise<void> {
+  await platformApi.moderateAdminPost({ postId, action });
+  notice.value = action === 'delete' ? '动态已删除' : '帖子标记已更新';
+  await loadPosts();
+}
+
+async function handleModerateUser(uid: number, action: 'mute' | 'unmute' | 'ban' | 'unban'): Promise<void> {
+  await platformApi.moderateAdminUser({
+    uid,
+    action,
+    hours: muteHours.value,
+    reason: muteReason.value.trim(),
+  });
+  notice.value = '用户状态已更新';
+  await Promise.all([loadOverview(), loadUsers()]);
+}
+
+async function handleGrantMedal(): Promise<void> {
+  if (!medalTarget.value || !medalLabel.value.trim()) return;
+  await platformApi.grantAdminMedal({
+    uid: medalTarget.value.uid,
+    label: medalLabel.value.trim(),
+    tier: medalTier.value,
+    seasonName: medalSeason.value.trim() || '第一届 · 三角D行动',
+    reason: medalReason.value.trim(),
+  });
+  notice.value = `已向 ${medalTarget.value.nickname} 颁发勋章「${medalLabel.value.trim()}」`;
+  medalTarget.value = null;
+  medalReason.value = '';
+  await Promise.all([loadOverview(), loadUsers()]);
+}
+
+async function handleRevokeMedal(id: number): Promise<void> {
+  await platformApi.revokeAdminMedal(id);
+  notice.value = '勋章已收回';
+  await Promise.all([loadOverview(), loadUsers()]);
+}
+
+async function handleCreateAnnouncement(): Promise<void> {
+  if (!annTitle.value.trim() || !annBody.value.trim()) return;
+  await platformApi.createAdminAnnouncement({
+    title: annTitle.value.trim(),
+    body: annBody.value.trim(),
+    level: annLevel.value,
+  });
+  annTitle.value = '';
+  annBody.value = '';
+  notice.value = '全站公告已发布上线';
+  emit('announcementsChanged');
+  await Promise.all([loadOverview(), loadAnnouncements()]);
+}
+
+async function handleToggleAnnouncement(id: number): Promise<void> {
+  await platformApi.toggleAdminAnnouncement(id);
+  emit('announcementsChanged');
+  await Promise.all([loadOverview(), loadAnnouncements()]);
+}
+
+async function handleDeleteAnnouncement(id: number): Promise<void> {
+  await platformApi.deleteAdminAnnouncement(id);
+  emit('announcementsChanged');
+  await Promise.all([loadOverview(), loadAnnouncements()]);
+}
+
+async function handleCreateSeason(): Promise<void> {
+  if (!seasonName.value.trim()) return;
+  await platformApi.createAdminSeason({
+    name: seasonName.value.trim(),
+    subtitle: seasonSubtitle.value.trim(),
+    theme: seasonTheme.value.trim(),
+    status: seasonStatus.value,
+    startDate: seasonStartDate.value.trim(),
+    endDate: seasonEndDate.value.trim(),
+  });
+  seasonName.value = '';
+  seasonSubtitle.value = '';
+  seasonTheme.value = '';
+  notice.value = '新届赛事已创建';
+  await Promise.all([loadOverview(), loadSeasons()]);
+}
+
+async function handleUpdateSeasonStatus(id: number, status: 'upcoming' | 'active' | 'archived'): Promise<void> {
+  await platformApi.updateAdminSeason({ id, status });
+  notice.value = '赛事状态已切换';
+  await loadSeasons();
+}
+
+async function handleAddArchiveEntry(): Promise<void> {
+  if (!selectedSeasonId.value || !arcAuthorName.value.trim() || !arcWorkTitle.value.trim()) return;
+  await platformApi.addAdminArchiveEntry({
+    seasonId: selectedSeasonId.value,
+    rankLabel: arcRank.value.trim() || '优秀奖',
+    awardTitle: arcAward.value.trim() || '获奖作品',
+    authorName: arcAuthorName.value.trim(),
+    ...(arcAuthorUid.value.trim() ? { authorUid: Number(arcAuthorUid.value.trim()) } : {}),
+    workTitle: arcWorkTitle.value.trim(),
+    faction: arcFaction.value,
+    score: arcScore.value.trim(),
+    summary: arcSummary.value.trim(),
+  });
+  arcAuthorName.value = '';
+  arcAuthorUid.value = '';
+  arcWorkTitle.value = '';
+  arcScore.value = '';
+  arcSummary.value = '';
+  notice.value = '已录入获奖作品档案';
+  await loadSeasons();
+}
+
+async function handleDeleteArchiveEntry(id: number): Promise<void> {
+  await platformApi.deleteAdminArchiveEntry(id);
+  await loadSeasons();
+}
+
+watch(
+  () => props.section,
+  () => {
+    void loadCurrentTab();
+  }
+);
+
+watch(
+  () => reportStatus.value,
+  () => {
+    if (props.section === 'reports') void loadReports();
+  }
+);
+
+watch(
+  () => selectedSeasonId.value,
+  async (id) => {
+    if (id && props.section === 'seasons') {
+      const arc = await platformApi.getSeasonArchives(id);
+      seasonEntries.value = arc.entries;
+    }
+  }
+);
+
+onMounted(() => {
+  void loadCurrentTab();
+});
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col bg-canvas" data-testid="admin-console-panel">
+    <!-- 顶部栏与状态总览 -->
+    <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
+      <div class="flex items-center gap-2">
+        <ShieldAlert class="size-4 text-accent" />
+        <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">站内管理后台</h2>
+      </div>
+      <AppButton variant="ghost" size="sm" :loading="loading" @click="loadCurrentTab">
+        <RefreshCw class="size-4" />
+        <span>刷新</span>
+      </AppButton>
+    </div>
+
+    <!-- 移动端分区条 -->
+    <div class="flex md:hidden shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-[var(--space-2)] py-2">
+      <button
+        v-for="tab in mobileTabs"
+        :key="tab.key"
+        type="button"
+        class="shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium"
+        :class="section === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
+        @click="emit('update:section', tab.key)"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
+
+    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
+      <div class="mx-auto max-w-4xl space-y-[var(--space-3)]">
+        <!-- 总览条 -->
+        <div v-if="overview" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 text-center">
+            <div class="text-[length:var(--text-lg)] font-bold text-accent">{{ overview.pendingReports }}</div>
+            <div class="text-[11px] text-ink-3">待审举报</div>
+          </div>
+          <div class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 text-center">
+            <div class="text-[length:var(--text-lg)] font-bold text-ink-1">{{ overview.totalUsers }}</div>
+            <div class="text-[11px] text-ink-3">注册用户</div>
+          </div>
+          <div class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 text-center">
+            <div class="text-[length:var(--text-lg)] font-bold text-ink-1">{{ overview.mutedUsers }} / {{ overview.bannedUsers }}</div>
+            <div class="text-[11px] text-ink-3">禁言 / 封禁</div>
+          </div>
+          <div class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 text-center">
+            <div class="text-[length:var(--text-lg)] font-bold text-ink-1">{{ overview.activeAnnouncements }}</div>
+            <div class="text-[11px] text-ink-3">展示中公告</div>
+          </div>
+        </div>
+
+        <p v-if="notice" class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-1.5 text-[length:var(--text-xs)] text-accent">
+          {{ notice }}
+        </p>
+
+        <!-- 1. 举报工单 -->
+        <section v-if="section === 'reports'" class="space-y-2" data-testid="admin-reports-section">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="m-0 text-[length:var(--text-sm)] font-semibold text-ink-1">举报处理队列</h3>
+            <select
+              v-model="reportStatus"
+              aria-label="筛选工单状态"
+              class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
+            >
+              <option value="pending">待处理</option>
+              <option value="reviewed">已处置</option>
+              <option value="dismissed">已驳回</option>
+              <option value="all">全部记录</option>
+            </select>
+          </div>
+
+          <p v-if="!reports.length" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
+            当前分类下暂无举报工单
+          </p>
+
+          <div v-else class="space-y-2">
+            <article
+              v-for="rep in reports"
+              :key="rep.id"
+              class="space-y-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]"
+              :data-testid="`admin-report-item-${rep.id}`"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
+                  <AppBadge variant="accent" :label="rep.targetType === 'post' ? '帖子举报' : '评论举报'" />
+                  <span class="font-semibold text-ink-1">{{ rep.reason }}</span>
+                  <span class="text-ink-3">举报人：{{ rep.reporterName }}</span>
+                </div>
+                <AppBadge :variant="rep.status === 'pending' ? 'accent' : 'neutral'" :label="rep.status" />
+              </div>
+
+              <div class="rounded-[var(--radius-sm)] bg-canvas p-2 text-[length:var(--text-xs)] text-ink-1">
+                <div class="text-ink-3">原作者：{{ rep.authorName }}</div>
+                <div class="mt-0.5 whitespace-pre-wrap">{{ rep.targetBody }}</div>
+              </div>
+              <p v-if="rep.detail" class="m-0 text-[length:var(--text-xs)] text-ink-2">
+                补充说明：{{ rep.detail }}
+              </p>
+
+              <div v-if="rep.status === 'pending'" class="flex flex-wrap justify-end gap-1.5">
+                <AppButton variant="ghost" size="sm" @click="handleResolveReport(rep.id, 'dismiss')">
+                  驳回
+                </AppButton>
+                <AppButton variant="secondary" size="sm" @click="handleResolveReport(rep.id, 'reviewed')">
+                  仅标记已读
+                </AppButton>
+                <AppButton
+                  variant="danger"
+                  size="sm"
+                  :data-testid="`admin-report-delete-${rep.id}`"
+                  @click="handleResolveReport(rep.id, 'delete_target')"
+                >
+                  <Trash2 class="size-3.5" />
+                  <span>删除违规内容</span>
+                </AppButton>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 2. 帖子管控 -->
+        <section v-else-if="section === 'posts'" class="space-y-2" data-testid="admin-posts-section">
+          <form class="flex gap-2" @submit.prevent="loadPosts">
+            <label class="relative flex-1">
+              <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+              <input
+                v-model="postQuery"
+                type="search"
+                placeholder="按帖子内容或作者搜索..."
+                class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-surface pl-8 pr-3 text-[length:var(--text-sm)] text-ink-1"
+              />
+            </label>
+            <AppButton type="submit" size="sm">检索</AppButton>
+          </form>
+
+          <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+            <div
+              v-for="p in posts"
+              :key="p.id"
+              class="flex flex-wrap items-center justify-between gap-3 p-[var(--space-2)]"
+              :data-testid="`admin-post-row-${p.id}`"
+            >
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
+                  <span class="font-semibold text-ink-1">{{ p.authorName }}</span>
+                  <AppBadge :variant="p.scope === 'blog' ? 'accent' : 'neutral'" :label="p.scope === 'blog' ? '公开广场' : '好友'" />
+                  <AppBadge v-if="p.pinned" variant="accent" label="已置顶" />
+                  <AppBadge v-if="p.featured" variant="accent" label="精选" />
+                </div>
+                <p class="m-0 line-clamp-2 text-[length:var(--text-xs)] text-ink-2">{{ p.body }}</p>
+              </div>
+
+              <div class="flex shrink-0 flex-wrap items-center gap-1">
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  :data-testid="`admin-post-pin-${p.id}`"
+                  @click="handleModeratePost(p.id, p.pinned ? 'unpin' : 'pin')"
+                >
+                  <Pin class="size-3.5" />
+                  <span>{{ p.pinned ? '取消置顶' : '置顶' }}</span>
+                </AppButton>
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  :data-testid="`admin-post-feature-${p.id}`"
+                  @click="handleModeratePost(p.id, p.featured ? 'unfeature' : 'feature')"
+                >
+                  <Flame class="size-3.5" />
+                  <span>{{ p.featured ? '取消精选' : '加精' }}</span>
+                </AppButton>
+                <AppButton variant="danger" size="sm" @click="handleModeratePost(p.id, 'delete')">
+                  删除
+                </AppButton>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 用户管控与授勋 -->
+        <section v-else-if="section === 'users'" class="space-y-2" data-testid="admin-users-section">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-surface p-2.5">
+            <form class="flex flex-1 gap-2" @submit.prevent="loadUsers">
+              <input
+                v-model="userQuery"
+                type="search"
+                placeholder="搜昵称 / UID / QQ..."
+                class="h-8 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1"
+              />
+              <AppButton type="submit" size="sm">筛选</AppButton>
+            </form>
+            <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-2">
+              <span>禁言时长(小时):</span>
+              <input
+                v-model.number="muteHours"
+                type="number"
+                min="1"
+                max="720"
+                class="h-8 w-16 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-center text-ink-1"
+              />
+            </div>
+          </div>
+
+          <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+            <div
+              v-for="u in users"
+              :key="u.uid"
+              class="flex flex-wrap items-center justify-between gap-3 p-[var(--space-2)]"
+              :data-testid="`admin-user-row-${u.uid}`"
+            >
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[length:var(--text-sm)] font-semibold text-ink-1">{{ u.nickname }}</span>
+                  <AppBadge variant="neutral" :label="`UID #${u.uid}`" />
+                  <AppBadge v-if="u.isAdmin" variant="accent" label="主办管理员" />
+                  <AppBadge v-if="u.banned" variant="accent" label="已封禁" />
+                  <AppBadge v-else-if="u.mutedUntil > Date.now()" variant="accent" label="禁言中" />
+                </div>
+                <div v-if="u.medals.length" class="flex flex-wrap gap-1">
+                  <span
+                    v-for="m in u.medals"
+                    :key="m.id"
+                    class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-1.5 py-0.5 text-[11px] text-ink-2"
+                  >
+                    <span>{{ m.label }}</span>
+                    <button
+                      type="button"
+                      class="cursor-pointer text-ink-3 hover:text-accent"
+                      title="收回勋章"
+                      @click="handleRevokeMedal(m.id)"
+                    >
+                      ×
+                    </button>
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex shrink-0 flex-wrap items-center gap-1">
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  :data-testid="`admin-grant-medal-btn-${u.uid}`"
+                  @click="medalTarget = u"
+                >
+                  <Award class="size-3.5" />
+                  <span>授勋</span>
+                </AppButton>
+                <template v-if="!u.isAdmin">
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    :data-testid="`admin-mute-user-btn-${u.uid}`"
+                    @click="handleModerateUser(u.uid, u.mutedUntil > Date.now() ? 'unmute' : 'mute')"
+                  >
+                    {{ u.mutedUntil > Date.now() ? '解除禁言' : '禁言' }}
+                  </AppButton>
+                  <AppButton
+                    :variant="u.banned ? 'secondary' : 'danger'"
+                    size="sm"
+                    @click="handleModerateUser(u.uid, u.banned ? 'unban' : 'ban')"
+                  >
+                    <Ban class="size-3.5" />
+                    <span>{{ u.banned ? '解封' : '封禁' }}</span>
+                  </AppButton>
+                </template>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. 全站公告管理 -->
+        <section v-else-if="section === 'announcements'" class="space-y-3" data-testid="admin-announcements-section">
+          <form
+            class="space-y-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]"
+            @submit.prevent="handleCreateAnnouncement"
+          >
+            <div class="flex items-center gap-1.5 text-[length:var(--text-sm)] font-semibold text-ink-1">
+              <Megaphone class="size-4 text-accent" />
+              <span>发布全站顶部公告</span>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-[1fr_140px]">
+              <input
+                v-model="annTitle"
+                type="text"
+                maxlength="60"
+                placeholder="公告标题（如：第二届赛事规则征集开启）"
+                data-testid="admin-ann-title-input"
+                class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+              />
+              <select
+                v-model="annLevel"
+                class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-sm)] text-ink-1"
+              >
+                <option value="info">常规通知</option>
+                <option value="contest">赛事播报</option>
+                <option value="warning">重要提醒</option>
+              </select>
+            </div>
+            <textarea
+              v-model="annBody"
+              rows="2"
+              maxlength="300"
+              placeholder="公告正文内容..."
+              data-testid="admin-ann-body-input"
+              class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
+            />
+            <div class="flex justify-end">
+              <AppButton type="submit" size="sm" data-testid="admin-ann-publish-btn">
+                <Plus class="size-3.5" />
+                <span>立即发布</span>
+              </AppButton>
+            </div>
+          </form>
+
+          <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+            <div
+              v-for="a in announcements"
+              :key="a.id"
+              class="flex flex-wrap items-center justify-between gap-2 p-[var(--space-2)]"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-semibold text-[length:var(--text-sm)] text-ink-1">{{ a.title }}</span>
+                  <AppBadge :variant="a.active ? 'accent' : 'neutral'" :label="a.active ? '展示中' : '已下线'" />
+                </div>
+                <p class="m-0 mt-0.5 text-[length:var(--text-xs)] text-ink-2">{{ a.body }}</p>
+              </div>
+              <div class="flex shrink-0 items-center gap-1">
+                <AppButton variant="secondary" size="sm" @click="handleToggleAnnouncement(a.id)">
+                  {{ a.active ? '下线' : '上线' }}
+                </AppButton>
+                <AppButton variant="ghost" size="sm" @click="handleDeleteAnnouncement(a.id)">
+                  <Trash2 class="size-3.5" />
+                </AppButton>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. 多届赛事与档案馆维护 -->
+        <section v-else class="space-y-3" data-testid="admin-seasons-section">
+          <form
+            class="space-y-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]"
+            @submit.prevent="handleCreateSeason"
+          >
+            <div class="text-[length:var(--text-sm)] font-semibold text-ink-1">新建赛事届次</div>
+            <div class="grid gap-2 sm:grid-cols-3">
+              <input
+                v-model="seasonName"
+                type="text"
+                placeholder="赛事名称（如：第二届 · 墨刃杯）"
+                data-testid="admin-season-name-input"
+                class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1"
+              />
+              <input
+                v-model="seasonSubtitle"
+                type="text"
+                placeholder="副标题"
+                class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1"
+              />
+              <select
+                v-model="seasonStatus"
+                class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1"
+              >
+                <option value="upcoming">筹备中</option>
+                <option value="active">进行中</option>
+                <option value="archived">已归档</option>
+              </select>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-3">
+              <input
+                v-model="seasonStartDate"
+                type="text"
+                placeholder="开始日期 2027-01-01"
+                class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1"
+              />
+              <input
+                v-model="seasonEndDate"
+                type="text"
+                placeholder="结束日期 2027-01-20"
+                class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1"
+              />
+              <input
+                v-model="seasonTheme"
+                type="text"
+                placeholder="主题简介"
+                class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1"
+              />
+            </div>
+            <div class="flex justify-end">
+              <AppButton type="submit" size="sm" data-testid="admin-season-create-btn">创建届次</AppButton>
+            </div>
+          </form>
+
+          <!-- 录入归档获奖作品 -->
+          <div class="space-y-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[length:var(--text-sm)] font-semibold text-ink-1">历届归档获奖作品维护</span>
+              <select
+                v-model="selectedSeasonId"
+                class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1"
+              >
+                <option v-for="s in seasons" :key="s.id" :value="s.id">{{ s.name }}</option>
+              </select>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5" v-if="selectedSeasonId">
+              <span class="text-[11px] text-ink-3">切换届次状态：</span>
+              <AppButton variant="ghost" size="sm" @click="handleUpdateSeasonStatus(selectedSeasonId, 'active')">设为进行中</AppButton>
+              <AppButton variant="ghost" size="sm" @click="handleUpdateSeasonStatus(selectedSeasonId, 'upcoming')">设为筹备中</AppButton>
+              <AppButton variant="ghost" size="sm" @click="handleUpdateSeasonStatus(selectedSeasonId, 'archived')">归档封存</AppButton>
+            </div>
+
+            <form class="grid gap-2 sm:grid-cols-3" @submit.prevent="handleAddArchiveEntry">
+              <input v-model="arcRank" type="text" placeholder="名次（冠军/四强）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcAward" type="text" placeholder="奖项（一等奖/最佳设计）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcWorkTitle" type="text" placeholder="获奖作品名 *" data-testid="admin-archive-work-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcAuthorName" type="text" placeholder="作者昵称 *" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcAuthorUid" type="text" placeholder="作者 UID（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <div class="flex gap-1.5">
+                <select v-model="arcFaction" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1">
+                  <option value="魏">魏</option>
+                  <option value="蜀">蜀</option>
+                  <option value="吴">吴</option>
+                  <option value="群">群</option>
+                  <option value="神">神</option>
+                  <option value="晋">晋</option>
+                </select>
+                <input v-model="arcScore" type="text" placeholder="分数 9.5" class="h-8 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              </div>
+              <input v-model="arcSummary" type="text" placeholder="评委短评..." class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1 sm:col-span-2" />
+              <AppButton type="submit" size="sm" data-testid="admin-archive-add-btn">添加归档</AppButton>
+            </form>
+
+            <div class="divide-y divide-line">
+              <div v-for="e in seasonEntries" :key="e.id" class="flex items-center justify-between gap-2 py-2 text-[length:var(--text-xs)]">
+                <span>
+                  <strong class="text-accent">{{ e.rankLabel }}</strong> · {{ e.workTitle }}（{{ e.authorName }} · {{ e.faction }}）
+                </span>
+                <AppButton variant="ghost" size="sm" @click="handleDeleteArchiveEntry(e.id)">删除</AppButton>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 授予勋章弹窗 -->
+    <div
+      v-if="medalTarget"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-ink-1/45 p-[var(--space-2)]"
+      role="dialog"
+      aria-modal="true"
+      data-testid="admin-medal-dialog"
+      @click.self="medalTarget = null"
+    >
+      <form
+        class="w-full max-w-md space-y-3 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-lg"
+        @submit.prevent="handleGrantMedal"
+      >
+        <div class="flex items-center justify-between">
+          <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">
+            授予荣誉勋章 · {{ medalTarget.nickname }}
+          </h3>
+          <button type="button" class="cursor-pointer text-ink-3 hover:text-ink-1" @click="medalTarget = null">
+            <X class="size-4" />
+          </button>
+        </div>
+
+        <label class="block space-y-1">
+          <span class="block text-[length:var(--text-xs)] text-ink-2">勋章名称</span>
+          <input
+            v-model="medalLabel"
+            type="text"
+            maxlength="24"
+            data-testid="admin-medal-label-input"
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+          />
+        </label>
+
+        <div class="grid gap-2 sm:grid-cols-2">
+          <label class="block space-y-1">
+            <span class="block text-[length:var(--text-xs)] text-ink-2">勋章等级</span>
+            <select v-model="medalTier" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-sm)] text-ink-1">
+              <option value="gold">冠军金印</option>
+              <option value="silver">亚军银徽</option>
+              <option value="bronze">季军铜章</option>
+              <option value="judge">评委荣誉</option>
+              <option value="featured">精选作者</option>
+              <option value="special">特别纪念</option>
+            </select>
+          </label>
+          <label class="block space-y-1">
+            <span class="block text-[length:var(--text-xs)] text-ink-2">所属届次</span>
+            <input v-model="medalSeason" type="text" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1" />
+          </label>
+        </div>
+
+        <label class="block space-y-1">
+          <span class="block text-[length:var(--text-xs)] text-ink-2">授勋评语（可选）</span>
+          <input v-model="medalReason" type="text" placeholder="如：第一届表现突出的机制设计" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1" />
+        </label>
+
+        <div class="flex justify-end gap-2">
+          <AppButton variant="ghost" size="sm" type="button" @click="medalTarget = null">取消</AppButton>
+          <AppButton type="submit" size="sm" data-testid="admin-medal-confirm-btn">
+            <Check class="size-3.5" />
+            <span>颁发勋章</span>
+          </AppButton>
+        </div>
+      </form>
+    </div>
+  </div>
+</template>

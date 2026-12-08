@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import {
+  Archive,
   Award,
   BookOpen,
   Briefcase,
@@ -10,6 +11,8 @@ import {
   Trophy,
   Users,
 } from 'lucide-vue-next';
+import { platformApi } from '@/api/client';
+import type { ContestSeason } from '@/api/schemas';
 
 export type ContestSection =
   | 'overview'
@@ -21,13 +24,34 @@ export type ContestSection =
 
 defineProps<{
   section: ContestSection;
+  seasonId?: number | null;
 }>();
 
 const emit = defineEmits<{
   'update:section': [value: ContestSection];
+  'update:seasonId': [value: number];
 }>();
 
 const sjdExpanded = ref(true);
+const seasons = ref<ContestSeason[]>([]);
+
+function onSeasonSelect(event: Event): void {
+  const nextId = Number((event.target as HTMLSelectElement).value);
+  emit('update:seasonId', nextId);
+  const picked = seasons.value.find((s) => s.id === nextId);
+  if (picked && picked.slug !== 's1-sjd-action') {
+    emit('update:section', 'other');
+  }
+}
+
+onMounted(async () => {
+  try {
+    const res = await platformApi.getSeasons();
+    seasons.value = res.seasons;
+  } catch {
+    // 忽略加载失败
+  }
+});
 
 const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; sub: string }> = [
   { key: 'overview', label: '赛事概览', sub: '公告与人员' },
@@ -40,11 +64,23 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; su
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <div class="border-b border-line px-[var(--space-2)] py-[var(--space-2)]">
+    <div class="border-b border-line px-[var(--space-2)] py-[var(--space-2)] space-y-2">
       <div class="flex items-center gap-2 text-[length:var(--text-md)] font-bold text-ink-1">
         <Trophy class="size-4 text-accent" />
         <span>赛事中心</span>
       </div>
+      <select
+        v-if="seasons.length"
+        :value="seasonId ?? seasons[0]?.id"
+        aria-label="切换赛事届数"
+        data-testid="contest-season-switcher"
+        class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1"
+        @change="onSeasonSelect"
+      >
+        <option v-for="s in seasons" :key="s.id" :value="s.id">
+          {{ s.name }}
+        </option>
+      </select>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-2)]">
@@ -87,11 +123,11 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; su
         </div>
       </div>
 
-      <!-- 其他赛事占位 -->
+      <!-- 多届赛事与历届档案馆 -->
       <button
         type="button"
         data-testid="contest-nav-other"
-        class="flex w-full items-center justify-between rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors cursor-pointer"
+        class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors cursor-pointer"
         :class="
           section === 'other'
             ? 'bg-accent-soft text-accent'
@@ -99,8 +135,11 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; su
         "
         @click="emit('update:section', 'other')"
       >
-        <span class="text-[length:var(--text-sm)] font-medium">其他赛事</span>
-        <span class="text-[length:var(--text-xs)] text-ink-3">敬请期待</span>
+        <span class="flex items-center gap-2 min-w-0">
+          <Archive class="size-4 shrink-0" />
+          <span class="truncate text-[length:var(--text-sm)] font-medium">多届赛事与档案</span>
+        </span>
+        <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3">历届殿堂</span>
       </button>
     </div>
   </div>

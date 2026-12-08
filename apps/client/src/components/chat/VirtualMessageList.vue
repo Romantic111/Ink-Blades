@@ -12,6 +12,7 @@ const props = withDefaults(
     messages: ChatBubbleMessage[];
     conversationKey: string;
     conversationType?: 'public' | 'group' | 'dm';
+    pinnedIds?: Set<number>;
     hasMoreOlder?: boolean;
     loadingOlder?: boolean;
     loading?: boolean;
@@ -20,6 +21,7 @@ const props = withDefaults(
   }>(),
   {
     conversationType: 'public',
+    pinnedIds: () => new Set<number>(),
     hasMoreOlder: false,
     loadingOlder: false,
     loading: false,
@@ -30,6 +32,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   recall: [msgId: number];
   mention: [msg: ChatBubbleMessage];
+  quote: [msg: ChatBubbleMessage];
+  pin: [msg: ChatBubbleMessage];
   previewImage: [payload: { src: string; filename: string }];
 }>();
 
@@ -40,6 +44,8 @@ type VirtualRow =
 const scrollContainerRef = ref<HTMLElement | null>(null);
 const isAtBottom = ref(true);
 const pendingBelowCount = ref(0);
+const highlightedMsgId = ref<number | null>(null);
+let highlightTimer: number | null = null;
 let prevCount = 0;
 let prevLastId = 0;
 let prevConvKey = '';
@@ -183,8 +189,23 @@ watch(
   { flush: 'post' }
 );
 
+async function scrollToMessage(msgId: number): Promise<void> {
+  await nextTick();
+  const idx = rows.value.findIndex((r) => r.kind === 'message' && r.msg.id === msgId);
+  if (idx >= 0) {
+    virtualizer.value.scrollToIndex(idx, { align: 'center', behavior: 'smooth' });
+    highlightedMsgId.value = msgId;
+    if (highlightTimer !== null) window.clearTimeout(highlightTimer);
+    highlightTimer = window.setTimeout(() => {
+      highlightedMsgId.value = null;
+      highlightTimer = null;
+    }, 2200);
+  }
+}
+
 defineExpose({
   scrollToBottom,
+  scrollToMessage,
 });
 </script>
 
@@ -253,11 +274,17 @@ defineExpose({
               :show-header="conversationType !== 'dm'"
               :recalled="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.recalled"
               :can-recall="canRecall((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+              :can-pin="!(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.recalled"
+              :pinned="pinnedIds.has((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
+              :highlighted="highlightedMsgId === (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id"
               :mentions-me="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mentionsMe"
               :receipt-label="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.receiptLabel"
               :read-by-names="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.readByNames"
               @recall="emit('recall', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
               @mention="emit('mention', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+              @quote="emit('quote', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+              @pin="emit('pin', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+              @jump-to-message="scrollToMessage($event)"
               @preview-image="emit('previewImage', $event)"
             >
               <template #avatar>

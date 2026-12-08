@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { Camera, Lock, RefreshCw, X } from 'lucide-vue-next';
+import { Camera, Lock, RefreshCw } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
-import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
 import PullToRefreshContainer from '@/components/ui/PullToRefreshContainer.vue';
 import MomentsComposerDialog from './MomentsComposerDialog.vue';
 import MomentsPostCard from './MomentsPostCard.vue';
+import { useLightboxStore } from '@/stores/lightbox';
 import { useMomentsStore } from '@/stores/moments';
 
 const store = useMomentsStore();
+const lightbox = useLightboxStore();
 
 const composerOpen = ref(false);
 const ptrRef = ref<InstanceType<typeof PullToRefreshContainer> | null>(null);
-const lightboxRef = ref<HTMLDialogElement | null>(null);
-const lightboxSrc = ref('');
 
 function openComposer(): void {
   composerOpen.value = true;
@@ -32,33 +31,10 @@ async function handlePullRefresh(): Promise<number> {
 }
 
 function openLightbox(src: string): void {
-  lightboxSrc.value = src;
-  const dialog = lightboxRef.value;
-  if (dialog && !dialog.open) {
-    dialog.showModal();
-  }
-}
-
-function closeLightbox(): void {
-  lightboxRef.value?.close();
+  lightbox.open({ src, title: '朋友圈图片预览' });
 }
 
 onMounted(async () => {
-  const dialog = lightboxRef.value;
-  if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
-    let pressedOutside = false;
-    const isOutside = (e: PointerEvent) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    dialog.addEventListener('pointerdown', (e) => {
-      pressedOutside = isOutside(e);
-    });
-    dialog.addEventListener('pointerup', (e) => {
-      if (pressedOutside && isOutside(e)) closeLightbox();
-    });
-  }
-
   await Promise.all([store.loadSummary(), store.loadTimeline()]);
 });
 
@@ -212,30 +188,6 @@ defineExpose({ openComposer });
       v-model:open="composerOpen"
       :on-publish="store.publishMoment"
     />
-
-    <dialog
-      ref="lightboxRef"
-      closedby="any"
-      aria-label="朋友圈大图预览"
-      class="m-auto max-h-[90vh] max-w-[92vw] rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-1)] shadow-lg"
-    >
-      <div class="relative">
-        <button
-          type="button"
-          class="absolute top-2 right-2 z-10 inline-flex size-8 items-center justify-center rounded-[var(--radius-full)] bg-surface/90 border border-line text-ink-1 cursor-pointer"
-          aria-label="关闭大图"
-          @click="closeLightbox"
-        >
-          <X class="size-4" />
-        </button>
-        <AppMediaImage
-          v-if="lightboxSrc"
-          :src="lightboxSrc"
-          alt="大图预览"
-          img-class="max-h-[84vh] max-w-[88vw] rounded-[var(--radius-sm)] object-contain"
-        />
-      </div>
-    </dialog>
   </div>
 </template>
 

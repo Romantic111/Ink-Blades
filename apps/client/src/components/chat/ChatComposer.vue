@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref } from 'vue';
-import { AtSign, FileText, Lock, Paperclip, Send, Smile, X } from 'lucide-vue-next';
+import { AtSign, FileText, Lock, Paperclip, Reply, Send, Smile, X } from 'lucide-vue-next';
 import FoldedEmojiScroll from '@/components/leibox/folded-emoji-scroll/FoldedEmojiScroll.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -23,6 +23,7 @@ const props = withDefaults(
     candidates?: MentionCandidate[];
     placeholder?: string;
     maxlength?: number;
+    replyTarget?: { id: number; sender: string; snippet: string } | null;
   }>(),
   {
     disabled: false,
@@ -32,11 +33,13 @@ const props = withDefaults(
     candidates: () => [],
     placeholder: '说点什么...（支持 @人、贴图或拖入文件）',
     maxlength: 1000,
+    replyTarget: null,
   }
 );
 
 const emit = defineEmits<{
   send: [payload: { text: string; files: File[]; mentionUids: number[] }];
+  clearReply: [];
 }>();
 
 const desktop = useDesktopStore();
@@ -346,6 +349,28 @@ defineExpose({ insertMention, addExternalFiles });
     </div>
 
     <div v-else class="flex flex-col gap-[var(--space-1)]">
+      <!-- 引用回复预览条 -->
+      <div
+        v-if="replyTarget"
+        class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border-l-2 border-accent bg-canvas px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)]"
+        data-testid="chat-reply-preview"
+      >
+        <div class="flex min-w-0 items-center gap-1.5 text-ink-2">
+          <Reply class="size-3.5 shrink-0 text-accent" />
+          <span class="shrink-0 font-semibold text-ink-1">回复 {{ replyTarget.sender }}：</span>
+          <span class="truncate">{{ replyTarget.snippet }}</span>
+        </div>
+        <button
+          type="button"
+          class="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-full)] text-ink-3 hover:bg-subtle hover:text-ink-1"
+          aria-label="取消引用回复"
+          data-testid="chat-reply-cancel-btn"
+          @click="emit('clearReply')"
+        >
+          <X class="size-3.5" />
+        </button>
+      </div>
+
       <!-- 待发送图片与文件队列 -->
       <div v-if="pendingFiles.length > 0" class="flex flex-wrap gap-[var(--space-1)] pb-[var(--space-half)]">
         <div

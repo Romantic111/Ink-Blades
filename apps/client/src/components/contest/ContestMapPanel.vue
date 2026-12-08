@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { ExternalLink, MapPin, X } from 'lucide-vue-next';
+import { ExternalLink, MapPin } from 'lucide-vue-next';
 import matchMapImg from '@/assets/contest/match-map.png';
 import AppButton from '@/components/ui/AppButton.vue';
+import { useLightboxStore } from '@/stores/lightbox';
 
 type FilterKind = 'spawn' | 'safe' | 'switch' | 'exit' | 'lookout' | 'drop';
 
@@ -90,7 +91,7 @@ for (let row = 1; row <= 9; row++) {
 const selectableCells = allCells.filter((c) => !c.disabled);
 const activeCoord = ref('F6');
 const activeFilter = ref<FilterKind | null>(null);
-const previewFullMap = ref(false);
+const lightbox = useLightboxStore();
 
 function neighborsOf(coord: string): string[] {
   const col = coord.charCodeAt(0);
@@ -167,7 +168,11 @@ function isHighlighted(coord: string): boolean {
           点击任意可选格查看点位属性与相邻可达格；点击右侧图例可高亮对应功能点位（支持方向键移动查看）。
         </p>
       </div>
-      <AppButton variant="secondary" size="sm" @click="previewFullMap = true">
+      <AppButton
+        variant="secondary"
+        size="sm"
+        @click="lightbox.open({ src: matchMapImg, title: '航天基地 · A1–K9 比赛地图原图', filename: 'sjd-match-map.png' })"
+      >
         <ExternalLink class="size-4" />
         <span>查看高清原图</span>
       </AppButton>
@@ -291,30 +296,6 @@ function isHighlighted(coord: string): boolean {
           </div>
         </div>
       </aside>
-    </div>
-
-    <!-- 地图高清原图弹窗 -->
-    <div
-      v-if="previewFullMap"
-      class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-ink-1/80 p-[var(--space-3)]"
-      @click.self="previewFullMap = false"
-    >
-      <div class="flex w-full max-w-4xl items-center justify-between text-accent-ink">
-        <span class="text-[length:var(--text-sm)] font-medium">航天基地 · A1–K9 比赛地图原图</span>
-        <button
-          type="button"
-          class="inline-flex size-8 items-center justify-center rounded-[var(--radius-full)] bg-surface/20 hover:bg-surface/40 cursor-pointer"
-          aria-label="关闭预览"
-          @click="previewFullMap = false"
-        >
-          <X class="size-4" />
-        </button>
-      </div>
-      <img
-        :src="matchMapImg"
-        alt="航天基地 A1–K9 高清原图"
-        class="max-h-[82vh] max-w-full rounded-[var(--radius-md)] object-contain shadow-lg"
-      />
     </div>
   </div>
 </template>

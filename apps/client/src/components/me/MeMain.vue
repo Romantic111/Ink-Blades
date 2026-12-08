@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import {
+  Award,
   Camera,
   Compass,
   Heart,
@@ -9,12 +10,14 @@ import {
   RefreshCw,
   Settings,
   Trash2,
+  Trophy,
 } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import MePortfolioPanel from './MePortfolioPanel.vue';
 import { platformApi } from '@/api/client';
-import type { FeedPost, UserProfile } from '@/api/schemas';
+import type { FeedPost, PortfolioMedal, UserProfile } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { compressImageToAvatarPng } from '@/utils/imageCompress';
 import type { MeSection } from './MeSidebar.vue';
@@ -34,6 +37,7 @@ const auth = useAuthStore();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const profile = ref<UserProfile | null>(null);
+const previewMedals = ref<PortfolioMedal[]>([]);
 const friendCount = ref(0);
 const myMomentsCount = ref(0);
 const loadingOverview = ref(false);
@@ -71,6 +75,7 @@ const roleLabel = computed(() => {
 
 const mobileSections: Array<{ key: MeSection; label: string }> = [
   { key: 'profile', label: '个人资料' },
+  { key: 'portfolio', label: '作品集' },
   { key: 'my-posts', label: '我的动态' },
 ];
 
@@ -78,13 +83,15 @@ async function loadOverview(): Promise<void> {
   if (!auth.user) return;
   loadingOverview.value = true;
   try {
-    const [profRes, momRes] = await Promise.all([
+    const [profRes, momRes, portRes] = await Promise.all([
       platformApi.getUserProfile(auth.user.uid),
       platformApi.getMomentsSummary(),
+      platformApi.getPortfolio(auth.user.uid).catch(() => null),
     ]);
     profile.value = profRes.profile;
     friendCount.value = momRes.friendCount;
     myMomentsCount.value = momRes.myMomentsCount;
+    previewMedals.value = portRes?.medals ?? [];
   } finally {
     loadingOverview.value = false;
   }
@@ -162,7 +169,8 @@ onMounted(() => {
     <!-- 顶部栏 -->
     <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
-        <template v-if="section === 'my-posts'">我的动态与收藏</template>
+        <template v-if="section === 'portfolio'">作品集与荣誉勋章</template>
+        <template v-else-if="section === 'my-posts'">我的动态与收藏</template>
         <template v-else>个人资料</template>
       </h2>
 
@@ -311,9 +319,38 @@ onMounted(() => {
               </AppButton>
             </div>
           </section>
+
+          <!-- 荣誉勋章摘要卡 -->
+          <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-sm space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-[length:var(--text-sm)] font-semibold text-ink-1">
+                <Award class="size-4 text-accent" />
+                <span>荣誉勋章（{{ previewMedals.length }}）</span>
+              </div>
+              <AppButton variant="secondary" size="sm" data-testid="me-goto-portfolio-btn" @click="emit('update:section', 'portfolio')">
+                打开作品集与勋章墙
+              </AppButton>
+            </div>
+            <div v-if="previewMedals.length" class="flex flex-wrap gap-1.5">
+              <span
+                v-for="m in previewMedals.slice(0, 6)"
+                :key="m.code"
+                class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-accent/40 bg-accent-soft px-2 py-1 text-[length:var(--text-xs)] font-medium text-accent"
+              >
+                <Trophy class="size-3" />
+                <span>{{ m.label }}</span>
+              </span>
+            </div>
+            <p v-else class="m-0 text-[length:var(--text-xs)] text-ink-3">
+              暂无获奖勋章，可在「作品集与勋章」中沉淀你的 DIY 武将设计图鉴。
+            </p>
+          </section>
         </template>
 
-        <!-- 2. 我的动态与收藏 -->
+        <!-- 2. 作品集与荣誉勋章 -->
+        <MePortfolioPanel v-else-if="section === 'portfolio'" />
+
+        <!-- 3. 我的动态与收藏 -->
         <section v-else class="space-y-[var(--space-2)]">
           <div class="flex flex-wrap items-center justify-between gap-[var(--space-1)]">
             <div class="flex items-center gap-1">

@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue';
 import { Bell, BookOpen, Flame, Hash, PenSquare, RefreshCw, Search, Sparkles, X } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
-import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
 import PullToRefreshContainer from '@/components/ui/PullToRefreshContainer.vue';
 import ColumnsView from './ColumnsView.vue';
@@ -13,11 +12,13 @@ import ReportDialog from './ReportDialog.vue';
 import RepostDialog from './RepostDialog.vue';
 import type { FeedPost, NotificationItem } from '@/api/schemas';
 import { platformApi } from '@/api/client';
+import { useLightboxStore } from '@/stores/lightbox';
 import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore, type PlazaChannel } from '@/stores/plaza';
 
 const store = usePlazaStore();
 const notifications = useNotificationsStore();
+const lightbox = useLightboxStore();
 
 const composerOpen = ref(false);
 const showSpaceUpdates = ref(false);
@@ -27,8 +28,6 @@ const repostSource = ref<FeedPost | null>(null);
 const repostOpen = ref(false);
 const reportTarget = ref<{ targetType: 'post' | 'comment'; targetId: number; preview: string } | null>(null);
 const reportOpen = ref(false);
-const lightboxRef = ref<HTMLDialogElement | null>(null);
-const lightboxSrc = ref('');
 
 const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
   { key: 'blog', label: '广场' },
@@ -93,15 +92,7 @@ async function handleFocusSinglePost(postId: number): Promise<void> {
 }
 
 function openLightbox(src: string): void {
-  lightboxSrc.value = src;
-  const dialog = lightboxRef.value;
-  if (dialog && !dialog.open) {
-    dialog.showModal();
-  }
-}
-
-function closeLightbox(): void {
-  lightboxRef.value?.close();
+  lightbox.open({ src, title: '广场配图预览' });
 }
 
 function spaceKindText(kind: NotificationItem['kind']): string {
@@ -128,21 +119,6 @@ async function handleOpenSpaceUpdates(): Promise<void> {
 }
 
 onMounted(async () => {
-  const dialog = lightboxRef.value;
-  if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
-    let pressedOutside = false;
-    const isOutside = (e: PointerEvent) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    dialog.addEventListener('pointerdown', (e) => {
-      pressedOutside = isOutside(e);
-    });
-    dialog.addEventListener('pointerup', (e) => {
-      if (pressedOutside && isOutside(e)) closeLightbox();
-    });
-  }
-
   await Promise.all([store.loadFeed(), store.loadTopics(), store.loadColumns(), store.loadMyColumns()]);
 });
 
@@ -387,13 +363,15 @@ defineExpose({ openComposer });
 
               <div v-else key="plaza-list" class="space-y-[var(--space-2)]">
                 <PlazaPostCard
-                  v-for="post in store.posts"
+                  v-for="post in store.sortedPosts"
                   :key="post.id"
                   :post="post"
                   :topics="store.topicsByPost[String(post.id)]"
                   :repost-count="store.repostCountByPost[String(post.id)]"
                   :repost-source="store.repostSourceByPost[String(post.id)]"
                   :reported="store.reportedSet.has(post.id)"
+                  :pinned="store.postFlagsByPost[String(post.id)]?.pinned"
+                  :featured="store.postFlagsByPost[String(post.id)]?.featured"
                   @select-topic="store.selectTopic($event)"
                   @open-column="handleOpenColumn"
                   @repost="handleOpenRepost"
@@ -530,30 +508,6 @@ defineExpose({ openComposer });
       :target="reportTarget"
       :on-report="store.report"
     />
-
-    <dialog
-      ref="lightboxRef"
-      closedby="any"
-      aria-label="大图预览"
-      class="m-auto max-h-[90vh] max-w-[92vw] rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-1)] shadow-lg"
-    >
-      <div class="relative">
-        <button
-          type="button"
-          class="absolute top-2 right-2 z-10 inline-flex size-8 items-center justify-center rounded-[var(--radius-full)] bg-surface/90 border border-line text-ink-1 cursor-pointer"
-          aria-label="关闭大图"
-          @click="closeLightbox"
-        >
-          <X class="size-4" />
-        </button>
-        <AppMediaImage
-          v-if="lightboxSrc"
-          :src="lightboxSrc"
-          alt="大图预览"
-          img-class="max-h-[84vh] max-w-[88vw] rounded-[var(--radius-sm)] object-contain"
-        />
-      </div>
-    </dialog>
   </div>
 </template>
 

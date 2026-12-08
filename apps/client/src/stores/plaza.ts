@@ -7,6 +7,7 @@ import type {
   FeedComment,
   FeedPost,
   PlazaMetaResponse,
+  PlazaPostFlag,
   PlazaRepostSource,
   PlazaTopic,
 } from '@/api/schemas';
@@ -28,6 +29,7 @@ export const usePlazaStore = defineStore('plaza', () => {
   const repostCountByPost = ref<Record<string, number>>({});
   const repostSourceByPost = ref<Record<string, PlazaRepostSource>>({});
   const reportedPostIds = ref<number[]>([]);
+  const postFlagsByPost = ref<Record<string, PlazaPostFlag>>({});
 
   const columns = ref<ColumnItem[]>([]);
   const myColumns = ref<ColumnItem[]>([]);
@@ -48,11 +50,22 @@ export const usePlazaStore = defineStore('plaza', () => {
   const feedError = ref('');
 
   const reportedSet = computed(() => new Set(reportedPostIds.value));
+  const sortedPosts = computed(() => {
+    const flags = postFlagsByPost.value;
+    return [...posts.value].sort((a, b) => {
+      const pa = flags[String(a.id)]?.pinned ? 1 : 0;
+      const pb = flags[String(b.id)]?.pinned ? 1 : 0;
+      return pb - pa;
+    });
+  });
 
   function mergeMeta(meta: PlazaMetaResponse): void {
     topicsByPost.value = { ...topicsByPost.value, ...meta.topicsByPost };
     repostCountByPost.value = { ...repostCountByPost.value, ...meta.repostCountByPost };
     repostSourceByPost.value = { ...repostSourceByPost.value, ...meta.repostSourceByPost };
+    if (meta.postFlagsByPost) {
+      postFlagsByPost.value = { ...postFlagsByPost.value, ...meta.postFlagsByPost };
+    }
     const mergedReported = new Set([...reportedPostIds.value, ...meta.reportedPostIds]);
     reportedPostIds.value = [...mergedReported];
   }
@@ -404,6 +417,7 @@ export const usePlazaStore = defineStore('plaza', () => {
     repostCountByPost.value = {};
     repostSourceByPost.value = {};
     reportedPostIds.value = [];
+    postFlagsByPost.value = {};
     columns.value = [];
     myColumns.value = [];
     activeColumnDetail.value = null;
@@ -420,6 +434,8 @@ export const usePlazaStore = defineStore('plaza', () => {
     activeTopic,
     columnsScope,
     posts,
+    sortedPosts,
+    postFlagsByPost,
     hasMore,
     topics,
     topicsByPost,

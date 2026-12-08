@@ -236,6 +236,7 @@ export async function plazaEnhancementsApi(db, request, env, url) {
           repostCountByPost: {},
           repostSourceByPost: {},
           reportedPostIds: [],
+          postFlagsByPost: {},
         });
       }
 
@@ -323,11 +324,25 @@ export async function plazaEnhancementsApi(db, request, env, url) {
         reportedPostIds = reportRows.map((r) => Number(r.id));
       }
 
+      const postFlagsByPost = {};
+      const flagRows = rows(
+        db,
+        `SELECT post_id AS postId, pinned, featured FROM plaza_post_meta WHERE post_id IN (${placeholders})`,
+        ...ids,
+      );
+      for (const r of flagRows) {
+        postFlagsByPost[String(r.postId)] = {
+          pinned: Boolean(r.pinned),
+          featured: Boolean(r.featured),
+        };
+      }
+
       return jsonResponse({
         topicsByPost,
         repostCountByPost,
         repostSourceByPost,
         reportedPostIds,
+        postFlagsByPost,
       });
     }
 

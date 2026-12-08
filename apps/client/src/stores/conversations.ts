@@ -5,6 +5,7 @@ import { readChatSnapshot, writeChatSnapshot } from '@/adapters/chatCache';
 import { platformApi } from '@/api/client';
 import type {
   ChatMetaResponse,
+  ChatPinItem,
   ChatStateResponse,
   FriendItem,
   GroupDetail,
@@ -22,15 +23,48 @@ export type ConversationType = 'public' | 'group' | 'dm';
 
 const RECALL_LIMIT_MS = 120_000;
 const RECALLED_TEXT = '[已撤回]';
+const QUOTE_LINE_RE = /^\[\[quote:(\d+)\|([^|\]]+)\|([^\]]*)\]\]\r?\n?([\s\S]*)$/;
 
-/** 将聊天附件占位符转换为列表摘要与通知可读文案 */
+export interface ParsedQuoteInfo {
+  id: number;
+  sender: string;
+  snippet: string;
+}
+
+/** 解析聊天消息前部的 [[quote:id|sender|snippet]] 引用标记 */
+export function parseQuotePrefix(rawBody: string): { quote: ParsedQuoteInfo | null; body: string } {
+  const m = rawBody.match(QUOTE_LINE_RE);
+  if (!m) return { quote: null, body: rawBody };
+  return {
+    quote: {
+      id: Number(m[1]),
+      sender: m[2],
+      snippet: m[3] || '[消息]',
+    },
+    body: m[4] ?? '',
+  };
+}
+
+/** 构造聊天消息引用前缀 */
+export function formatQuotePrefix(msgId: number, sender: string, rawBody: string): string {
+  const safeSender = sender.replace(/[|\[\]\r\n]/g, ' ').trim().slice(0, 24) || '成员';
+  const cleanSnippet = summarizeChatBody(rawBody).replace(/[|\[\]\r\n]/g, ' ').trim().slice(0, 56) || '[消息]';
+  return `[[quote:${msgId}|${safeSender}|${cleanSnippet}]]`;
+}
+
+/** 将聊天附件与引用占位符转换为列表摘要与通知可读文案 */
 export function summarizeChatBody(raw: string): string {
   if (!raw) return '';
-  return raw
+  const { quote, body } = parseQuotePrefix(raw);
+  const cleanBody = body
     .replace(/\[\[img:(\d+):([^\]]+)\]\]/g, '[图片]')
     .replace(/\[\[file:(\d+):([^\]:]+):(\d+)\]\]/g, (_m, _id, name) => `[文件] ${name}`)
     .replace(/\s+/g, ' ')
     .trim();
+  if (quote) {
+    return cleanBody ? `回复 ${quote.sender}：${cleanBody}` : `回复 ${quote.sender}：${quote.snippet}`;
+  }
+  return cleanBody;
 }
 
 export interface ConversationItem {
@@ -95,6 +129,8 @@ export const useConversationsStore = defineStore('conversations', () => {
   const messages = ref<ChatBubbleMessage[]>([]);
   const activeGroupDetail = ref<GroupDetail | null>(null);
   const activeGroupMembers = ref<GroupMember[]>([]);
+  const activePins = ref<ChatPinItem[]>([]);
+  const pinBusy = ref(false);
   const lastState = ref<ChatStateResponse | null>(null);
   const counts = ref<NotificationCounts>({
     unread: 0,
@@ -451,6 +487,47 @@ export const useConversationsStore = defineStore('conversations', () => {
     }
   }
 
+  const pinnedMsgIdSet = computed(() => new Set(activePins.value.map((p) => p.msgId)));
+
+  /** 拉取当前会话的置顶消息列表 */
+  async function loadActivePins(): Promise<void> {
+    const conv = activeConversation.value;
+    if (!conv) {
+      activePins.value = [];
+      return;
+    }
+    const reqKey = conv.key;
+    try {
+      const res = await platformApi.getChatPins(conv.type, conv.type === 'public' ? undefined : conv.id);
+      if (activeKey.value === reqKey) {
+        activePins.value = res.pins;
+      }
+    } catch {
+      if (activeKey.value === reqKey) activePins.value = [];
+    }
+  }
+
+  /** 置顶或取消置顶当前会话中的一条消息 */
+  async function togglePinMessage(msgId: number): Promise<void> {
+    const conv = activeConversation.value;
+    if (!conv || pinBusy.value) return;
+    pinBusy.value = true;
+    const isPinned = pinnedMsgIdSet.value.has(msgId);
+    try {
+      const res = await platformApi.toggleChatPin({
+        scope: conv.type,
+        ...(conv.type === 'public' ? {} : { target: conv.id }),
+        msgId,
+        action: isPinned ? 'unpin' : 'pin',
+      });
+      activePins.value = res.pins;
+    } catch (error) {
+      messageError.value = error instanceof Error ? error.message : '操作置顶消息失败。';
+    } finally {
+      pinBusy.value = false;
+    }
+  }
+
   /** 选中会话并从服务端拉取最新消息、撤回集合与已读回执 */
   async function selectConversation(key: string): Promise<void> {
     const switching = activeKey.value !== key;
@@ -461,9 +538,10 @@ export const useConversationsStore = defineStore('conversations', () => {
       lastState.value = null;
       activeGroupDetail.value = null;
       activeGroupMembers.value = [];
+      activePins.value = [];
     }
     saveSnapshot();
-    await loadActiveMessages({ markRead: true });
+    await Promise.all([loadActiveMessages({ markRead: true }), loadActivePins()]);
     const conv = activeConversation.value;
     if (conv?.type === 'group') {
       await loadGroupDetail(conv.id);
@@ -960,6 +1038,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     messages.value = [];
     activeGroupDetail.value = null;
     activeGroupMembers.value = [];
+    activePins.value = [];
     lastState.value = null;
     hasMoreOlder.value = false;
     listError.value = '';
@@ -975,6 +1054,9 @@ export const useConversationsStore = defineStore('conversations', () => {
     messages,
     activeGroupDetail,
     activeGroupMembers,
+    activePins,
+    pinnedMsgIdSet,
+    pinBusy,
     mentionCandidates,
     counts,
     totalMessageUnread,
@@ -995,6 +1077,8 @@ export const useConversationsStore = defineStore('conversations', () => {
     sendToActive,
     sendWithAttachments,
     recallMessage,
+    loadActivePins,
+    togglePinMessage,
     togglePin,
     toggleMute,
     respondGroupInvitation,

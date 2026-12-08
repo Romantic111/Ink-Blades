@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.22",
+  "uiVersion": "1.0.23",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "2bf3e4a00faadeed",
-  "notes": "为 Windows、Android 与网页端分别定制专属设置页面与配置项（v1.0.22）",
-  "publishedAt": 1796731428040
+  "hash": "dd324400cb0222b6",
+  "notes": "落地互动通知中心、全局搜索、IM 引用置顶检索、个人作品集与勋章、多届赛事档案、管理后台、修改密码与设备管理及高清灯箱（v1.0.23）",
+  "publishedAt": 1796734444252
 }

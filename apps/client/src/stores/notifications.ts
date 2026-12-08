@@ -2,9 +2,15 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { getStoredItem, setStoredItem } from '@/adapters/storage';
 import { platformApi } from '@/api/client';
-import type { NotificationCounts, NotificationItem } from '@/api/schemas';
+import type {
+  CenterNotificationCounts,
+  CenterNotificationItem,
+  NotificationCounts,
+  NotificationItem,
+} from '@/api/schemas';
 
 export type NotificationCategory = 'all' | 'space' | 'friend';
+export type NotificationCenterFilter = 'all' | 'social' | 'mention' | 'friend' | 'system';
 
 const MOMENTS_SEEN_KEY = 'ink-blades-moments-seen-at';
 
@@ -15,6 +21,16 @@ export const useNotificationsStore = defineStore('notifications', () => {
   const spaceUnread = ref(0);
   const friendUnread = ref(0);
   const loading = ref(false);
+
+  const centerItems = ref<CenterNotificationItem[]>([]);
+  const centerCounts = ref<CenterNotificationCounts>({
+    totalUnread: 0,
+    socialUnread: 0,
+    mentionUnread: 0,
+    friendUnread: 0,
+    systemUnread: 0,
+  });
+  const centerLoading = ref(false);
 
   const latestMomentAt = ref(0);
   const seenMomentAt = ref(0);
@@ -93,11 +109,43 @@ export const useNotificationsStore = defineStore('notifications', () => {
     }
   }
 
+  async function loadCenter(filter: NotificationCenterFilter = 'all'): Promise<void> {
+    centerLoading.value = true;
+    try {
+      const res = await platformApi.getNotificationCenter(filter);
+      centerItems.value = res.items;
+      centerCounts.value = res.counts;
+    } finally {
+      centerLoading.value = false;
+    }
+  }
+
+  async function markCenterRead(payload: {
+    category?: NotificationCenterFilter;
+    sourceType?: string;
+    id?: number;
+  }): Promise<void> {
+    const res = await platformApi.markNotificationCenterRead(payload);
+    centerCounts.value = res.counts;
+    centerItems.value = res.items;
+    unread.value = res.counts.socialUnread + res.counts.friendUnread;
+    spaceUnread.value = res.counts.socialUnread;
+    friendUnread.value = res.counts.friendUnread;
+  }
+
   function reset(): void {
     items.value = [];
     unread.value = 0;
     spaceUnread.value = 0;
     friendUnread.value = 0;
+    centerItems.value = [];
+    centerCounts.value = {
+      totalUnread: 0,
+      socialUnread: 0,
+      mentionUnread: 0,
+      friendUnread: 0,
+      systemUnread: 0,
+    };
     latestMomentAt.value = 0;
     seenMomentAt.value = 0;
     seenLoaded = false;
@@ -108,6 +156,9 @@ export const useNotificationsStore = defineStore('notifications', () => {
     unread,
     spaceUnread,
     friendUnread,
+    centerItems,
+    centerCounts,
+    centerLoading,
     latestMomentAt,
     hasUnreadMoments,
     unreadSpaceItems,
@@ -117,6 +168,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
     syncFromCounts,
     loadNotifications,
     markCategoryRead,
+    loadCenter,
+    markCenterRead,
     reset,
   };
 });

@@ -94,6 +94,31 @@ function ensureGroupMember(db, groupId, userId) {
   return { group, member };
 }
 
+function normalizeSearchScope(db, user, scope, target) {
+  if (scope === 'public') {
+    return { scope: 'public', channelId: 0, peerLow: '', peerHigh: '', peer: null };
+  }
+  if (scope === 'group') {
+    const groupId = parsePositiveInt(target, '群聊编号');
+    const { group } = ensureGroupMember(db, groupId, user.id);
+    return { scope: 'group', channelId: groupId, peerLow: '', peerHigh: '', group, peer: null };
+  }
+  const peer = findUserByUid(db, target);
+  ensureAcceptedFriend(db, user.id, peer.id);
+  const [peerLow, peerHigh] = [user.id, peer.id].sort();
+  return { scope: 'dm', channelId: 0, peerLow, peerHigh, peer };
+}
+
+function summarizePinText(rawBody) {
+  const clean = String(rawBody || '')
+    .replace(/^\[\[quote:[^\]]+\]\]\r?\n?/, '')
+    .replace(/\[\[img:\d+:([^\]]+)\]\]/g, '[图片]')
+    .replace(/\[\[file:\d+:([^\]:]+):\d+\]\]/g, (_m, name) => `[文件] ${name}`)
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean.length > 80 ? `${clean.slice(0, 80)}…` : (clean || '[消息]');
+}
+
 // 统一响应处理函数，捕获业务异常并返回规范 JSON
 export async function chatEnhancementsApi(db, request, env, url) {
   try {
@@ -285,6 +310,107 @@ export async function chatEnhancementsApi(db, request, env, url) {
           peerLastReadId: Number(peerPref?.dm_last_read_id || 0),
         },
         unreadMentionIds: [],
+      });
+    }
+
+    if (request.method === 'GET' && route === 'pins') {
+      const scope = parseScope(params.get('scope'), ['public', 'group', 'dm']);
+      const ctx = normalizeSearchScope(db, user, scope, params.get('target'));
+      const pinRows = rows(
+        db,
+        `SELECT p.id, p.msg_id AS msgId, p.sender_name AS senderName, p.snippet, p.pinned_at AS pinnedAt,
+          u.nickname AS pinnedByName
+        FROM chat_message_pin p
+        LEFT JOIN platform_user u ON u.id=p.pinned_by
+        WHERE p.scope=? AND p.channel_id=? AND p.peer_low=? AND p.peer_high=?
+          AND NOT EXISTS(SELECT 1 FROM chat_message_recall r WHERE r.scope=p.scope AND r.msg_id=p.msg_id)
+        ORDER BY p.pinned_at DESC LIMIT 5`,
+        ctx.scope,
+        ctx.channelId,
+        ctx.peerLow,
+        ctx.peerHigh,
+      );
+      return jsonResponse({
+        pins: pinRows.map((r) => ({
+          id: Number(r.id),
+          msgId: Number(r.msgId),
+          senderName: r.senderName,
+          snippet: r.snippet,
+          pinnedByName: r.pinnedByName || '成员',
+          pinnedAt: Number(r.pinnedAt),
+        })),
+      });
+    }
+
+    if (request.method === 'GET' && route === 'search') {
+      const scope = parseScope(params.get('scope'), ['public', 'group', 'dm']);
+      const ctx = normalizeSearchScope(db, user, scope, params.get('target'));
+      const q = String(params.get('q') || '').trim();
+      const kind = ['all', 'image', 'file'].includes(params.get('kind')) ? params.get('kind') : 'all';
+
+      const conditions = [
+        `NOT EXISTS(SELECT 1 FROM chat_message_recall r WHERE r.scope=? AND r.msg_id=m.id)`,
+      ];
+      const bindArgs = [ctx.scope];
+      if (kind === 'image') {
+        conditions.push(`m.body LIKE '%[[img:%'`);
+      } else if (kind === 'file') {
+        conditions.push(`m.body LIKE '%[[file:%'`);
+      }
+      if (q) {
+        conditions.push(`m.body LIKE ?`);
+        bindArgs.push(`%${q}%`);
+      }
+
+      let found = [];
+      if (ctx.scope === 'public') {
+        found = rows(
+          db,
+          `SELECT m.id, m.body, m.posted, u.uid, u.nickname AS sender, u.avatar IS NOT NULL AS hasAvatar
+          FROM platform_chat m
+          JOIN platform_user u ON u.id=m.user_id
+          WHERE ${conditions.join(' AND ')}
+          ORDER BY m.id DESC LIMIT 50`,
+          ...bindArgs,
+        );
+      } else if (ctx.scope === 'group') {
+        conditions.unshift('m.group_id=?');
+        found = rows(
+          db,
+          `SELECT m.id, m.body, m.posted, u.uid, u.nickname AS sender, u.avatar IS NOT NULL AS hasAvatar
+          FROM chat_group_msg m
+          JOIN platform_user u ON u.id=m.sender
+          WHERE ${conditions.join(' AND ')}
+          ORDER BY m.id DESC LIMIT 50`,
+          ctx.channelId,
+          ...bindArgs,
+        );
+      } else {
+        conditions.unshift('((m.sender=? AND m.recipient=?) OR (m.sender=? AND m.recipient=?))');
+        found = rows(
+          db,
+          `SELECT m.id, m.body, m.posted, u.uid, u.nickname AS sender, u.avatar IS NOT NULL AS hasAvatar
+          FROM platform_dm m
+          JOIN platform_user u ON u.id=m.sender
+          WHERE ${conditions.join(' AND ')}
+          ORDER BY m.id DESC LIMIT 50`,
+          user.id,
+          ctx.peer.id,
+          ctx.peer.id,
+          user.id,
+          ...bindArgs,
+        );
+      }
+
+      return jsonResponse({
+        results: found.map((r) => ({
+          id: Number(r.id),
+          uid: Number(r.uid),
+          sender: r.sender,
+          hasAvatar: Boolean(r.hasAvatar),
+          body: r.body,
+          posted: Number(r.posted),
+        })),
       });
     }
 
@@ -638,6 +764,123 @@ export async function chatEnhancementsApi(db, request, env, url) {
           }
         }
         return jsonResponse({ ok: true, count: inserted, msgId });
+      });
+    }
+
+    if (route === 'pin') {
+      const scope = parseScope(body.scope, ['public', 'group', 'dm']);
+      const msgId = parsePositiveInt(body.msgId, '消息编号');
+      const action = body.action === 'unpin' ? 'unpin' : 'pin';
+      const ctx = normalizeSearchScope(db, user, scope, body.target);
+
+      let msg = null;
+      if (ctx.scope === 'public') {
+        msg = first(
+          db,
+          `SELECT c.id, c.user_id AS senderId, c.body, u.nickname AS senderName
+          FROM platform_chat c JOIN platform_user u ON u.id=c.user_id WHERE c.id=?`,
+          msgId,
+        );
+      } else if (ctx.scope === 'group') {
+        msg = first(
+          db,
+          `SELECT m.id, m.sender AS senderId, m.body, u.nickname AS senderName
+          FROM chat_group_msg m JOIN platform_user u ON u.id=m.sender WHERE m.id=? AND m.group_id=?`,
+          msgId,
+          ctx.channelId,
+        );
+      } else {
+        msg = first(
+          db,
+          `SELECT d.id, d.sender AS senderId, d.body, u.nickname AS senderName
+          FROM platform_dm d JOIN platform_user u ON u.id=d.sender
+          WHERE d.id=? AND ((d.sender=? AND d.recipient=?) OR (d.sender=? AND d.recipient=?))`,
+          msgId,
+          user.id,
+          ctx.peer.id,
+          ctx.peer.id,
+          user.id,
+        );
+      }
+      if (!msg) fail(404, '消息不存在或无权操作。', 'MSG_NOT_FOUND');
+
+      if (action === 'pin') {
+        const recalled = first(db, 'SELECT 1 FROM chat_message_recall WHERE scope=? AND msg_id=?', ctx.scope, msgId);
+        if (recalled) fail(400, '已撤回的消息不能置顶。', 'RECALLED_MSG');
+        if (ctx.scope === 'public' && msg.senderId !== user.id && user.role !== 'admin') {
+          fail(403, '大厅仅支持置顶自己的消息或由管理员置顶。', 'PIN_FORBIDDEN');
+        }
+      }
+
+      return db.transaction(() => {
+        if (action === 'unpin') {
+          run(
+            db,
+            'DELETE FROM chat_message_pin WHERE scope=? AND channel_id=? AND peer_low=? AND peer_high=? AND msg_id=?',
+            ctx.scope,
+            ctx.channelId,
+            ctx.peerLow,
+            ctx.peerHigh,
+            msgId,
+          );
+        } else {
+          run(
+            db,
+            `INSERT INTO chat_message_pin(scope, channel_id, peer_low, peer_high, msg_id, sender_name, snippet, pinned_by, pinned_at)
+            VALUES(?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(scope, channel_id, peer_low, peer_high, msg_id)
+            DO UPDATE SET snippet=excluded.snippet, pinned_by=excluded.pinned_by, pinned_at=excluded.pinned_at`,
+            ctx.scope,
+            ctx.channelId,
+            ctx.peerLow,
+            ctx.peerHigh,
+            msgId,
+            msg.senderName || '成员',
+            summarizePinText(msg.body),
+            user.id,
+            Date.now(),
+          );
+          const allPins = rows(
+            db,
+            `SELECT id FROM chat_message_pin
+            WHERE scope=? AND channel_id=? AND peer_low=? AND peer_high=?
+            ORDER BY pinned_at DESC`,
+            ctx.scope,
+            ctx.channelId,
+            ctx.peerLow,
+            ctx.peerHigh,
+          );
+          if (allPins.length > 5) {
+            for (const oldPin of allPins.slice(5)) {
+              run(db, 'DELETE FROM chat_message_pin WHERE id=?', oldPin.id);
+            }
+          }
+        }
+        const latestPins = rows(
+          db,
+          `SELECT p.id, p.msg_id AS msgId, p.sender_name AS senderName, p.snippet, p.pinned_at AS pinnedAt,
+            u.nickname AS pinnedByName
+          FROM chat_message_pin p
+          LEFT JOIN platform_user u ON u.id=p.pinned_by
+          WHERE p.scope=? AND p.channel_id=? AND p.peer_low=? AND p.peer_high=?
+            AND NOT EXISTS(SELECT 1 FROM chat_message_recall r WHERE r.scope=p.scope AND r.msg_id=p.msg_id)
+          ORDER BY p.pinned_at DESC LIMIT 5`,
+          ctx.scope,
+          ctx.channelId,
+          ctx.peerLow,
+          ctx.peerHigh,
+        );
+        return jsonResponse({
+          ok: true,
+          pins: latestPins.map((r) => ({
+            id: Number(r.id),
+            msgId: Number(r.msgId),
+            senderName: r.senderName,
+            snippet: r.snippet,
+            pinnedByName: r.pinnedByName || '成员',
+            pinnedAt: Number(r.pinnedAt),
+          })),
+        });
       });
     }
 

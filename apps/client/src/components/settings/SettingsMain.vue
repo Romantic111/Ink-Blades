@@ -25,6 +25,7 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppSwitch from '@/components/ui/AppSwitch.vue';
+import AccountSecurityCard from './AccountSecurityCard.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useConversationsStore, type ConversationItem } from '@/stores/conversations';
 import { useDesktopStore, type FontSizeLevel, type SendHotkeyMode } from '@/stores/desktop';
@@ -863,6 +864,8 @@ onMounted(() => {
               </div>
             </div>
           </section>
+
+          <AccountSecurityCard v-if="platform === 'web'" />
         </template>
 
         <!-- 4. 快捷键（仅 Windows 与 Web） -->
@@ -994,6 +997,8 @@ onMounted(() => {
               </div>
             </div>
           </section>
+
+          <AccountSecurityCard />
         </template>
 
         <!-- 6. 关于 Ink & Blades / 更新与关于 / 客户端与关于 -->

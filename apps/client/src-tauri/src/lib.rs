@@ -1,4 +1,6 @@
 mod hot_ui;
+#[cfg(target_os = "windows")]
+mod chat_cache;
 #[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
@@ -301,6 +303,16 @@ pub fn run() {
     context.assets = Box::new(hot_ui::CachedAssets::new(context.assets));
     builder
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "windows")]
+            chat_cache::chat_cache_location,
+            #[cfg(target_os = "windows")]
+            chat_cache::choose_chat_cache_folder,
+            #[cfg(target_os = "windows")]
+            chat_cache::reset_chat_cache_folder,
+            #[cfg(target_os = "windows")]
+            chat_cache::read_chat_snapshot,
+            #[cfg(target_os = "windows")]
+            chat_cache::write_chat_snapshot,
             set_taskbar_badge,
             focus_main_window,
             open_chat_window,

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { isDesktopTauri } from '@/adapters/desktop';
-import { getStoredItem, setStoredItem } from '@/adapters/storage';
+import { readChatSnapshot, writeChatSnapshot } from '@/adapters/chatCache';
 import { platformApi } from '@/api/client';
 import type {
   ChatMetaResponse,
@@ -128,7 +128,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     if (!user || !sessionToken) return;
     const key = `ink-blades-chat-v1:${auth.serverUrl}:${user.uid}`;
     if (snapshotKey === key) return;
-    const raw = await getStoredItem(key);
+    const raw = await readChatSnapshot(key);
     if (auth.token !== sessionToken || auth.user?.uid !== user.uid) return;
     snapshotKey = key;
     if (!raw) return;
@@ -167,7 +167,10 @@ export const useConversationsStore = defineStore('conversations', () => {
     const json = JSON.stringify(snapshot);
     if (json === lastSnapshot) return;
     lastSnapshot = json;
-    void setStoredItem(snapshotKey, json);
+    const key = snapshotKey;
+    void writeChatSnapshot(key, json).catch(() => {
+      if (snapshotKey === key && lastSnapshot === json) lastSnapshot = '';
+    });
   }
 
   function cacheActiveMessages(key: string): void {

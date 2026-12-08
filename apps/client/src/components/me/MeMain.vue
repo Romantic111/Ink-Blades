@@ -5,6 +5,7 @@ import {
   Camera,
   Compass,
   Download,
+  FolderOpen,
   Heart,
   Keyboard,
   LogOut,
@@ -20,6 +21,7 @@ import {
   Sun,
   Trash2,
 } from 'lucide-vue-next';
+import { changeChatCacheFolder, getChatCacheLocation, type ChatCacheLocation } from '@/adapters/chatCache';
 import { sendDesktopNotification } from '@/adapters/desktop';
 import { isTauri } from '@/adapters/runtime';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
@@ -50,6 +52,22 @@ const theme = useThemeStore();
 const updater = useUpdaterStore();
 const desktopNoticeStatus = ref('');
 const isWebBrowser = !isTauri();
+const cacheLocation = ref<ChatCacheLocation | null>(null);
+const cacheLocationBusy = ref(false);
+const cacheLocationError = ref('');
+
+async function handleCacheFolder(reset: boolean): Promise<void> {
+  cacheLocationBusy.value = true;
+  cacheLocationError.value = '';
+  try {
+    const next = await changeChatCacheFolder(reset);
+    if (next) cacheLocation.value = next;
+  } catch (error) {
+    cacheLocationError.value = `无法切换聊天缓存目录。请检查目录是否可访问并允许写入。${error ? `（${String(error)}）` : ''}`;
+  } finally {
+    cacheLocationBusy.value = false;
+  }
+}
 
 async function handleToggleAutostart(): Promise<void> {
   if (!desktop.isDesktop()) {
@@ -194,6 +212,7 @@ watch(
 
 onMounted(() => {
   void desktop.initDesktopSettings();
+  void getChatCacheLocation().then(location => { cacheLocation.value = location; });
   void loadOverview();
   if (props.section === 'my-posts') {
     void loadMyPosts();
@@ -464,6 +483,38 @@ onMounted(() => {
 
               <p v-if="desktopNoticeStatus" class="m-0 pt-[var(--space-half)] text-[length:var(--text-xs)] text-accent">
                 {{ desktopNoticeStatus }}
+              </p>
+            </div>
+
+            <div v-if="cacheLocation" class="space-y-[var(--space-1)] rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 text-[length:var(--text-sm)] font-medium text-ink-1">
+                  <FolderOpen class="size-4 text-ink-3" />
+                  聊天缓存目录
+                </span>
+                <div class="flex flex-wrap items-center gap-1">
+                  <AppButton
+                    v-if="cacheLocation.isCustom"
+                    variant="ghost"
+                    size="sm"
+                    :disabled="cacheLocationBusy"
+                    @click="handleCacheFolder(true)"
+                  >
+                    恢复默认
+                  </AppButton>
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    :loading="cacheLocationBusy"
+                    @click="handleCacheFolder(false)"
+                  >
+                    选择文件夹
+                  </AppButton>
+                </div>
+              </div>
+              <p class="m-0 break-all text-[length:var(--text-xs)] text-ink-3">{{ cacheLocation.folder }}</p>
+              <p v-if="cacheLocationError" role="alert" class="m-0 text-[length:var(--text-xs)] text-accent">
+                {{ cacheLocationError }}
               </p>
             </div>
 

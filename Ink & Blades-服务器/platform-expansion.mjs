@@ -648,6 +648,16 @@ function resolveEntrySkills(skillsJson, summary) {
   return parseLegacyArchiveSkills(summary);
 }
 
+function normalizeArchiveHp(raw) {
+  const cleaned = safeCleanText(raw || '', 16);
+  if (!cleaned) return '';
+  const match = cleaned.match(/^([^/\\]+)\s*[/\\]\s*([^/\\]+)$/);
+  if (match && match[1].trim() === match[2].trim()) {
+    return match[1].trim();
+  }
+  return cleaned;
+}
+
 export async function platformExpansionApi(db, request, env, url) {
   try {
     const pathname = url.pathname;
@@ -760,7 +770,7 @@ export async function platformExpansionApi(db, request, env, url) {
           authorUid: e.authorUid ? Number(e.authorUid) : null,
           workTitle: e.workTitle,
           title: e.title || '',
-          hp: e.hp || '',
+          hp: normalizeArchiveHp(e.hp || ''),
           faction: e.faction,
           summary: e.summary,
           skills: resolveEntrySkills(e.skillsJson, e.summary),
@@ -1955,7 +1965,7 @@ export async function platformExpansionApi(db, request, env, url) {
         const authorName = safeCleanText(body.authorName, 30);
         const workTitle = safeCleanText(body.workTitle, 60);
         const title = safeCleanText(body.title || '', 40);
-        const hp = safeCleanText(body.hp || '', 16);
+        const hp = normalizeArchiveHp(body.hp || '');
         const faction = typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : '群';
         let skills = [];
         let summary = '';
@@ -1971,7 +1981,7 @@ export async function platformExpansionApi(db, request, env, url) {
         }
         const score = safeCleanText(body.score || '', 20);
         const authorUid = body.authorUid ? parsePositiveInt(body.authorUid, '作者 UID') : null;
-        if (!authorName || !workTitle) fail(400, '请填写武将名与设计者（Des）。', 'INVALID_ARCHIVE');
+        if (!authorName || !workTitle) fail(400, '请填写武将名与 Des。', 'INVALID_ARCHIVE');
         const res = run(
           db,
           `INSERT INTO contest_archive_entry(season_id, rank_label, award_title, author_name, author_uid, work_title, title, hp, faction, summary, skills_json, score, created_at)
@@ -2008,7 +2018,7 @@ export async function platformExpansionApi(db, request, env, url) {
         const title =
           body.title !== undefined ? safeCleanText(body.title, 40) : (existing.title || '');
         const hp =
-          body.hp !== undefined ? safeCleanText(body.hp, 16) : (existing.hp || '');
+          body.hp !== undefined ? normalizeArchiveHp(body.hp) : normalizeArchiveHp(existing.hp || '');
         const faction =
           typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : existing.faction;
         let summary = existing.summary;
@@ -2029,7 +2039,7 @@ export async function platformExpansionApi(db, request, env, url) {
         } else if (body.authorUid !== undefined) {
           authorUid = parsePositiveInt(body.authorUid, '作者 UID');
         }
-        if (!authorName || !workTitle) fail(400, '请填写武将名与设计者（Des）。', 'INVALID_ARCHIVE');
+        if (!authorName || !workTitle) fail(400, '请填写武将名与 Des。', 'INVALID_ARCHIVE');
         run(
           db,
           `UPDATE contest_archive_entry

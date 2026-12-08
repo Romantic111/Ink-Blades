@@ -951,8 +951,8 @@ onMounted(() => {
               <div class="grid gap-2 sm:grid-cols-3">
                 <input v-model="arcWorkTitle" type="text" placeholder="武将名 *" data-testid="admin-archive-work-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
                 <input v-model="arcTitle" type="text" placeholder="称号（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-                <input v-model="arcHp" type="text" placeholder="血量（如 4 或 3/4）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-                <input v-model="arcAuthorName" type="text" placeholder="Des（设计者）*" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcHp" type="text" placeholder="血量（如 4 或 4/9）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcAuthorName" type="text" placeholder="Des *" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
                 <input v-model="arcScore" type="text" placeholder="总分（如 24.5）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
                 <input v-model="arcAuthorUid" type="text" placeholder="作者 UID（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
               </div>

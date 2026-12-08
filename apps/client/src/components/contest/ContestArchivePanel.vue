@@ -64,6 +64,16 @@ function statusLabel(status: ContestSeason['status']): string {
   return '已归档';
 }
 
+function formatArchiveHp(rawHp: string): string {
+  const cleaned = rawHp.trim();
+  if (!cleaned) return '—';
+  const match = cleaned.match(/^([^/\\]+)\s*[/\\]\s*([^/\\]+)$/);
+  if (match && match[1].trim() === match[2].trim()) {
+    return match[1].trim();
+  }
+  return cleaned;
+}
+
 async function loadSeasons(): Promise<void> {
   loadingList.value = true;
   errorMsg.value = '';
@@ -189,7 +199,7 @@ function openEditEntry(entry: ContestArchiveEntry): void {
 async function saveEntryEditor(): Promise<void> {
   if (!activeSeason.value) return;
   if (!editEntryWorkTitle.value.trim() || !editEntryAuthorName.value.trim()) {
-    entryFormError.value = '请填写武将名与设计者（Des）。';
+    entryFormError.value = '请填写武将名与 Des。';
     return;
   }
   const uidText = editEntryAuthorUid.value.trim();
@@ -417,10 +427,10 @@ onMounted(() => {
                     <strong class="text-ink-1">称号：</strong>{{ entry.title || '—' }}
                   </span>
                   <span>
-                    <strong class="text-ink-1">血量：</strong>{{ entry.hp || '—' }}
+                    <strong class="text-ink-1">血量：</strong>{{ formatArchiveHp(entry.hp) }}
                   </span>
                   <span>
-                    <strong class="text-ink-1">Des（设计者）：</strong>{{ entry.authorName }}
+                    <strong class="text-ink-1">Des：</strong>{{ entry.authorName }}
                   </span>
                   <span>
                     <strong class="text-ink-1">总分：</strong>
@@ -594,10 +604,10 @@ onMounted(() => {
           </label>
           <label class="block space-y-1">
             <span class="block text-[length:var(--text-xs)] text-ink-2">血量</span>
-            <input v-model="editEntryHp" type="text" maxlength="16" placeholder="如：4 或 3/4" data-testid="contest-archive-hp-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
+            <input v-model="editEntryHp" type="text" maxlength="16" placeholder="如：4 或 4/9" data-testid="contest-archive-hp-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
           </label>
           <label class="block space-y-1">
-            <span class="block text-[length:var(--text-xs)] text-ink-2">Des（设计者）*</span>
+            <span class="block text-[length:var(--text-xs)] text-ink-2">Des *</span>
             <input v-model="editEntryAuthorName" type="text" maxlength="30" placeholder="设计者圈名/昵称" data-testid="contest-archive-author-input" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
           </label>
           <label class="block space-y-1">

@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.29",
+  "uiVersion": "1.0.30",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "c23c49881cf6d766",
-  "notes": "荣誉殿堂技能改为独立技能框展示与动态多技能编辑表单",
-  "publishedAt": 1796744340223
+  "hash": "6083104c50240c5a",
+  "notes": "荣誉殿堂简化Des标签与同值血量，并按每表严格前三（同分取字数少）精简至21件",
+  "publishedAt": 1796744786855
 }

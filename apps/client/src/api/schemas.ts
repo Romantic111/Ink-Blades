@@ -7,6 +7,7 @@ export const userSchema = z.object({
   qq: z.string(),
   nickname: z.string(),
   role: z.enum(['member', 'player', 'judge', 'admin']),
+  isModerator: z.boolean().default(false),
   uid: z.number(),
   xp: z.number(),
   level: z.number(),
@@ -1272,6 +1273,8 @@ export const adminOverviewSchema = z.object({
   activeAnnouncements: z.number(),
   totalSeasons: z.number(),
   totalMedals: z.number(),
+  pinnedPostsCount: z.number().default(0),
+  moderatorCount: z.number().default(0),
 });
 export type AdminOverview = z.infer<typeof adminOverviewSchema>;
 
@@ -1311,6 +1314,8 @@ export type AdminPostItem = z.infer<typeof adminPostItemSchema>;
 
 export const adminPostsResponseSchema = z.object({
   posts: z.array(adminPostItemSchema),
+  pinnedCount: z.number().default(0),
+  maxPinned: z.number().default(3),
 });
 
 export const adminUserItemSchema = z.object({
@@ -1318,6 +1323,7 @@ export const adminUserItemSchema = z.object({
   qq: z.string(),
   nickname: z.string(),
   isAdmin: z.boolean(),
+  isModerator: z.boolean().default(false),
   level: z.number(),
   mutedUntil: z.number(),
   banned: z.boolean(),

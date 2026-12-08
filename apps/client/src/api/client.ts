@@ -1130,6 +1130,15 @@ export const platformApi = {
     });
   },
 
+  /** 版主：任命或撤销平台管理员 */
+  setAdminModerator(payload: { uid: number; grant: boolean }) {
+    return apiRequest('/api/admin/moderators/set', {
+      method: 'POST',
+      body: payload,
+      schema: genericOkSchema,
+    });
+  },
+
   grantAdminMedal(payload: { uid: number; label: string; tier: 'gold' | 'silver' | 'bronze' | 'judge' | 'featured' | 'special'; seasonName?: string; reason?: string; code?: string }) {
     return apiRequest('/api/admin/medals/grant', {
       method: 'POST',

@@ -11,6 +11,19 @@ const FACTIONS = new Set(['魏', '蜀', '吴', '群', '神', '晋']);
 const MEDAL_TIERS = new Set(['gold', 'silver', 'bronze', 'judge', 'featured', 'special']);
 const SEASON_STATUSES = new Set(['upcoming', 'active', 'archived']);
 const ANNOUNCEMENT_LEVELS = new Set(['info', 'warning', 'contest']);
+const MAX_PINNED_POSTS = 3;
+
+const isOwner = (user) => user?.role === 'admin';
+const canModerate = (user) => isOwner(user) || Boolean(user?.isModerator);
+
+function countPinnedPublicPosts(db) {
+  return Number(
+    first(
+      db,
+      "SELECT COUNT(*) AS n FROM plaza_post_meta pm JOIN feed_post fp ON fp.id=pm.post_id WHERE pm.pinned=1 AND fp.scope='blog'",
+    )?.n || 0,
+  );
+}
 
 class ExpansionHttpError extends Error {
   constructor(status, message, code = 'EXPANSION_ERROR') {
@@ -352,10 +365,20 @@ function buildPortfolioPayload(db, targetUser) {
     medals.unshift({
       id: -1,
       code: 'role-admin',
-      label: '赛事主办人',
+      label: '版主',
       tier: 'special',
       seasonName: 'Ink & Blades',
-      reason: '平台创立与赛事统筹主办',
+      reason: '平台创立与社区版主',
+      createdAt: 0,
+    });
+  } else if (targetUser.isModerator && !medals.some((m) => m.code === 'role-moderator')) {
+    medals.unshift({
+      id: -3,
+      code: 'role-moderator',
+      label: '社区管理员',
+      tier: 'featured',
+      seasonName: 'Ink & Blades',
+      reason: '版主任命的社区秩序维护管理员',
       createdAt: 0,
     });
   } else if (targetUser.role === 'judge' && !medals.some((m) => m.code === 'role-judge')) {
@@ -848,6 +871,7 @@ export async function platformExpansionApi(db, request, env, url) {
           db,
           `SELECT u.id, u.qq, u.nickname, u.uid, u.organizer, u.avatar IS NOT NULL AS hasAvatar,
             ${LEVEL_EXPR} AS level,
+            EXISTS(SELECT 1 FROM platform_moderator pm WHERE pm.user_id=u.id) AS isModerator,
             CASE WHEN u.organizer=1 THEN 'admin' ELSE COALESCE(a.role, 'member') END AS role
           FROM platform_user u
           LEFT JOIN account a ON a.token=COALESCE(u.legacy_token, u.id)
@@ -860,6 +884,7 @@ export async function platformExpansionApi(db, request, env, url) {
           db,
           `SELECT u.id, u.qq, u.nickname, u.uid, u.organizer, u.avatar IS NOT NULL AS hasAvatar,
             ${LEVEL_EXPR} AS level,
+            EXISTS(SELECT 1 FROM platform_moderator pm WHERE pm.user_id=u.id) AS isModerator,
             CASE WHEN u.organizer=1 THEN 'admin' ELSE COALESCE(a.role, 'member') END AS role
           FROM platform_user u
           LEFT JOIN account a ON a.token=COALESCE(u.legacy_token, u.id)
@@ -870,9 +895,9 @@ export async function platformExpansionApi(db, request, env, url) {
       return jsonResponse(buildPortfolioPayload(db, targetRow));
     }
 
-    // 管理端只读接口
+    // 管理端只读接口（版主与管理员共管举报/帖子/用户；公告仅版主查看）
     if (request.method === 'GET' && pathname.startsWith('/api/admin/')) {
-      if (user.role !== 'admin') fail(403, '仅平台管理员可访问管理后台。', 'ADMIN_REQUIRED');
+      if (!canModerate(user)) fail(403, '仅版主或管理员可访问管理后台。', 'ADMIN_REQUIRED');
 
       if (pathname === '/api/admin/overview') {
         const now = Date.now();
@@ -884,6 +909,8 @@ export async function platformExpansionApi(db, request, env, url) {
           activeAnnouncements: Number(first(db, 'SELECT COUNT(*) AS n FROM site_announcement WHERE active=1')?.n || 0),
           totalSeasons: Number(first(db, 'SELECT COUNT(*) AS n FROM contest_season')?.n || 0),
           totalMedals: Number(first(db, 'SELECT COUNT(*) AS n FROM user_medal')?.n || 0),
+          pinnedPostsCount: countPinnedPublicPosts(db),
+          moderatorCount: Number(first(db, 'SELECT COUNT(*) AS n FROM platform_moderator')?.n || 0),
         });
       }
 
@@ -959,6 +986,8 @@ export async function platformExpansionApi(db, request, env, url) {
             comments: Number(r.comments || 0),
             likes: Number(r.likes || 0),
           })),
+          pinnedCount: countPinnedPublicPosts(db),
+          maxPinned: MAX_PINNED_POSTS,
         });
       }
 
@@ -968,11 +997,12 @@ export async function platformExpansionApi(db, request, env, url) {
         const userRows = rows(
           db,
           `SELECT u.id, u.uid, u.qq, u.nickname, u.organizer, ${LEVEL_EXPR} AS level,
+            EXISTS(SELECT 1 FROM platform_moderator pm WHERE pm.user_id=u.id) AS isModerator,
             COALESCE(m.muted_until, 0) AS mutedUntil, COALESCE(m.banned, 0) AS banned, COALESCE(m.reason, '') AS modReason
           FROM platform_user u
           LEFT JOIN user_moderation m ON m.user_id=u.id
           WHERE (?='' OR u.nickname LIKE ? OR u.qq LIKE ? OR CAST(u.uid AS TEXT) LIKE ?)
-          ORDER BY u.organizer DESC, u.xp DESC, u.uid ASC LIMIT 60`,
+          ORDER BY u.organizer DESC, isModerator DESC, u.xp DESC, u.uid ASC LIMIT 60`,
           q,
           likeQ,
           likeQ,
@@ -999,6 +1029,7 @@ export async function platformExpansionApi(db, request, env, url) {
             qq: u.qq,
             nickname: u.nickname,
             isAdmin: Boolean(u.organizer),
+            isModerator: Boolean(u.isModerator),
             level: Number(u.level),
             mutedUntil: Number(u.mutedUntil || 0),
             banned: Boolean(u.banned),
@@ -1009,6 +1040,7 @@ export async function platformExpansionApi(db, request, env, url) {
       }
 
       if (pathname === '/api/admin/announcements') {
+        if (!isOwner(user)) fail(403, '仅版主可查看与管理全站公告。', 'OWNER_REQUIRED');
         const list = rows(
           db,
           `SELECT a.id, a.title, a.body, a.level, a.active, a.created_at AS createdAt, u.nickname AS authorName
@@ -1217,9 +1249,9 @@ export async function platformExpansionApi(db, request, env, url) {
       return jsonResponse({ ok: true });
     }
 
-    // 以下全部要求管理员角色
+    // 以下为管理操作（举报/删帖/置顶/禁言封禁支持版主与管理员；任命管理员/授勋/公告/赛事仅版主）
     if (pathname.startsWith('/api/admin/')) {
-      if (user.role !== 'admin') fail(403, '仅平台管理员可执行此操作。', 'ADMIN_REQUIRED');
+      if (!canModerate(user)) fail(403, '仅版主或管理员可执行此操作。', 'ADMIN_REQUIRED');
       const now = Date.now();
 
       if (pathname === '/api/admin/reports/resolve') {
@@ -1282,14 +1314,20 @@ export async function platformExpansionApi(db, request, env, url) {
         const postId = parsePositiveInt(body.postId, '动态编号');
         const action = ['pin', 'unpin', 'feature', 'unfeature', 'delete'].includes(body.action) ? body.action : null;
         if (!action) fail(400, '帖子操作类型无效。', 'INVALID_ACTION');
-        const post = first(db, 'SELECT id, author FROM feed_post WHERE id=?', postId);
+        const post = first(db, 'SELECT id, author, scope FROM feed_post WHERE id=?', postId);
         if (!post) fail(404, '目标动态不存在。', 'POST_NOT_FOUND');
 
         if (action === 'delete') {
           run(db, 'DELETE FROM feed_post WHERE id=?', postId);
-          return jsonResponse({ ok: true });
+          return jsonResponse({ ok: true, pinnedCount: countPinnedPublicPosts(db) });
         }
         const cur = first(db, 'SELECT pinned, featured FROM plaza_post_meta WHERE post_id=?', postId);
+        if (action === 'pin' && !cur?.pinned && post.scope === 'blog') {
+          const currentPinned = countPinnedPublicPosts(db);
+          if (currentPinned >= MAX_PINNED_POSTS) {
+            fail(409, `全站最多只能同时置顶 ${MAX_PINNED_POSTS} 个帖子，请先取消一个置顶帖。`, 'PIN_LIMIT_REACHED');
+          }
+        }
         const nextPinned = action === 'pin' ? 1 : action === 'unpin' ? 0 : Number(cur?.pinned || 0);
         const nextFeatured = action === 'feature' ? 1 : action === 'unfeature' ? 0 : Number(cur?.featured || 0);
         run(
@@ -1303,17 +1341,31 @@ export async function platformExpansionApi(db, request, env, url) {
           user.id,
           now,
         );
-        return jsonResponse({ ok: true, pinned: Boolean(nextPinned), featured: Boolean(nextFeatured) });
+        return jsonResponse({
+          ok: true,
+          pinned: Boolean(nextPinned),
+          featured: Boolean(nextFeatured),
+          pinnedCount: countPinnedPublicPosts(db),
+        });
       }
 
       if (pathname === '/api/admin/users/moderate') {
         const uid = parsePositiveInt(body.uid, '用户 UID');
         const action = ['mute', 'unmute', 'ban', 'unban'].includes(body.action) ? body.action : null;
         if (!action) fail(400, '管理操作无效。', 'INVALID_ACTION');
-        const target = first(db, 'SELECT id, organizer FROM platform_user WHERE uid=?', uid);
+        const target = first(
+          db,
+          `SELECT id, organizer,
+            EXISTS(SELECT 1 FROM platform_moderator pm WHERE pm.user_id=platform_user.id) AS isModerator
+          FROM platform_user WHERE uid=?`,
+          uid,
+        );
         if (!target) fail(404, '目标用户不存在。', 'USER_NOT_FOUND');
         if (target.id === user.id || target.organizer) {
-          fail(403, '不能对管理员账号执行处罚操作。', 'CANNOT_MODERATE_ADMIN');
+          fail(403, '不能对版主或本人账号执行处罚操作。', 'CANNOT_MODERATE_ADMIN');
+        }
+        if (!isOwner(user) && target.isModerator) {
+          fail(403, '管理员不能对版主或其他管理员执行处罚操作。', 'CANNOT_MODERATE_MODERATOR');
         }
         const reason = safeCleanText(body.reason || '', 120);
         const cur = first(db, 'SELECT muted_until AS mutedUntil, banned, reason FROM user_moderation WHERE user_id=?', target.id);
@@ -1354,7 +1406,7 @@ export async function platformExpansionApi(db, request, env, url) {
               target.id,
               'moderation',
               action === 'ban' ? '账号已被管理员封禁' : '账号已被暂时禁言',
-              reason || '如有疑问请联系赛事主办或管理员。',
+              reason || '如有疑问请联系版主或管理员。',
               '',
               '',
               now,
@@ -1362,6 +1414,59 @@ export async function platformExpansionApi(db, request, env, url) {
           }
         });
         return jsonResponse({ ok: true, mutedUntil, banned: Boolean(banned) });
+      }
+
+      // 以下操作仅版主可执行（任命管理员 / 授勋 / 全站公告 / 多届赛事档案）
+      if (pathname === '/api/admin/moderators/set') {
+        if (!isOwner(user)) fail(403, '仅版主可以任命或撤销管理员。', 'OWNER_REQUIRED');
+        const uid = parsePositiveInt(body.uid, '用户 UID');
+        const grant = Boolean(body.grant);
+        const target = first(db, 'SELECT id, organizer, nickname FROM platform_user WHERE uid=?', uid);
+        if (!target) fail(404, '目标用户不存在。', 'USER_NOT_FOUND');
+        if (target.id === user.id || target.organizer) {
+          fail(400, '版主本人无需或不可被设为普通管理员。', 'CANNOT_SET_OWNER');
+        }
+
+        db.transaction(() => {
+          if (grant) {
+            run(
+              db,
+              'INSERT OR IGNORE INTO platform_moderator(user_id, granted_by, created_at) VALUES(?,?,?)',
+              target.id,
+              user.id,
+              now,
+            );
+            run(
+              db,
+              'INSERT INTO system_notification(recipient_id, kind, title, snippet, link_tab, link_target, read, created_at) VALUES(?,?,?,?,?,?,0,?)',
+              target.id,
+              'system',
+              '你已被版主任命为平台管理员',
+              '现在可在广场直接置顶/删除帖子，并进入管理后台处理举报、禁言与封禁。',
+              'plaza',
+              '',
+              now,
+            );
+          } else {
+            run(db, 'DELETE FROM platform_moderator WHERE user_id=?', target.id);
+            run(
+              db,
+              'INSERT INTO system_notification(recipient_id, kind, title, snippet, link_tab, link_target, read, created_at) VALUES(?,?,?,?,?,?,0,?)',
+              target.id,
+              'system',
+              '你的平台管理员权限已被版主收回',
+              '账号已恢复为普通社区成员权限。',
+              'me',
+              '',
+              now,
+            );
+          }
+        });
+        return jsonResponse({ ok: true, uid, isModerator: grant });
+      }
+
+      if (!isOwner(user)) {
+        fail(403, '仅版主可执行此项高级配置。', 'OWNER_REQUIRED');
       }
 
       if (pathname === '/api/admin/medals/grant') {

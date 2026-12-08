@@ -807,8 +807,8 @@ export async function chatEnhancementsApi(db, request, env, url) {
       if (action === 'pin') {
         const recalled = first(db, 'SELECT 1 FROM chat_message_recall WHERE scope=? AND msg_id=?', ctx.scope, msgId);
         if (recalled) fail(400, '已撤回的消息不能置顶。', 'RECALLED_MSG');
-        if (ctx.scope === 'public' && msg.senderId !== user.id && user.role !== 'admin') {
-          fail(403, '大厅仅支持置顶自己的消息或由管理员置顶。', 'PIN_FORBIDDEN');
+        if (ctx.scope === 'public' && msg.senderId !== user.id && user.role !== 'admin' && !user.isModerator) {
+          fail(403, '大厅仅支持置顶自己的消息或由版主/管理员置顶。', 'PIN_FORBIDDEN');
         }
       }
 

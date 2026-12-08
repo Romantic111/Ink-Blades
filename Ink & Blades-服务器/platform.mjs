@@ -63,6 +63,7 @@ export async function platformIdentity(request, env) {
   if(!session) return null;
   return sql(env, `SELECT u.id,u.qq,u.nickname,u.uid,u.xp,u.avatar IS NOT NULL AS hasAvatar,COALESCE(u.legacy_token,u.id) AS token,
     CASE WHEN u.organizer=1 THEN 'admin' ELSE COALESCE(a.role,'member') END AS role,
+    EXISTS(SELECT 1 FROM platform_moderator pm WHERE pm.user_id=u.id) AS isModerator,
     COALESCE(a.name,u.nickname) AS name FROM platform_session s JOIN platform_user u ON u.id=s.user_id
     LEFT JOIN account a ON a.token=COALESCE(u.legacy_token,u.id)
     WHERE s.digest=? AND s.expires>?`,digest(session),Date.now()).first();
@@ -94,7 +95,7 @@ async function newSession(request, env, id, remember, passwordHash) {
 export async function platformApi(request, env, route, readBody) {
   if(request.method==='GET' && route==='session') {
     const user = await platformIdentity(request, env);
-    return {user:user?{qq:user.qq,nickname:user.nickname,role:user.role,uid:user.uid,xp:user.xp,level:level(user),hasAvatar:Boolean(user.hasAvatar)}:null};
+    return {user:user?{qq:user.qq,nickname:user.nickname,role:user.role,isModerator:Boolean(user.isModerator),uid:user.uid,xp:user.xp,level:level(user),hasAvatar:Boolean(user.hasAvatar)}:null};
   }
   if(request.method==='POST' && ['register','login','logout','chat','grant-judge','avatar'].includes(route)
     && request.headers.get('x-sjd-request')!=='1') fail(403,'请从本站页面操作。');

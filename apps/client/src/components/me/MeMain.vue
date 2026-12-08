@@ -61,9 +61,9 @@ const xpPercent = computed(() => {
 });
 
 const roleLabel = computed(() => {
+  if (auth.user?.role === 'admin') return '版主';
+  if (auth.user?.isModerator) return '管理员';
   switch (auth.user?.role) {
-    case 'admin':
-      return '赛事主办';
     case 'judge':
       return '评审评委';
     case 'player':

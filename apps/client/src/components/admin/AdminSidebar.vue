@@ -2,26 +2,36 @@
 /**
  * 站内管理后台左侧导航栏（仅平台主办/管理员可见）
  */
+import { computed } from 'vue';
 import { Award, Calendar, FileText, Flag, Megaphone, Shield } from 'lucide-vue-next';
 
 export type AdminSection = 'reports' | 'posts' | 'users' | 'announcements' | 'seasons';
 
-defineProps<{
-  section: AdminSection;
-  pendingReports?: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    section: AdminSection;
+    pendingReports?: number;
+    isOwner?: boolean;
+  }>(),
+  {
+    pendingReports: 0,
+    isOwner: false,
+  }
+);
 
 const emit = defineEmits<{
   'update:section': [value: AdminSection];
 }>();
 
-const items: Array<{ key: AdminSection; label: string }> = [
+const allItems: Array<{ key: AdminSection; label: string; ownerOnly?: boolean }> = [
   { key: 'reports', label: '举报工单' },
   { key: 'posts', label: '帖子管控' },
-  { key: 'users', label: '用户与勋章' },
-  { key: 'announcements', label: '全站公告' },
-  { key: 'seasons', label: '多届赛事管理' },
+  { key: 'users', label: '用户与管理员' },
+  { key: 'announcements', label: '全站公告', ownerOnly: true },
+  { key: 'seasons', label: '多届赛事管理', ownerOnly: true },
 ];
+
+const items = computed(() => allItems.filter((it) => !it.ownerOnly || props.isOwner));
 </script>
 
 <template>

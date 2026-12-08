@@ -2,7 +2,7 @@
 /**
  * 站内管理后台主面板：举报处理、帖子置顶加精删帖、用户禁言封禁授勋、全站公告与多届赛事档案维护
  */
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   Award,
   Ban,
@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   X,
 } from 'lucide-vue-next';
@@ -29,6 +30,7 @@ import type {
 } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import { useAuthStore } from '@/stores/auth';
 import type { AdminSection } from './AdminSidebar.vue';
 
 const props = defineProps<{
@@ -40,10 +42,15 @@ const emit = defineEmits<{
   announcementsChanged: [];
 }>();
 
+const auth = useAuthStore();
+const isOwner = computed(() => auth.user?.role === 'admin');
+
 const overview = ref<AdminOverview | null>(null);
 const reports = ref<AdminReportItem[]>([]);
 const reportStatus = ref<'pending' | 'reviewed' | 'dismissed' | 'all'>('pending');
 const posts = ref<AdminPostItem[]>([]);
+const pinnedPostsCount = ref(0);
+const maxPinnedPosts = ref(3);
 const postQuery = ref('');
 const users = ref<AdminUserItem[]>([]);
 const userQuery = ref('');
@@ -89,13 +96,14 @@ const arcFaction = ref('群');
 const arcScore = ref('');
 const arcSummary = ref('');
 
-const mobileTabs: Array<{ key: AdminSection; label: string }> = [
+const allMobileTabs: Array<{ key: AdminSection; label: string; ownerOnly?: boolean }> = [
   { key: 'reports', label: '举报' },
   { key: 'posts', label: '帖子' },
   { key: 'users', label: '用户' },
-  { key: 'announcements', label: '公告' },
-  { key: 'seasons', label: '赛事' },
+  { key: 'announcements', label: '公告', ownerOnly: true },
+  { key: 'seasons', label: '赛事', ownerOnly: true },
 ];
+const mobileTabs = computed(() => allMobileTabs.filter((t) => !t.ownerOnly || isOwner.value));
 
 async function loadOverview(): Promise<void> {
   overview.value = await platformApi.getAdminOverview();
@@ -116,6 +124,8 @@ async function loadPosts(): Promise<void> {
   try {
     const res = await platformApi.getAdminPosts(postQuery.value);
     posts.value = res.posts;
+    pinnedPostsCount.value = res.pinnedCount;
+    maxPinnedPosts.value = res.maxPinned;
   } finally {
     loading.value = false;
   }
@@ -175,20 +185,41 @@ async function handleResolveReport(id: number, action: 'dismiss' | 'reviewed' | 
 }
 
 async function handleModeratePost(postId: number, action: 'pin' | 'unpin' | 'feature' | 'unfeature' | 'delete'): Promise<void> {
-  await platformApi.moderateAdminPost({ postId, action });
-  notice.value = action === 'delete' ? '动态已删除' : '帖子标记已更新';
-  await loadPosts();
+  notice.value = '';
+  try {
+    await platformApi.moderateAdminPost({ postId, action });
+    notice.value = action === 'delete' ? '动态已删除' : '帖子标记已更新';
+    await Promise.all([loadOverview(), loadPosts()]);
+  } catch (err) {
+    notice.value = err instanceof Error ? err.message : '操作帖子失败。';
+  }
 }
 
 async function handleModerateUser(uid: number, action: 'mute' | 'unmute' | 'ban' | 'unban'): Promise<void> {
-  await platformApi.moderateAdminUser({
-    uid,
-    action,
-    hours: muteHours.value,
-    reason: muteReason.value.trim(),
-  });
-  notice.value = '用户状态已更新';
-  await Promise.all([loadOverview(), loadUsers()]);
+  notice.value = '';
+  try {
+    await platformApi.moderateAdminUser({
+      uid,
+      action,
+      hours: muteHours.value,
+      reason: muteReason.value.trim(),
+    });
+    notice.value = '用户状态已更新';
+    await Promise.all([loadOverview(), loadUsers()]);
+  } catch (err) {
+    notice.value = err instanceof Error ? err.message : '操作用户状态失败。';
+  }
+}
+
+async function handleToggleModerator(u: AdminUserItem): Promise<void> {
+  notice.value = '';
+  try {
+    await platformApi.setAdminModerator({ uid: u.uid, grant: !u.isModerator });
+    notice.value = u.isModerator ? `已收回 ${u.nickname} 的管理员权限` : `已任命 ${u.nickname} 为平台管理员`;
+    await Promise.all([loadOverview(), loadUsers()]);
+  } catch (err) {
+    notice.value = err instanceof Error ? err.message : '变更管理员权限失败。';
+  }
 }
 
 async function handleGrantMedal(): Promise<void> {
@@ -324,6 +355,7 @@ onMounted(() => {
       <div class="flex items-center gap-2">
         <ShieldAlert class="size-4 text-accent" />
         <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">站内管理后台</h2>
+        <AppBadge :variant="isOwner ? 'accent' : 'neutral'" :label="isOwner ? '版主权限' : '管理员权限'" />
       </div>
       <AppButton variant="ghost" size="sm" :loading="loading" @click="loadCurrentTab">
         <RefreshCw class="size-4" />
@@ -367,7 +399,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <p v-if="notice" class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-1.5 text-[length:var(--text-xs)] text-accent">
+        <p v-if="notice" class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-1.5 text-[length:var(--text-xs)] text-accent" data-testid="admin-notice">
           {{ notice }}
         </p>
 
@@ -438,6 +470,9 @@ onMounted(() => {
 
         <!-- 2. 帖子管控 -->
         <section v-else-if="section === 'posts'" class="space-y-2" data-testid="admin-posts-section">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[length:var(--text-xs)] text-ink-2">
+            <span>全站公开帖置顶配额：<strong class="text-accent">{{ pinnedPostsCount }} / {{ maxPinnedPosts }}</strong> 篇</span>
+          </div>
           <form class="flex gap-2" @submit.prevent="loadPosts">
             <label class="relative flex-1">
               <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
@@ -530,7 +565,8 @@ onMounted(() => {
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-[length:var(--text-sm)] font-semibold text-ink-1">{{ u.nickname }}</span>
                   <AppBadge variant="neutral" :label="`UID #${u.uid}`" />
-                  <AppBadge v-if="u.isAdmin" variant="accent" label="主办管理员" />
+                  <AppBadge v-if="u.isAdmin" variant="accent" label="版主" />
+                  <AppBadge v-else-if="u.isModerator" variant="accent" label="管理员" />
                   <AppBadge v-if="u.banned" variant="accent" label="已封禁" />
                   <AppBadge v-else-if="u.mutedUntil > Date.now()" variant="accent" label="禁言中" />
                 </div>
@@ -555,6 +591,17 @@ onMounted(() => {
 
               <div class="flex shrink-0 flex-wrap items-center gap-1">
                 <AppButton
+                  v-if="isOwner && !u.isAdmin"
+                  :variant="u.isModerator ? 'secondary' : 'primary'"
+                  size="sm"
+                  :data-testid="`admin-toggle-mod-btn-${u.uid}`"
+                  @click="handleToggleModerator(u)"
+                >
+                  <ShieldCheck class="size-3.5" />
+                  <span>{{ u.isModerator ? '撤销管理员' : '任命管理员' }}</span>
+                </AppButton>
+                <AppButton
+                  v-if="isOwner"
                   variant="secondary"
                   size="sm"
                   :data-testid="`admin-grant-medal-btn-${u.uid}`"
@@ -563,7 +610,7 @@ onMounted(() => {
                   <Award class="size-3.5" />
                   <span>授勋</span>
                 </AppButton>
-                <template v-if="!u.isAdmin">
+                <template v-if="!u.isAdmin && (isOwner || !u.isModerator)">
                   <AppButton
                     variant="secondary"
                     size="sm"

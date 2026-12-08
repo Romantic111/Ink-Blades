@@ -570,6 +570,12 @@ onUnmounted(() => {
           <span class="truncate font-semibold text-[length:var(--text-sm)] text-ink-1">
             {{ auth.user.nickname }}
           </span>
+          <AppBadge
+            v-if="auth.user.role === 'admin' || auth.user.isModerator"
+            variant="accent"
+            :label="auth.user.role === 'admin' ? '版主' : '管理员'"
+            data-testid="top-role-badge"
+          />
           <AppBadge variant="accent" :label="'Lv' + auth.user.level" />
           <span class="hidden md:inline text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
             #{{ auth.user.uid }}
@@ -610,7 +616,7 @@ onUnmounted(() => {
         </button>
 
         <AppButton
-          v-if="auth.user?.role === 'admin'"
+          v-if="auth.user?.role === 'admin' || auth.user?.isModerator"
           :variant="activeTab === 'admin' ? 'primary' : 'secondary'"
           size="sm"
           title="站内管理后台"
@@ -847,7 +853,11 @@ onUnmounted(() => {
         <SettingsSidebar v-else-if="activeTab === 'settings'" v-model:section="settingsSection" />
 
         <!-- 站内管理后台侧边栏 -->
-        <AdminSidebar v-else-if="activeTab === 'admin'" v-model:section="adminSection" />
+        <AdminSidebar
+          v-else-if="activeTab === 'admin'"
+          v-model:section="adminSection"
+          :is-owner="auth.user?.role === 'admin'"
+        />
 
         <!-- 我的 Tab 个人菜单 -->
         <MeSidebar v-else v-model:section="meSection" @open-settings="openSettings()" />

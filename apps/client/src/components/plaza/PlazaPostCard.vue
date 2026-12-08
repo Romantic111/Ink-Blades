@@ -6,6 +6,7 @@ import {
   Flag,
   Heart,
   MessageCircle,
+  Pin,
   Repeat2,
   Trash2,
   UserCheck,
@@ -16,6 +17,7 @@ import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import PostCommentsPanel from './PostCommentsPanel.vue';
 import type { FeedPost, PlazaRepostSource } from '@/api/schemas';
+import { useAuthStore } from '@/stores/auth';
 import { usePlazaStore } from '@/stores/plaza';
 
 const props = defineProps<{
@@ -34,11 +36,16 @@ const emit = defineEmits<{
   repost: [post: FeedPost];
   report: [payload: { targetType: 'post' | 'comment'; targetId: number; preview: string }];
   previewImage: [src: string];
+  togglePin: [post: FeedPost];
+  modDelete: [postId: number];
 }>();
 
+const auth = useAuthStore();
 const store = usePlazaStore();
+const canModerate = computed(() => auth.user?.role === 'admin' || Boolean(auth.user?.isModerator));
 const commentsOpen = ref(false);
 const confirmDelete = ref(false);
+const confirmModDelete = ref(false);
 const busy = ref(false);
 
 interface BodySegment {
@@ -164,7 +171,42 @@ async function handleDeletePost(): Promise<void> {
         </template>
 
         <AppButton
-          v-else
+          v-if="canModerate && post.scope === 'blog'"
+          :variant="pinned ? 'secondary' : 'ghost'"
+          size="sm"
+          :data-testid="`plaza-pin-post-btn-${post.id}`"
+          @click="emit('togglePin', post)"
+        >
+          <Pin class="size-3.5" :class="pinned ? 'text-accent' : ''" />
+          <span>{{ pinned ? '取消置顶' : '置顶' }}</span>
+        </AppButton>
+
+        <template v-if="canModerate && !post.mine">
+          <AppButton
+            v-if="confirmModDelete"
+            variant="secondary"
+            size="sm"
+            @click="confirmModDelete = false"
+          >
+            取消
+          </AppButton>
+          <AppButton
+            :variant="confirmModDelete ? 'danger' : 'ghost'"
+            size="sm"
+            :data-testid="`plaza-mod-delete-btn-${post.id}`"
+            @click="
+              confirmModDelete
+                ? (emit('modDelete', post.id), (confirmModDelete = false))
+                : (confirmModDelete = true)
+            "
+          >
+            <Trash2 class="size-3.5" />
+            <span>{{ confirmModDelete ? '确认管理删帖' : '管理删帖' }}</span>
+          </AppButton>
+        </template>
+
+        <AppButton
+          v-else-if="!post.mine"
           variant="ghost"
           size="sm"
           :disabled="reported"

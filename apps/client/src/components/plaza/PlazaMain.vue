@@ -28,6 +28,7 @@ const repostSource = ref<FeedPost | null>(null);
 const repostOpen = ref(false);
 const reportTarget = ref<{ targetType: 'post' | 'comment'; targetId: number; preview: string } | null>(null);
 const reportOpen = ref(false);
+const modNotice = ref('');
 
 const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
   { key: 'blog', label: '广场' },
@@ -93,6 +94,43 @@ async function handleFocusSinglePost(postId: number): Promise<void> {
 
 function openLightbox(src: string): void {
   lightbox.open({ src, title: '广场配图预览' });
+}
+
+async function handleTogglePinPost(post: FeedPost): Promise<void> {
+  modNotice.value = '';
+  const curFlag = store.postFlagsByPost[String(post.id)];
+  const nextPinned = !curFlag?.pinned;
+  try {
+    const res = await platformApi.moderateAdminPost({
+      postId: post.id,
+      action: nextPinned ? 'pin' : 'unpin',
+    });
+    const pinnedRes = typeof (res as { pinned?: boolean }).pinned === 'boolean' ? Boolean((res as { pinned?: boolean }).pinned) : nextPinned;
+    store.postFlagsByPost = {
+      ...store.postFlagsByPost,
+      [String(post.id)]: {
+        pinned: pinnedRes,
+        featured: curFlag?.featured ?? false,
+      },
+    };
+    const count = (res as { pinnedCount?: number }).pinnedCount;
+    modNotice.value = pinnedRes
+      ? `已置顶该帖（当前已置顶 ${count ?? 1} / 3 篇）`
+      : '已取消置顶';
+  } catch (err) {
+    modNotice.value = err instanceof Error ? err.message : '操作置顶失败。';
+  }
+}
+
+async function handleModDeletePost(postId: number): Promise<void> {
+  modNotice.value = '';
+  try {
+    await platformApi.moderateAdminPost({ postId, action: 'delete' });
+    store.posts = store.posts.filter((p) => p.id !== postId);
+    modNotice.value = '管理员已移除该违规帖子';
+  } catch (err) {
+    modNotice.value = err instanceof Error ? err.message : '管理员删帖失败。';
+  }
 }
 
 function spaceKindText(kind: NotificationItem['kind']): string {
@@ -280,6 +318,18 @@ defineExpose({ openComposer });
             </AppButton>
           </div>
 
+          <!-- 管理操作反馈条（如置顶上限提示） -->
+          <div
+            v-if="modNotice"
+            class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)] text-accent"
+            data-testid="plaza-mod-notice"
+          >
+            <span>{{ modNotice }}</span>
+            <button type="button" class="cursor-pointer hover:opacity-80" aria-label="关闭提示" @click="modNotice = ''">
+              <X class="size-3.5" />
+            </button>
+          </div>
+
           <!-- 新互动居中胶囊 -->
           <div v-if="notifications.spaceUnread > 0" class="flex justify-center">
             <button
@@ -377,6 +427,8 @@ defineExpose({ openComposer });
                   @repost="handleOpenRepost"
                   @report="handleOpenReport"
                   @preview-image="openLightbox"
+                  @toggle-pin="handleTogglePinPost"
+                  @mod-delete="handleModDeletePost"
                 />
 
                 <div v-if="store.hasMore" class="flex justify-center py-[var(--space-2)]">

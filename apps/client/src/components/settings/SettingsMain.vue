@@ -174,9 +174,24 @@ async function handleGroupNotifyMode(conv: ConversationItem, nextValue: string):
 
 // 存储管理状态
 const cacheLocation = ref<ChatCacheLocation | null>(null);
+const cacheLocationLoading = ref(false);
 const cacheBusy = ref(false);
 const cacheStatus = ref('');
 const storageEstimateText = ref('统计中...');
+
+async function loadCacheLocation(): Promise<void> {
+  cacheLocationLoading.value = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    cacheLocation.value = await Promise.race([
+      getChatCacheLocation(),
+      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 5000); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    cacheLocationLoading.value = false;
+  }
+}
 
 function refreshLocalStorageStats(): void {
   try {
@@ -278,9 +293,7 @@ onMounted(() => {
   void desktop.initDesktopSettings();
   void auth.loadSavedAccounts();
   if (platform.value === 'windows') {
-    void getChatCacheLocation().then((loc) => {
-      cacheLocation.value = loc;
-    });
+    void loadCacheLocation();
   }
   if (platform.value === 'web') {
     syncWebNotifyPermission();
@@ -731,6 +744,7 @@ onMounted(() => {
                       恢复默认
                     </AppButton>
                     <AppButton
+                      v-if="cacheLocation"
                       variant="secondary"
                       size="sm"
                       :loading="cacheBusy"
@@ -738,10 +752,18 @@ onMounted(() => {
                     >
                       更改存储路径
                     </AppButton>
+                    <AppButton
+                      v-else-if="!cacheLocationLoading"
+                      variant="secondary"
+                      size="sm"
+                      @click="loadCacheLocation"
+                    >
+                      重试
+                    </AppButton>
                   </div>
                 </div>
                 <p class="m-0 break-all text-[length:var(--text-xs)] text-accent font-[family-name:var(--font-mono)]">
-                  {{ cacheLocation?.folder || '读取缓存目录中...' }}
+                  {{ cacheLocation?.folder || (cacheLocationLoading ? '读取缓存目录中…' : '无法读取缓存目录。请确认已安装 Windows 客户端 1.0.4 或更新版本。') }}
                 </p>
               </div>
             </div>

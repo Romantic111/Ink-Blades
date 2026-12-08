@@ -189,9 +189,23 @@ watch(
   { flush: 'post' }
 );
 
-async function scrollToMessage(msgId: number): Promise<void> {
+async function scrollToMessage(msgId: number): Promise<boolean> {
+  const conversationKey = props.conversationKey;
   await nextTick();
-  const idx = rows.value.findIndex((r) => r.kind === 'message' && r.msg.id === msgId);
+  let idx = rows.value.findIndex((r) => r.kind === 'message' && r.msg.id === msgId);
+  while (idx < 0 && props.conversationKey === conversationKey && props.hasMoreOlder && props.onLoadOlder) {
+    const oldestId = props.messages[0]?.id;
+    if (oldestId == null || msgId >= oldestId) break;
+    try {
+      if (!(await props.onLoadOlder())) return false;
+    } catch {
+      return false;
+    }
+    await nextTick();
+    if (props.messages[0]?.id === oldestId) return false;
+    idx = rows.value.findIndex((r) => r.kind === 'message' && r.msg.id === msgId);
+  }
+  if (props.conversationKey !== conversationKey) return false;
   if (idx >= 0) {
     virtualizer.value.scrollToIndex(idx, { align: 'center', behavior: 'smooth' });
     highlightedMsgId.value = msgId;
@@ -200,7 +214,9 @@ async function scrollToMessage(msgId: number): Promise<void> {
       highlightedMsgId.value = null;
       highlightTimer = null;
     }, 2200);
+    return true;
   }
+  return false;
 }
 
 defineExpose({

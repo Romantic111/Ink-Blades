@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { chatText } from './chat-quote.mjs';
 
 const derive = promisify(scrypt);
 export const isPlatformPassword = password => typeof password === 'string' && password.length >= 8 && password.length <= 128;
@@ -163,14 +164,21 @@ export async function platformApi(request, env, route, readBody) {
     return {ok:true};
   }
   if(route==='chat'&&request.method==='GET') {
+    const rawBefore = new URL(request.url).searchParams.get('before');
+    const before = rawBefore === null ? Number.MAX_SAFE_INTEGER : Number(rawBefore);
+    if (!Number.isSafeInteger(before) || before < 1) fail(400, '消息游标无效。');
     const {results}=await sql(env,`SELECT * FROM (
-      SELECT c.id,c.body,c.posted,u.nickname,u.uid,u.xp,u.avatar IS NOT NULL AS hasAvatar FROM platform_chat c JOIN platform_user u ON u.id=c.user_id
-      ORDER BY c.id DESC LIMIT 80) ORDER BY id`).all();
-    return {messages:results.map(({xp,...row})=>({...row,level:level({...row,xp})}))};
+      SELECT c.id,CASE WHEN r.msg_id IS NULL THEN c.body ELSE '[已撤回]' END AS body,
+        r.msg_id IS NOT NULL AS recalled,c.posted,u.nickname,u.uid,u.xp,u.avatar IS NOT NULL AS hasAvatar
+      FROM platform_chat c JOIN platform_user u ON u.id=c.user_id
+      LEFT JOIN chat_message_recall r ON r.scope='public' AND r.msg_id=c.id
+      WHERE c.id<? ORDER BY c.id DESC LIMIT 81) ORDER BY id`, before).all();
+    return {messages:results.slice(-80).map(({xp,...row})=>({...row,level:level({...row,xp})})),hasMore:results.length>80};
   }
   if(route==='chat'&&request.method==='POST') {
     const {body}=await readBody(request);
-    if(typeof body!=='string'||!body.trim()||body.length>500) fail(400,'消息须为 1–500 字。');
+    const text=typeof body==='string' ? chatText(body) : '';
+    if(!text.trim()||text.length>500) fail(400,'消息须为 1–500 字。');
     const now=Date.now();
     const dayStart=Math.floor((now+8*3600000)/day)*day-8*3600000;
     const [result]=await env.DB.withSession().batch([

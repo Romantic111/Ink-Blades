@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.25",
+  "uiVersion": "1.0.26",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "384e0a4f17a8b980",
-  "notes": "新增方案 A 密码找回：一次性账号恢复码与版主/管理员 15 分钟重置码（v1.0.25）",
-  "publishedAt": 1796735467392
+  "hash": "f84ef4c2558a6939",
+  "notes": "修复恢复码单次使用、广场置顶分页、引用字数和搜索消息定位。",
+  "publishedAt": 1796736241016
 }

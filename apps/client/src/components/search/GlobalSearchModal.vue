@@ -20,7 +20,7 @@ const emit = defineEmits<{
   openPost: [postId: number];
   openTopic: [topic: string];
   openColumn: [columnId: number];
-  openChat: [payload: { scope: 'public' | 'group' | 'dm'; targetId: number }];
+  openChat: [payload: { scope: 'public' | 'group' | 'dm'; targetId: number; msgId: number }];
 }>();
 
 type SearchTab = 'all' | 'users' | 'posts' | 'columns' | 'chat' | 'works';
@@ -327,7 +327,7 @@ watch(
                 type="button"
                 class="block w-full cursor-pointer rounded-[var(--radius-sm)] border border-line bg-canvas p-2 text-left hover:border-accent"
                 @click="
-                  emit('openChat', { scope: m.scope, targetId: m.targetId });
+                  emit('openChat', { scope: m.scope, targetId: m.targetId, msgId: m.id });
                   emit('close');
                 "
               >

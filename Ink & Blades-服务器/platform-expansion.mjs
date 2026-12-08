@@ -738,6 +738,7 @@ export async function platformExpansionApi(db, request, env, url) {
       const now = Date.now();
       let matchedMethod = null;
       let matchedTokenId = null;
+      let matchedRecoveryHash = null;
 
       // 优先检查版主/管理员签发的 15 分钟临时重置码
       const activeTokens = rows(
@@ -762,6 +763,7 @@ export async function platformExpansionApi(db, request, env, url) {
         const recRow = first(db, 'SELECT code_hash AS codeHash FROM platform_recovery_code WHERE user_id=?', targetUser.id);
         if (recRow && (await verifySecretCode(rawCode, recRow.codeHash))) {
           matchedMethod = 'recovery_code';
+          matchedRecoveryHash = recRow.codeHash;
         }
       }
 
@@ -792,14 +794,18 @@ export async function platformExpansionApi(db, request, env, url) {
             fail(409, '该重置码已被使用，请重新向版主或管理员申请。', 'TOKEN_ALREADY_USED');
           }
         } else {
-          run(
+          const rotated = run(
             db,
-            'UPDATE platform_recovery_code SET code_hash=?, code_hint=?, rotated_at=? WHERE user_id=?',
+            'UPDATE platform_recovery_code SET code_hash=?, code_hint=?, rotated_at=? WHERE user_id=? AND code_hash=?',
             nextRecHash,
             nextHint,
             now,
             targetUser.id,
+            matchedRecoveryHash,
           );
+          if (!rotated.changes) {
+            fail(409, '该恢复码已使用或已更换，请重新核对。', 'RECOVERY_CODE_CHANGED');
+          }
         }
         run(db, 'UPDATE platform_user SET password_hash=? WHERE id=?', nextPasswordHash, targetUser.id);
         run(db, 'DELETE FROM platform_session WHERE user_id=?', targetUser.id);

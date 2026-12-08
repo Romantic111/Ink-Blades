@@ -50,6 +50,7 @@ export const okResponseSchema = z.object({
 
 /** 公共聊天室消息 */
 export const publicMessageSchema = z.object({
+  recalled: boolFlagSchema.optional(),
   id: z.number(),
   body: z.string(),
   posted: z.number(),
@@ -62,6 +63,7 @@ export type PublicMessage = z.infer<typeof publicMessageSchema>;
 
 export const publicChatResponseSchema = z.object({
   messages: z.array(publicMessageSchema),
+  hasMore: z.boolean().default(false),
 });
 
 /** 群聊列表项 */

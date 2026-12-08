@@ -125,9 +125,16 @@ export function feedApi(db, user, request, route, params, data) {
       bind.exactQ = q;
     }
 
-    let orderClause = 'ORDER BY p.id DESC LIMIT 21';
+    const publicFeed = scope === 'blog' && !authorUid;
+    const pinned = `p.id IN (
+      SELECT pm.post_id FROM plaza_post_meta pm JOIN feed_post pinned_post ON pinned_post.id=pm.post_id
+      WHERE pm.pinned=1 AND pinned_post.scope='blog'
+      ORDER BY pm.updated_at DESC, pm.post_id DESC LIMIT 3
+    )`;
+    const pinOrder = publicFeed ? `(${pinned}) DESC, ` : '';
+    let orderClause = `ORDER BY ${pinOrder}p.id DESC LIMIT 21`;
     if (sort === 'hot') {
-      orderClause = `ORDER BY ((SELECT COUNT(*) FROM feed_like l WHERE l.post_id=p.id)*2 + (SELECT COUNT(*) FROM feed_comment c WHERE c.post_id=p.id)) DESC, p.id DESC LIMIT 21 OFFSET :offset`;
+      orderClause = `ORDER BY ${pinOrder}((SELECT COUNT(*) FROM feed_like l WHERE l.post_id=p.id)*2 + (SELECT COUNT(*) FROM feed_comment c WHERE c.post_id=p.id)) DESC, p.id DESC LIMIT 21 OFFSET :offset`;
       bind.offset = offset;
     } else if (scope === 'bookmarks') {
       where.push('p.id<:before');
@@ -135,6 +142,7 @@ export function feedApi(db, user, request, route, params, data) {
       orderClause = 'ORDER BY (SELECT fb.created_at FROM feed_bookmark fb WHERE fb.post_id=p.id AND fb.author=:viewer) DESC, p.id DESC LIMIT 21';
     } else {
       where.push('p.id<:before');
+      if (publicFeed && params.has('before')) where.push(`NOT (${pinned})`);
       bind.before = before;
     }
 

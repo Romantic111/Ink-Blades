@@ -125,8 +125,9 @@ export const platformApi = {
   },
 
   /** 获取公共聊天室最近 80 条消息 */
-  getPublicChat() {
-    return apiRequest('/api/platform/chat', {
+  getPublicChat(before?: number) {
+    const query = before === undefined ? '' : `?before=${encodeURIComponent(before)}`;
+    return apiRequest(`/api/platform/chat${query}`, {
       method: 'GET',
       schema: publicChatResponseSchema,
     });

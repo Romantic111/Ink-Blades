@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { chatText } from './chat-quote.mjs';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const sql = (db, query, ...args) => db.prepare(query).bind(...args);
@@ -301,7 +302,8 @@ export function groupChatApi(db, user, request, route, params, data) {
       fail(403, '当前群聊已开启全员禁言。');
     }
     const body = typeof data?.body === 'string' ? data.body.trim() : '';
-    if (!body || Array.from(body).length > 1000) fail(400, '群消息须为 1–1000 字。');
+    const text = chatText(body);
+    if (!text.trim() || Array.from(text).length > 1000) fail(400, '群消息须为 1–1000 字。');
     const now = Date.now();
     if (first(db, 'SELECT 1 FROM chat_group_msg WHERE sender=? AND posted>? LIMIT 1', user.id, now - 1000)) {
       fail(429, '发言太快，请稍后再试。');

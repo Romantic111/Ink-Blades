@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { chatText } from './chat-quote.mjs';
 import { pushNotification } from './community-feed.mjs';
 
 const sizes=['单人','双人','三人'];
@@ -367,7 +368,8 @@ export function socialApi(db,user,route,data,params){
       return {messages};
     }
     const body=typeof data.body==='string'?data.body.trim():'';
-    if(!body||body.length>1000)fail(400,'私聊内容须为 1–1000 字。');
+    const text=chatText(body);
+    if(!text.trim()||text.length>1000)fail(400,'私聊内容须为 1–1000 字。');
     const now=Date.now();
     if(one(db,'SELECT 1 FROM platform_dm WHERE sender=? AND posted>? LIMIT 1',user.id,now-1000))fail(429,'发送太快，请稍后重试。');
     run(db,'INSERT INTO platform_dm(sender,recipient,body,posted) VALUES(?,?,?,?)',user.id,peer.id,body,now);

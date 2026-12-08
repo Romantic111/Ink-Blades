@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
@@ -339,10 +339,20 @@ async function handleGlobalSearchColumn(columnId: number): Promise<void> {
   await plazaStore.loadColumnDetail(columnId);
 }
 
-async function handleGlobalSearchChat(payload: { scope: 'public' | 'group' | 'dm'; targetId: number }): Promise<void> {
+async function handleGlobalSearchChat(payload: {
+  scope: 'public' | 'group' | 'dm';
+  targetId: number;
+  msgId: number;
+}): Promise<void> {
   const key = payload.scope === 'public' ? 'public:0' : `${payload.scope}:${payload.targetId}`;
   switchTab('messages');
   await openConversation(key);
+  await nextTick();
+  if (store.activeKey !== key) return;
+  const found = await messageListRef.value?.scrollToMessage(payload.msgId);
+  if (!found && store.activeKey === key && !store.messageError) {
+    store.messageError = '无法定位这条消息，请稍后重试。';
+  }
 }
 
 async function handlePopoutConversation(

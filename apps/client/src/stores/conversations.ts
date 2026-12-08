@@ -23,7 +23,7 @@ export type ConversationType = 'public' | 'group' | 'dm';
 
 const RECALL_LIMIT_MS = 120_000;
 const RECALLED_TEXT = '[已撤回]';
-const QUOTE_LINE_RE = /^\[\[quote:(\d+)\|([^|\]]+)\|([^\]]*)\]\]\r?\n?([\s\S]*)$/;
+const QUOTE_LINE_RE = /^\[\[quote:(\d+)\|([^|\]]+)\|([^\]]*|\[消息\])\]\]\r?\n?([\s\S]*)$/;
 
 export interface ParsedQuoteInfo {
   id: number;
@@ -300,6 +300,7 @@ export const useConversationsStore = defineStore('conversations', () => {
       body: string;
       posted: number;
       mine: boolean;
+      recalled?: boolean;
     }>,
     conv: ConversationItem,
     state: ChatStateResponse | null
@@ -307,7 +308,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     const recalledSet = new Set(state?.recalledIds ?? []);
     const mentionSet = new Set(state?.unreadMentionIds ?? []);
     return rawList.map((m) => {
-      const recalled = recalledSet.has(m.id);
+      const recalled = Boolean(m.recalled || recalledSet.has(m.id));
       const { receiptLabel, readByNames } = computeReceipt(conv, m.id, m.mine, recalled, state);
       return {
         ...m,
@@ -580,6 +581,7 @@ export const useConversationsStore = defineStore('conversations', () => {
         ]);
         if (activeKey.value !== requestKey || auth.token !== sessionToken) return;
         lastState.value = stateRes;
+        latestHasMore = chatRes.hasMore;
         rawMessages = chatRes.messages.map((m) => ({
           id: m.id,
           sender: m.nickname,
@@ -588,6 +590,7 @@ export const useConversationsStore = defineStore('conversations', () => {
           avatarPath: m.hasAvatar ? `/api/platform/avatar/${m.uid}` : null,
           level: m.level,
           body: m.body,
+          recalled: m.recalled,
           posted: m.posted,
           mine: Number(m.uid) === Number(auth.user?.uid),
         }));
@@ -672,6 +675,7 @@ export const useConversationsStore = defineStore('conversations', () => {
           body: old.body,
           posted: old.posted,
           mine: old.mine,
+          recalled: old.recalled,
         })),
         ...rawMessages,
       ];
@@ -699,6 +703,7 @@ export const useConversationsStore = defineStore('conversations', () => {
       return 0;
     }
     const oldestId = messages.value[0].id;
+    const sessionToken = auth.token;
     loadingOlder.value = true;
     const requestKey = conv.key;
 
@@ -715,9 +720,25 @@ export const useConversationsStore = defineStore('conversations', () => {
         mine: boolean;
       }> = [];
 
-      if (conv.type === 'group') {
+      if (conv.type === 'public') {
+        const res = await platformApi.getPublicChat(oldestId);
+        if (activeKey.value !== requestKey || auth.token !== sessionToken) return 0;
+        hasMoreOlder.value = res.hasMore;
+        olderRaw = res.messages.map((m) => ({
+          id: m.id,
+          sender: m.nickname,
+          uid: m.uid,
+          hasAvatar: m.hasAvatar,
+          avatarPath: m.hasAvatar ? `/api/platform/avatar/${m.uid}` : null,
+          level: m.level,
+          body: m.body,
+          recalled: m.recalled,
+          posted: m.posted,
+          mine: m.uid === auth.user?.uid,
+        }));
+      } else if (conv.type === 'group') {
         const res = await platformApi.getGroupMessages(conv.id, false, oldestId);
-        if (activeKey.value !== requestKey) return 0;
+        if (activeKey.value !== requestKey || auth.token !== sessionToken) return 0;
         hasMoreOlder.value = Boolean(res.hasMore);
         olderRaw = res.messages.map((m) => ({
           id: m.id,
@@ -732,7 +753,7 @@ export const useConversationsStore = defineStore('conversations', () => {
         }));
       } else if (conv.type === 'dm') {
         const res = await platformApi.getDirectMessages(conv.id, false, oldestId);
-        if (activeKey.value !== requestKey) return 0;
+        if (activeKey.value !== requestKey || auth.token !== sessionToken) return 0;
         hasMoreOlder.value = res.messages.length >= 100;
         olderRaw = res.messages.map((m) => ({
           id: m.id,

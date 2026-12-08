@@ -1201,7 +1201,7 @@ export const platformApi = {
     });
   },
 
-  updateAdminSeason(payload: { id: number; name?: string; status?: 'upcoming' | 'active' | 'archived'; championSummary?: string; rulesSummary?: string }) {
+  updateAdminSeason(payload: { id: number; name?: string; subtitle?: string; theme?: string; status?: 'upcoming' | 'active' | 'archived'; startDate?: string; endDate?: string; championSummary?: string; rulesSummary?: string }) {
     return apiRequest('/api/admin/seasons/update', {
       method: 'POST',
       body: payload,
@@ -1214,6 +1214,14 @@ export const platformApi = {
       method: 'POST',
       body: payload,
       schema: genericOkSchema,
+    });
+  },
+
+  updateAdminArchiveEntry(payload: { id: number; rankLabel?: string; awardTitle?: string; authorName?: string; authorUid?: number | null; workTitle?: string; faction?: string; summary?: string; score?: string }) {
+    return apiRequest('/api/admin/seasons/archive-entry/update', {
+      method: 'POST',
+      body: payload,
+      schema: okResponseSchema,
     });
   },
 

@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const directory = mkdtempSync(join(tmpdir(), 'ink-seasons-archive-'));
+const port = 18893;
+const server = spawn(process.execPath, ['Ink & Blades-服务器/server.mjs'], {
+  env: { ...process.env, TRID_DATA: directory, TRID_PORT: String(port) },
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
+const stopped = new Promise(resolve => server.once('exit', resolve));
+
+async function api(path, token, body) {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      'X-SJD-Request': '1',
+      ...(token && { Authorization: `Bearer ${token}` }),
+      ...(body && { 'Content-Type': 'application/json' }),
+    },
+    body: body && JSON.stringify(body),
+  });
+  return { status: response.status, data: await response.json() };
+}
+
+try {
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('测试服务启动超时')), 8000);
+    stopped.then(() => {
+      clearTimeout(timer);
+      reject(new Error('测试服务提前退出'));
+    });
+    server.stdout.on('data', chunk => {
+      if (String(chunk).includes('Local origin ready')) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+
+  // 注册普通用户与版主用户
+  const normalReg = await api('/api/platform/register', null, {
+    qq: '16991001', nickname: '普通选手', password: 'StartingPassword-80', remember: true,
+  });
+  assert.equal(normalReg.status, 200);
+  const ownerReg = await api('/api/platform/register', null, {
+    qq: '16991002', nickname: '版主测试', password: 'StartingPassword-80', remember: true,
+  });
+  assert.equal(ownerReg.status, 200);
+
+  const db = new DatabaseSync(join(directory, 'competition.sqlite'));
+  try {
+    const owner = db.prepare('SELECT id FROM platform_user WHERE qq=?').get('16991002');
+    db.prepare('UPDATE platform_user SET organizer=1 WHERE id=?').run(owner.id);
+  } finally {
+    db.close();
+  }
+
+  const normalToken = normalReg.data.token;
+  const ownerToken = ownerReg.data.token;
+
+  // 1. 验证默认迁移后的届次列表与第一届旌旗 27 条荣誉殿堂记录
+  const seasonsRes = await api('/api/seasons', normalToken);
+  assert.equal(seasonsRes.status, 200);
+  assert.equal(seasonsRes.data.seasons.length, 2);
+
+  const [s2, s1] = seasonsRes.data.seasons;
+  assert.equal(s2.slug, 's1-sjd-action');
+  assert.equal(s2.name, '第二届 · 三角D行动');
+  assert.equal(s2.status, 'active');
+
+  assert.equal(s1.slug, 's1-jingqi-history');
+  assert.equal(s1.name, '第一届 · 旌旗');
+  assert.equal(s1.subtitle, '历史向命题设计赛');
+  assert.equal(s1.status, 'archived');
+  assert.equal(s1.archiveCount, 27);
+
+  const archivesRes = await api(`/api/seasons/${s1.id}/archives`, normalToken);
+  assert.equal(archivesRes.status, 200);
+  assert.equal(archivesRes.data.entries.length, 27);
+  assert.equal(archivesRes.data.entries[0].workTitle, '《未来的主人翁》');
+  assert.equal(archivesRes.data.entries[0].score, '24.5分');
+
+  const wangMaoFirst = archivesRes.data.entries.find(e => e.workTitle === '王茂（接昌）');
+  assert.ok(wangMaoFirst);
+
+  // 2. 非版主不可修改届次或荣誉殿堂记录
+  const forbidSeason = await api('/api/admin/seasons/update', normalToken, {
+    id: s1.id, subtitle: '越权修改',
+  });
+  assert.equal(forbidSeason.status, 403);
+
+  const forbidEntry = await api('/api/admin/seasons/archive-entry/update', normalToken, {
+    id: wangMaoFirst.id, authorName: '越权作者',
+  });
+  assert.equal(forbidEntry.status, 403);
+
+  // 3. 版主可随时修改届次完整信息
+  const updateSeasonRes = await api('/api/admin/seasons/update', ownerToken, {
+    id: s1.id,
+    name: '第一届 · 旌旗',
+    subtitle: '历史向命题设计赛（修订版）',
+    theme: '修订后的历史向主题介绍',
+    startDate: '2025-02-01',
+    endDate: '2025-04-30',
+    rulesSummary: '修订后的赛制说明',
+    championSummary: '修订后的荣誉战报',
+    status: 'archived',
+  });
+  assert.equal(updateSeasonRes.status, 200);
+
+  const seasonsAfter = await api('/api/seasons', ownerToken);
+  const updatedS1 = seasonsAfter.data.seasons.find(s => s.id === s1.id);
+  assert.equal(updatedS1.subtitle, '历史向命题设计赛（修订版）');
+  assert.equal(updatedS1.theme, '修订后的历史向主题介绍');
+  assert.equal(updatedS1.startDate, '2025-02-01');
+  assert.equal(updatedS1.endDate, '2025-04-30');
+  assert.equal(updatedS1.rulesSummary, '修订后的赛制说明');
+  assert.equal(updatedS1.championSummary, '修订后的荣誉战报');
+
+  // 4. 版主可随时编辑、新增、删除荣誉殿堂条目
+  const updateEntryRes = await api('/api/admin/seasons/archive-entry/update', ownerToken, {
+    id: wangMaoFirst.id,
+    authorName: '匿名补全作者',
+    score: '16.0分',
+    summary: '4体力｜技能：接昌｜已由版主补全作者名',
+  });
+  assert.equal(updateEntryRes.status, 200);
+
+  const addEntryRes = await api('/api/admin/seasons/archive-entry', ownerToken, {
+    seasonId: s1.id,
+    rankLabel: '特别提名',
+    awardTitle: '命题赛 · 增补测试',
+    authorName: '测试作者',
+    workTitle: '测试武将',
+    faction: '蜀',
+    score: '18分',
+    summary: '新增条目测试',
+  });
+  assert.equal(addEntryRes.status, 200);
+  assert.ok(addEntryRes.data.id > 0);
+
+  const archivesAfterEdit = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
+  assert.equal(archivesAfterEdit.data.entries.length, 28);
+  const editedEntry = archivesAfterEdit.data.entries.find(e => e.id === wangMaoFirst.id);
+  assert.equal(editedEntry.authorName, '匿名补全作者');
+  assert.equal(editedEntry.score, '16.0分');
+
+  const delRes = await api('/api/admin/seasons/archive-entry/delete', ownerToken, {
+    id: addEntryRes.data.id,
+  });
+  assert.equal(delRes.status, 200);
+
+  const archivesAfterDelete = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
+  assert.equal(archivesAfterDelete.data.entries.length, 27);
+
+  console.log('PASS 届次顺延、第一届旌旗27条荣誉殿堂初始化与版主增删改权限验证。');
+} finally {
+  if (server.exitCode === null) server.kill();
+  await stopped;
+  rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}

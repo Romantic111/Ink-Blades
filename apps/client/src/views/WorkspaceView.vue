@@ -92,6 +92,7 @@ const lightboxStore = useLightboxStore();
 const activeTab = ref<NavTab>('messages');
 const contestSection = ref<ContestSection>('overview');
 const contestSeasonId = ref<number | null>(null);
+const seasonsVersion = ref(0);
 const meSection = ref<MeSection>('profile');
 const settingsSection = ref<SettingsSection>('general');
 const adminSection = ref<AdminSection>('reports');
@@ -848,6 +849,7 @@ onUnmounted(() => {
           v-else-if="activeTab === 'contest'"
           v-model:section="contestSection"
           v-model:season-id="contestSeasonId"
+          :seasons-version="seasonsVersion"
         />
 
         <!-- 广场 Tab 频道、热门话题与搜索栏 -->
@@ -1157,6 +1159,7 @@ onUnmounted(() => {
           v-else-if="activeTab === 'contest'"
           v-model:section="contestSection"
           v-model:season-id="contestSeasonId"
+          @seasons-changed="seasonsVersion += 1"
         />
 
         <!-- 公开广场主内容流（动态、话题、专栏、互动） -->
@@ -1195,6 +1198,7 @@ onUnmounted(() => {
           v-else-if="activeTab === 'admin'"
           v-model:section="adminSection"
           @announcements-changed="loadSiteAnnouncements()"
+          @seasons-changed="seasonsVersion += 1"
         />
 
         <!-- 空态 -->

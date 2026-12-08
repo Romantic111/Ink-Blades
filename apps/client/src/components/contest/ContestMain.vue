@@ -35,6 +35,7 @@ defineProps<{
 const emit = defineEmits<{
   'update:section': [value: ContestSection];
   'update:seasonId': [value: number];
+  seasonsChanged: [];
 }>();
 
 const guideSubTab = ref<GuideSubTab>('rules');
@@ -211,6 +212,7 @@ function navigateSection(target: ContestNavTarget): void {
           :season-id="seasonId"
           @select-season="emit('update:seasonId', $event)"
           @enter-active-sjd="emit('update:section', 'overview')"
+          @seasons-changed="emit('seasonsChanged')"
         />
       </div>
     </div>

@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.26",
+  "uiVersion": "1.0.27",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "f84ef4c2558a6939",
-  "notes": "修复恢复码单次使用、广场置顶分页、引用字数和搜索消息定位。",
-  "publishedAt": 1796736241016
+  "hash": "568176e22451a74f",
+  "notes": "三角D调整为第二届，新增第一届旌旗历史向命题设计赛荣誉殿堂并支持版主随时编辑",
+  "publishedAt": 1796743299731
 }

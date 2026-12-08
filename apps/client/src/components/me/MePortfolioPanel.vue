@@ -39,7 +39,7 @@ const formHp = ref('4');
 const formSkills = ref('');
 const formNotes = ref('');
 const formTags = ref('');
-const formSeasonLabel = ref('第一届 · 三角D行动');
+const formSeasonLabel = ref('第二届 · 三角D行动');
 const formImageDataUrl = ref<string | null | undefined>(undefined);
 const formImagePreview = ref<string | null>(null);
 const saveBusy = ref(false);
@@ -77,7 +77,7 @@ function openCreateDialog(): void {
   formSkills.value = '';
   formNotes.value = '';
   formTags.value = '';
-  formSeasonLabel.value = '第一届 · 三角D行动';
+  formSeasonLabel.value = '第二届 · 三角D行动';
   formImageDataUrl.value = undefined;
   formImagePreview.value = null;
   formError.value = '';
@@ -444,7 +444,7 @@ onMounted(() => {
                 v-model="formSeasonLabel"
                 type="text"
                 maxlength="60"
-                placeholder="第一届 · 三角D行动"
+                placeholder="第二届 · 三角D行动"
                 class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
               />
             </label>

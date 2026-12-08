@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import {
   Archive,
   Award,
@@ -22,9 +22,10 @@ export type ContestSection =
   | 'results'
   | 'other';
 
-defineProps<{
+const props = defineProps<{
   section: ContestSection;
   seasonId?: number | null;
+  seasonsVersion?: number;
 }>();
 
 const emit = defineEmits<{
@@ -44,13 +45,24 @@ function onSeasonSelect(event: Event): void {
   }
 }
 
-onMounted(async () => {
+async function loadSeasons(): Promise<void> {
   try {
     const res = await platformApi.getSeasons();
     seasons.value = res.seasons;
   } catch {
     // 忽略加载失败
   }
+}
+
+watch(
+  () => props.seasonsVersion,
+  () => {
+    void loadSeasons();
+  }
+);
+
+onMounted(() => {
+  void loadSeasons();
 });
 
 const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; sub: string }> = [

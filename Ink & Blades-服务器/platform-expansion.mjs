@@ -477,7 +477,7 @@ function buildPortfolioPayload(db, targetUser) {
       code: 'role-judge',
       label: '特邀评委',
       tier: 'judge',
-      seasonName: '第一届 · 三角D行动',
+      seasonName: '第二届 · 三角D行动',
       reason: '赛事评审委员会成员',
       createdAt: 0,
     });
@@ -500,7 +500,7 @@ function buildPortfolioPayload(db, targetUser) {
   );
   if (memberTeam) {
     contestHistory.push({
-      seasonName: '第一届 · 三角D行动',
+      seasonName: '第二届 · 三角D行动',
       teamName: memberTeam.teamName,
       operator: memberTeam.operator,
       status: memberTeam.cell ? `局内位置 ${memberTeam.cell}` : '已组建参赛小队',
@@ -510,7 +510,7 @@ function buildPortfolioPayload(db, targetUser) {
     const reg = first(db, 'SELECT team, operator, status FROM registration WHERE qq=?', targetUser.qq);
     if (reg) {
       contestHistory.push({
-        seasonName: '第一届 · 三角D行动',
+        seasonName: '第二届 · 三角D行动',
         teamName: reg.team || '单人/待组队',
         operator: reg.operator || '未定干员',
         status: reg.status === 'approved' ? '报名已审核通过' : '报名登记中',
@@ -1743,7 +1743,7 @@ export async function platformExpansionApi(db, request, env, url) {
         const uid = parsePositiveInt(body.uid, '用户 UID');
         const label = safeCleanText(body.label, 24);
         const tier = typeof body.tier === 'string' && MEDAL_TIERS.has(body.tier) ? body.tier : 'gold';
-        const seasonName = safeCleanText(body.seasonName || '第一届 · 三角D行动', 48) || '第一届 · 三角D行动';
+        const seasonName = safeCleanText(body.seasonName || '第二届 · 三角D行动', 48) || '第二届 · 三角D行动';
         const reason = safeCleanText(body.reason || '', 120);
         const code = safeCleanText(body.code || `${seasonName}:${label}`, 64) || `medal-${now}`;
         if (!label) fail(400, '请输入勋章名称。', 'INVALID_MEDAL');
@@ -1855,14 +1855,24 @@ export async function platformExpansionApi(db, request, env, url) {
         if (!existing) fail(404, '赛事不存在。', 'SEASON_NOT_FOUND');
         const status = typeof body.status === 'string' && SEASON_STATUSES.has(body.status) ? body.status : existing.status;
         const name = safeCleanText(body.name || existing.name, 50) || existing.name;
+        const subtitle = body.subtitle !== undefined ? safeCleanText(body.subtitle, 80) : existing.subtitle;
+        const theme = body.theme !== undefined ? safeCleanText(body.theme, 240) : existing.theme;
+        const startDate = body.startDate !== undefined ? safeCleanText(body.startDate, 30) : existing.start_date;
+        const endDate = body.endDate !== undefined ? safeCleanText(body.endDate, 30) : existing.end_date;
         const championSummary =
-          body.championSummary !== undefined ? safeCleanText(body.championSummary, 200) : existing.champion_summary;
+          body.championSummary !== undefined ? safeCleanText(body.championSummary, 240) : existing.champion_summary;
         const rulesSummary = body.rulesSummary !== undefined ? safeCleanText(body.rulesSummary, 500) : existing.rules_summary;
         run(
           db,
-          'UPDATE contest_season SET name=?, status=?, champion_summary=?, rules_summary=?, updated_at=? WHERE id=?',
+          `UPDATE contest_season
+          SET name=?, subtitle=?, theme=?, status=?, start_date=?, end_date=?, champion_summary=?, rules_summary=?, updated_at=?
+          WHERE id=?`,
           name,
+          subtitle,
+          theme,
           status,
+          startDate,
+          endDate,
           championSummary,
           rulesSummary,
           now,
@@ -1876,11 +1886,11 @@ export async function platformExpansionApi(db, request, env, url) {
         const season = first(db, 'SELECT id FROM contest_season WHERE id=?', seasonId);
         if (!season) fail(404, '目标赛事不存在。', 'SEASON_NOT_FOUND');
         const rankLabel = safeCleanText(body.rankLabel || '优秀奖', 20);
-        const awardTitle = safeCleanText(body.awardTitle || '获奖作品', 32);
+        const awardTitle = safeCleanText(body.awardTitle || '获奖作品', 40);
         const authorName = safeCleanText(body.authorName, 30);
-        const workTitle = safeCleanText(body.workTitle, 40);
+        const workTitle = safeCleanText(body.workTitle, 60);
         const faction = typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : '群';
-        const summary = safeCleanText(body.summary || '', 300);
+        const summary = safeCleanText(body.summary || '', 500);
         const score = safeCleanText(body.score || '', 20);
         const authorUid = body.authorUid ? parsePositiveInt(body.authorUid, '作者 UID') : null;
         if (!authorName || !workTitle) fail(400, '请填写作者与获奖作品名。', 'INVALID_ARCHIVE');
@@ -1900,6 +1910,47 @@ export async function platformExpansionApi(db, request, env, url) {
           now,
         );
         return jsonResponse({ ok: true, id: Number(res.lastInsertRowid) });
+      }
+
+      if (pathname === '/api/admin/seasons/archive-entry/update') {
+        const id = parsePositiveInt(body.id, '归档条目编号');
+        const existing = first(db, 'SELECT * FROM contest_archive_entry WHERE id=?', id);
+        if (!existing) fail(404, '对应归档作品不存在。', 'ARCHIVE_ENTRY_NOT_FOUND');
+        const rankLabel =
+          body.rankLabel !== undefined ? safeCleanText(body.rankLabel, 20) || existing.rank_label : existing.rank_label;
+        const awardTitle =
+          body.awardTitle !== undefined ? safeCleanText(body.awardTitle, 40) || existing.award_title : existing.award_title;
+        const authorName =
+          body.authorName !== undefined ? safeCleanText(body.authorName, 30) : existing.author_name;
+        const workTitle =
+          body.workTitle !== undefined ? safeCleanText(body.workTitle, 60) : existing.work_title;
+        const faction =
+          typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : existing.faction;
+        const summary = body.summary !== undefined ? safeCleanText(body.summary, 500) : existing.summary;
+        const score = body.score !== undefined ? safeCleanText(body.score, 20) : existing.score;
+        let authorUid = existing.author_uid ? Number(existing.author_uid) : null;
+        if (body.authorUid === null || body.authorUid === '') {
+          authorUid = null;
+        } else if (body.authorUid !== undefined) {
+          authorUid = parsePositiveInt(body.authorUid, '作者 UID');
+        }
+        if (!authorName || !workTitle) fail(400, '请填写作者与获奖作品名。', 'INVALID_ARCHIVE');
+        run(
+          db,
+          `UPDATE contest_archive_entry
+          SET rank_label=?, award_title=?, author_name=?, author_uid=?, work_title=?, faction=?, summary=?, score=?
+          WHERE id=?`,
+          rankLabel,
+          awardTitle,
+          authorName,
+          authorUid,
+          workTitle,
+          faction,
+          summary,
+          score,
+          id,
+        );
+        return jsonResponse({ ok: true });
       }
 
       if (pathname === '/api/admin/seasons/archive-entry/delete') {

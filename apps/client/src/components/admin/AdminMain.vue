@@ -43,6 +43,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:section': [value: AdminSection];
   announcementsChanged: [];
+  seasonsChanged: [];
 }>();
 
 const auth = useAuthStore();
@@ -74,7 +75,7 @@ const annLevel = ref<'info' | 'warning' | 'contest'>('info');
 const medalTarget = ref<AdminUserItem | null>(null);
 const medalLabel = ref('冠军选手');
 const medalTier = ref<'gold' | 'silver' | 'bronze' | 'judge' | 'featured' | 'special'>('gold');
-const medalSeason = ref('第一届 · 三角D行动');
+const medalSeason = ref('第二届 · 三角D行动');
 const medalReason = ref('');
 
 // 禁言表单
@@ -93,7 +94,18 @@ const seasonStatus = ref<'upcoming' | 'active' | 'archived'>('upcoming');
 const seasonStartDate = ref('');
 const seasonEndDate = ref('');
 
-// 归档获奖作品表单
+// 编辑当前选中届次信息表单
+const editSeasonName = ref('');
+const editSeasonSubtitle = ref('');
+const editSeasonTheme = ref('');
+const editSeasonStatus = ref<'upcoming' | 'active' | 'archived'>('upcoming');
+const editSeasonStartDate = ref('');
+const editSeasonEndDate = ref('');
+const editSeasonRulesSummary = ref('');
+const editSeasonChampionSummary = ref('');
+
+// 归档获奖作品表单（支持新增与编辑）
+const editingArchiveId = ref<number | null>(null);
 const arcRank = ref('冠军');
 const arcAward = ref('一等奖');
 const arcAuthorName = ref('');
@@ -257,7 +269,7 @@ async function handleGrantMedal(): Promise<void> {
     uid: medalTarget.value.uid,
     label: medalLabel.value.trim(),
     tier: medalTier.value,
-    seasonName: medalSeason.value.trim() || '第一届 · 三角D行动',
+    seasonName: medalSeason.value.trim() || '第二届 · 三角D行动',
     reason: medalReason.value.trim(),
   });
   notice.value = `已向 ${medalTarget.value.nickname} 颁发勋章「${medalLabel.value.trim()}」`;
@@ -298,6 +310,43 @@ async function handleDeleteAnnouncement(id: number): Promise<void> {
   await Promise.all([loadOverview(), loadAnnouncements()]);
 }
 
+function syncSelectedSeasonForm(): void {
+  const cur = seasons.value.find((s) => s.id === selectedSeasonId.value);
+  if (!cur) return;
+  editSeasonName.value = cur.name;
+  editSeasonSubtitle.value = cur.subtitle;
+  editSeasonTheme.value = cur.theme;
+  editSeasonStatus.value = cur.status;
+  editSeasonStartDate.value = cur.startDate;
+  editSeasonEndDate.value = cur.endDate;
+  editSeasonRulesSummary.value = cur.rulesSummary;
+  editSeasonChampionSummary.value = cur.championSummary;
+}
+
+function resetArchiveForm(): void {
+  editingArchiveId.value = null;
+  arcRank.value = '冠军';
+  arcAward.value = '一等奖';
+  arcAuthorName.value = '';
+  arcAuthorUid.value = '';
+  arcWorkTitle.value = '';
+  arcFaction.value = '群';
+  arcScore.value = '';
+  arcSummary.value = '';
+}
+
+function startEditArchiveEntry(e: ContestArchiveEntry): void {
+  editingArchiveId.value = e.id;
+  arcRank.value = e.rankLabel;
+  arcAward.value = e.awardTitle;
+  arcAuthorName.value = e.authorName;
+  arcAuthorUid.value = e.authorUid ? String(e.authorUid) : '';
+  arcWorkTitle.value = e.workTitle;
+  arcFaction.value = e.faction || '群';
+  arcScore.value = e.score || '';
+  arcSummary.value = e.summary || '';
+}
+
 async function handleCreateSeason(): Promise<void> {
   if (!seasonName.value.trim()) return;
   await platformApi.createAdminSeason({
@@ -313,39 +362,78 @@ async function handleCreateSeason(): Promise<void> {
   seasonTheme.value = '';
   notice.value = '新届赛事已创建';
   await Promise.all([loadOverview(), loadSeasons()]);
+  syncSelectedSeasonForm();
+  emit('seasonsChanged');
+}
+
+async function handleSaveSeasonDetails(): Promise<void> {
+  if (!selectedSeasonId.value || !editSeasonName.value.trim()) return;
+  await platformApi.updateAdminSeason({
+    id: selectedSeasonId.value,
+    name: editSeasonName.value.trim(),
+    subtitle: editSeasonSubtitle.value.trim(),
+    theme: editSeasonTheme.value.trim(),
+    status: editSeasonStatus.value,
+    startDate: editSeasonStartDate.value.trim(),
+    endDate: editSeasonEndDate.value.trim(),
+    rulesSummary: editSeasonRulesSummary.value.trim(),
+    championSummary: editSeasonChampionSummary.value.trim(),
+  });
+  notice.value = '届次信息已更新';
+  await loadSeasons();
+  syncSelectedSeasonForm();
+  emit('seasonsChanged');
 }
 
 async function handleUpdateSeasonStatus(id: number, status: 'upcoming' | 'active' | 'archived'): Promise<void> {
   await platformApi.updateAdminSeason({ id, status });
   notice.value = '赛事状态已切换';
   await loadSeasons();
+  syncSelectedSeasonForm();
+  emit('seasonsChanged');
 }
 
 async function handleAddArchiveEntry(): Promise<void> {
   if (!selectedSeasonId.value || !arcAuthorName.value.trim() || !arcWorkTitle.value.trim()) return;
-  await platformApi.addAdminArchiveEntry({
-    seasonId: selectedSeasonId.value,
-    rankLabel: arcRank.value.trim() || '优秀奖',
-    awardTitle: arcAward.value.trim() || '获奖作品',
-    authorName: arcAuthorName.value.trim(),
-    ...(arcAuthorUid.value.trim() ? { authorUid: Number(arcAuthorUid.value.trim()) } : {}),
-    workTitle: arcWorkTitle.value.trim(),
-    faction: arcFaction.value,
-    score: arcScore.value.trim(),
-    summary: arcSummary.value.trim(),
-  });
-  arcAuthorName.value = '';
-  arcAuthorUid.value = '';
-  arcWorkTitle.value = '';
-  arcScore.value = '';
-  arcSummary.value = '';
-  notice.value = '已录入获奖作品档案';
+  const uidText = arcAuthorUid.value.trim();
+  const parsedUid = uidText ? Number(uidText) : null;
+  if (editingArchiveId.value !== null) {
+    await platformApi.updateAdminArchiveEntry({
+      id: editingArchiveId.value,
+      rankLabel: arcRank.value.trim() || '优秀奖',
+      awardTitle: arcAward.value.trim() || '获奖作品',
+      authorName: arcAuthorName.value.trim(),
+      authorUid: parsedUid,
+      workTitle: arcWorkTitle.value.trim(),
+      faction: arcFaction.value,
+      score: arcScore.value.trim(),
+      summary: arcSummary.value.trim(),
+    });
+    notice.value = '已更新获奖作品档案';
+  } else {
+    await platformApi.addAdminArchiveEntry({
+      seasonId: selectedSeasonId.value,
+      rankLabel: arcRank.value.trim() || '优秀奖',
+      awardTitle: arcAward.value.trim() || '获奖作品',
+      authorName: arcAuthorName.value.trim(),
+      ...(parsedUid ? { authorUid: parsedUid } : {}),
+      workTitle: arcWorkTitle.value.trim(),
+      faction: arcFaction.value,
+      score: arcScore.value.trim(),
+      summary: arcSummary.value.trim(),
+    });
+    notice.value = '已录入获奖作品档案';
+  }
+  resetArchiveForm();
   await loadSeasons();
+  emit('seasonsChanged');
 }
 
 async function handleDeleteArchiveEntry(id: number): Promise<void> {
   await platformApi.deleteAdminArchiveEntry(id);
+  if (editingArchiveId.value === id) resetArchiveForm();
   await loadSeasons();
+  emit('seasonsChanged');
 }
 
 watch(
@@ -363,8 +451,9 @@ watch(
 );
 
 watch(
-  () => selectedSeasonId.value,
-  async (id) => {
+  [() => selectedSeasonId.value, () => seasons.value],
+  async ([id]) => {
+    syncSelectedSeasonForm();
     if (id && props.section === 'seasons') {
       const arc = await platformApi.getSeasonArchives(id);
       seasonEntries.value = arc.entries;
@@ -814,9 +903,37 @@ onMounted(() => {
               <AppButton variant="ghost" size="sm" @click="handleUpdateSeasonStatus(selectedSeasonId, 'archived')">归档封存</AppButton>
             </div>
 
+            <!-- 编辑当前选中届次基础信息 -->
+            <form
+              v-if="selectedSeasonId"
+              class="space-y-2 rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5"
+              @submit.prevent="handleSaveSeasonDetails"
+            >
+              <div class="text-[length:var(--text-xs)] font-semibold text-ink-2">编辑当前届次详情</div>
+              <div class="grid gap-2 sm:grid-cols-3">
+                <input v-model="editSeasonName" type="text" placeholder="赛事名称 *" class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="editSeasonSubtitle" type="text" placeholder="副标题" class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <select v-model="editSeasonStatus" class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1">
+                  <option value="upcoming">筹备中</option>
+                  <option value="active">进行中</option>
+                  <option value="archived">已归档</option>
+                </select>
+                <input v-model="editSeasonStartDate" type="text" placeholder="开始日期" class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="editSeasonEndDate" type="text" placeholder="结束日期" class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="editSeasonTheme" type="text" placeholder="主题简介" class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1" />
+              </div>
+              <div class="grid gap-2 sm:grid-cols-2">
+                <input v-model="editSeasonRulesSummary" type="text" placeholder="赛制概述" class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="editSeasonChampionSummary" type="text" placeholder="冠军与荣誉战报" class="h-8 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1" />
+              </div>
+              <div class="flex justify-end">
+                <AppButton type="submit" variant="secondary" size="sm" data-testid="admin-season-save-btn">保存届次信息</AppButton>
+              </div>
+            </form>
+
             <form class="grid gap-2 sm:grid-cols-3" @submit.prevent="handleAddArchiveEntry">
-              <input v-model="arcRank" type="text" placeholder="名次（冠军/四强）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcAward" type="text" placeholder="奖项（一等奖/最佳设计）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcRank" type="text" placeholder="名次（第1名/并列第3名）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              <input v-model="arcAward" type="text" placeholder="赛题/奖项（齐文宣帝 · 高洋）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
               <input v-model="arcWorkTitle" type="text" placeholder="获奖作品名 *" data-testid="admin-archive-work-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
               <input v-model="arcAuthorName" type="text" placeholder="作者昵称 *" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
               <input v-model="arcAuthorUid" type="text" placeholder="作者 UID（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
@@ -829,18 +946,28 @@ onMounted(() => {
                   <option value="神">神</option>
                   <option value="晋">晋</option>
                 </select>
-                <input v-model="arcScore" type="text" placeholder="分数 9.5" class="h-8 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcScore" type="text" placeholder="分数 24.5分" class="h-8 flex-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
               </div>
-              <input v-model="arcSummary" type="text" placeholder="评委短评..." class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1 sm:col-span-2" />
-              <AppButton type="submit" size="sm" data-testid="admin-archive-add-btn">添加归档</AppButton>
+              <input v-model="arcSummary" type="text" placeholder="评委短评/技能摘要..." class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1 sm:col-span-2" />
+              <div class="flex gap-1.5">
+                <AppButton type="submit" size="sm" class="flex-1" data-testid="admin-archive-add-btn">
+                  {{ editingArchiveId !== null ? '保存修改' : '添加归档' }}
+                </AppButton>
+                <AppButton v-if="editingArchiveId !== null" type="button" variant="ghost" size="sm" @click="resetArchiveForm">
+                  取消
+                </AppButton>
+              </div>
             </form>
 
             <div class="divide-y divide-line">
               <div v-for="e in seasonEntries" :key="e.id" class="flex items-center justify-between gap-2 py-2 text-[length:var(--text-xs)]">
-                <span>
-                  <strong class="text-accent">{{ e.rankLabel }}</strong> · {{ e.workTitle }}（{{ e.authorName }} · {{ e.faction }}）
+                <span class="min-w-0 truncate">
+                  <strong class="text-accent">{{ e.rankLabel }}</strong> · {{ e.awardTitle }} · {{ e.workTitle }}（{{ e.authorName }} · {{ e.faction }}<template v-if="e.score"> · {{ e.score }}</template>）
                 </span>
-                <AppButton variant="ghost" size="sm" @click="handleDeleteArchiveEntry(e.id)">删除</AppButton>
+                <div class="flex shrink-0 items-center gap-1">
+                  <AppButton variant="ghost" size="sm" @click="startEditArchiveEntry(e)">编辑</AppButton>
+                  <AppButton variant="ghost" size="sm" @click="handleDeleteArchiveEntry(e.id)">删除</AppButton>
+                </div>
               </div>
             </div>
           </div>
@@ -901,7 +1028,7 @@ onMounted(() => {
 
         <label class="block space-y-1">
           <span class="block text-[length:var(--text-xs)] text-ink-2">授勋评语（可选）</span>
-          <input v-model="medalReason" type="text" placeholder="如：第一届表现突出的机制设计" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1" />
+          <input v-model="medalReason" type="text" placeholder="如：第二届表现突出的机制设计" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1" />
         </label>
 
         <div class="flex justify-end gap-2">

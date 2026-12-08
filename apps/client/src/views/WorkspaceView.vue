@@ -304,11 +304,6 @@ async function handleToggleMute(conv: ConversationItem): Promise<void> {
 }
 
 async function handleLogout(): Promise<void> {
-  store.reset();
-  contactsStore.reset();
-  momentsStore.reset();
-  notificationsStore.reset();
-  plazaStore.reset();
   await auth.logout();
   await router.replace({ name: 'login' });
 }
@@ -331,7 +326,10 @@ watch(
 
 let unregisterAndroidBack: (() => void) | null = null;
 
+let workspaceMounted = false;
+
 onMounted(async () => {
+  workspaceMounted = true;
   unregisterAndroidBack = registerAndroidBackHandler(() => {
     if (previewLightbox.value) {
       previewLightbox.value = null;
@@ -361,27 +359,35 @@ onMounted(async () => {
   });
 
   void setDesktopWindowMode('workspace');
-  await desktopStore.initDesktopSettings((routeTarget) => {
+  void desktopStore.initDesktopSettings((routeTarget) => {
     void handleDesktopNavigate(routeTarget);
   });
-  await Promise.all([
-    store.loadConversations(),
+  await auth.waitForStartupValidation();
+  if (!workspaceMounted || !auth.user) return;
+
+  const refreshChat = async () => {
+    await store.loadConversations();
+    if (!workspaceMounted || !auth.user) return;
+    const key = store.activeKey ?? store.conversations[0]?.key;
+    if (key) await store.selectConversation(key);
+    if (workspaceMounted && auth.user) store.startPolling(4000);
+  };
+  void Promise.all([
     contactsStore.loadContacts(),
     notificationsStore.loadNotifications(),
     momentsStore.loadSummary(),
-  ]);
-  const latestMoment = Math.max(0, ...momentsStore.friendSummaries.map((f) => f.latestPosted ?? 0));
-  notificationsStore.syncLatestMoment(latestMoment);
-
-  const first = store.conversations[0];
-  if (first && !store.activeKey) {
-    await store.selectConversation(first.key);
-  }
-  store.startPolling(4000);
+  ]).then(() => {
+    if (!workspaceMounted || !auth.user) return;
+    const latestMoment = Math.max(0, ...momentsStore.friendSummaries.map((f) => f.latestPosted ?? 0));
+    notificationsStore.syncLatestMoment(latestMoment);
+  });
+  await refreshChat();
+  if (!workspaceMounted || !auth.user) return;
   void updaterStore.checkAndAutoApplyOnStartup();
 });
 
 onUnmounted(() => {
+  workspaceMounted = false;
   unregisterAndroidBack?.();
   unregisterAndroidBack = null;
   store.stopPolling();

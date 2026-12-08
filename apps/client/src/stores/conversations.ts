@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { isDesktopTauri } from '@/adapters/desktop';
+import { getStoredItem, setStoredItem } from '@/adapters/storage';
 import { platformApi } from '@/api/client';
 import type {
   ChatMetaResponse,
@@ -69,6 +70,16 @@ export interface ChatBubbleMessage {
   readByNames: string[];
 }
 
+interface ConversationSnapshot {
+  conversations: ConversationItem[];
+  activeKey: string | null;
+  messages: Array<[string, ChatBubbleMessage[]]>;
+}
+
+const CACHED_CONVERSATIONS = 100;
+const CACHED_THREADS = 8;
+const CACHED_MESSAGES = 30;
+
 export interface MentionCandidate {
   uid: number;
   nickname: string;
@@ -105,6 +116,70 @@ export const useConversationsStore = defineStore('conversations', () => {
   let pollTimer: number | null = null;
   let pollInFlight = false;
   let visibilityBound = false;
+  let snapshotKey: string | null = null;
+  let lastSnapshot = '';
+  let displayingCachedMessages = false;
+  const cachedMessages = new Map<string, ChatBubbleMessage[]>();
+
+  async function restoreSnapshot(): Promise<void> {
+    const auth = useAuthStore();
+    const sessionToken = auth.token;
+    const user = auth.user;
+    if (!user || !sessionToken) return;
+    const key = `ink-blades-chat-v1:${auth.serverUrl}:${user.uid}`;
+    if (snapshotKey === key) return;
+    const raw = await getStoredItem(key);
+    if (auth.token !== sessionToken || auth.user?.uid !== user.uid) return;
+    snapshotKey = key;
+    if (!raw) return;
+    try {
+      const snapshot = JSON.parse(raw) as ConversationSnapshot;
+      if (!Array.isArray(snapshot.conversations) || !Array.isArray(snapshot.messages)) return;
+      const threads = new Map(snapshot.messages);
+      for (const [threadKey, list] of threads) {
+        if (Array.isArray(list)) cachedMessages.set(threadKey, list);
+      }
+      conversations.value = snapshot.conversations;
+      activeKey.value = conversations.value.find((item) => item.key === snapshot.activeKey)?.key
+        ?? conversations.value[0]?.key ?? null;
+      showCachedMessages(activeKey.value);
+      lastSnapshot = raw;
+    } catch {
+      // 缓存不可读时由在线请求重新填充。
+    }
+  }
+
+  function showCachedMessages(key: string | null): void {
+    messages.value = (key && cachedMessages.get(key)) || [];
+    displayingCachedMessages = messages.value.length > 0;
+  }
+
+  function saveSnapshot(): void {
+    if (!snapshotKey || !useAuthStore().user) return;
+    const recent = conversations.value.slice(0, CACHED_CONVERSATIONS);
+    const active = activeConversation.value;
+    if (active && !recent.includes(active)) recent[recent.length - 1] = active;
+    const snapshot: ConversationSnapshot = {
+      conversations: recent,
+      activeKey: activeKey.value,
+      messages: [...cachedMessages].filter(([key]) => recent.some((item) => item.key === key)),
+    };
+    const json = JSON.stringify(snapshot);
+    if (json === lastSnapshot) return;
+    lastSnapshot = json;
+    void setStoredItem(snapshotKey, json);
+  }
+
+  function cacheActiveMessages(key: string): void {
+    if (!snapshotKey) return;
+    cachedMessages.delete(key);
+    cachedMessages.set(key, messages.value.slice(-CACHED_MESSAGES));
+    if (cachedMessages.size > CACHED_THREADS) {
+      const oldest = cachedMessages.keys().next();
+      if (!oldest.done) cachedMessages.delete(oldest.value);
+    }
+    saveSnapshot();
+  }
 
   const activeConversation = computed(
     () => conversations.value.find((item) => item.key === activeKey.value) ?? null
@@ -219,6 +294,7 @@ export const useConversationsStore = defineStore('conversations', () => {
   async function loadConversations(options: { silent?: boolean } = {}): Promise<void> {
     const auth = useAuthStore();
     if (!auth.user) return;
+    const sessionToken = auth.token;
     if (!options.silent) loadingList.value = true;
     listError.value = '';
     try {
@@ -230,6 +306,7 @@ export const useConversationsStore = defineStore('conversations', () => {
         platformApi.getGroupInvitations(),
         platformApi.getChatMeta(),
       ]);
+      if (!auth.user || auth.token !== sessionToken) return;
 
       const meta: ChatMetaResponse = metaRes;
       invitations.value = inviteRes.invitations;
@@ -322,6 +399,17 @@ export const useConversationsStore = defineStore('conversations', () => {
 
       const prevUnreadByKey = new Map(conversations.value.map((c) => [c.key, c.unread]));
       conversations.value = items;
+      const available = new Set(items.map((item) => item.key));
+      for (const key of cachedMessages.keys()) {
+        if (!available.has(key)) cachedMessages.delete(key);
+      }
+      if (activeKey.value && !available.has(activeKey.value) && snapshotKey) {
+        activeKey.value = null;
+        showCachedMessages(null);
+        hasMoreOlder.value = false;
+        lastState.value = null;
+      }
+      saveSnapshot();
 
       if (options.silent && prevUnreadByKey.size > 0) {
         const desktop = useDesktopStore();
@@ -364,11 +452,13 @@ export const useConversationsStore = defineStore('conversations', () => {
     const switching = activeKey.value !== key;
     activeKey.value = key;
     if (switching) {
-      messages.value = [];
+      showCachedMessages(key);
       hasMoreOlder.value = false;
+      lastState.value = null;
       activeGroupDetail.value = null;
       activeGroupMembers.value = [];
     }
+    saveSnapshot();
     await loadActiveMessages({ markRead: true });
     const conv = activeConversation.value;
     if (conv?.type === 'group') {
@@ -382,7 +472,8 @@ export const useConversationsStore = defineStore('conversations', () => {
     const auth = useAuthStore();
     const conv = activeConversation.value;
     if (!conv || !auth.user) return;
-    if (!options.silent) loadingMessages.value = true;
+    const sessionToken = auth.token;
+    if (!options.silent && !displayingCachedMessages) loadingMessages.value = true;
     messageError.value = '';
     const requestKey = conv.key;
 
@@ -405,7 +496,7 @@ export const useConversationsStore = defineStore('conversations', () => {
           platformApi.getPublicChat(),
           platformApi.getChatState('public'),
         ]);
-        if (activeKey.value !== requestKey) return;
+        if (activeKey.value !== requestKey || auth.token !== sessionToken) return;
         lastState.value = stateRes;
         rawMessages = chatRes.messages.map((m) => ({
           id: m.id,
@@ -431,7 +522,7 @@ export const useConversationsStore = defineStore('conversations', () => {
           platformApi.getGroupMessages(conv.id, shouldMarkRead),
           platformApi.getChatState('group', conv.id),
         ]);
-        if (activeKey.value !== requestKey) return;
+        if (activeKey.value !== requestKey || auth.token !== sessionToken) return;
         lastState.value = stateRes;
         latestHasMore = Boolean(chatRes.hasMore);
         rawMessages = chatRes.messages.map((m) => ({
@@ -459,7 +550,7 @@ export const useConversationsStore = defineStore('conversations', () => {
           platformApi.getDirectMessages(conv.id, shouldMarkRead),
           platformApi.getChatState('dm', conv.id),
         ]);
-        if (activeKey.value !== requestKey) return;
+        if (activeKey.value !== requestKey || auth.token !== sessionToken) return;
         lastState.value = stateRes;
         latestHasMore = chatRes.messages.length >= 100;
         rawMessages = chatRes.messages.map((m) => ({
@@ -486,7 +577,8 @@ export const useConversationsStore = defineStore('conversations', () => {
 
       // 若已向上翻页加载过历史消息，则保留更早的消息并融合最新窗口，避免轮询丢失历史滚动位置
       const firstNewId = rawMessages[0]?.id ?? Number.MAX_SAFE_INTEGER;
-      const olderPreserved = messages.value.filter((old) => old.id < firstNewId);
+      if (!auth.user || auth.token !== sessionToken || activeKey.value !== requestKey) return;
+      const olderPreserved = displayingCachedMessages ? [] : messages.value.filter((old) => old.id < firstNewId);
       const mergedRaw = [
         ...olderPreserved.map((old) => ({
           id: old.id,
@@ -506,10 +598,11 @@ export const useConversationsStore = defineStore('conversations', () => {
         hasMoreOlder.value = latestHasMore;
       }
       messages.value = applyStateToMessages(mergedRaw, conv, lastState.value);
+      displayingCachedMessages = false;
+      cacheActiveMessages(requestKey);
     } catch (error) {
       if (!options.silent) {
         messageError.value = error instanceof Error ? error.message : '加载消息记录失败。';
-        messages.value = [];
       }
     } finally {
       if (!options.silent) loadingMessages.value = false;
@@ -814,6 +907,8 @@ export const useConversationsStore = defineStore('conversations', () => {
       await loadConversations({ silent: true });
       if (activeConversation.value && document.visibilityState === 'visible') {
         await loadActiveMessages({ silent: true, markRead: false });
+      } else if (snapshotKey && !activeKey.value && conversations.value[0]) {
+        await selectConversation(conversations.value[0].key);
       }
     } finally {
       pollInFlight = false;
@@ -850,6 +945,10 @@ export const useConversationsStore = defineStore('conversations', () => {
 
   function reset(): void {
     stopPolling();
+    snapshotKey = null;
+    lastSnapshot = '';
+    displayingCachedMessages = false;
+    cachedMessages.clear();
     conversations.value = [];
     invitations.value = [];
     acceptedFriends.value = [];
@@ -883,6 +982,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     listError,
     messageError,
     canRecallMessage,
+    restoreSnapshot,
     loadConversations,
     loadGroupDetail,
     selectConversation,

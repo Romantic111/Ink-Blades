@@ -1,13 +1,14 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { DEFAULT_SERVER_URL, getApiBaseUrl, onUnauthorized, setApiBaseUrl, setAuthToken } from '@/adapters/http';
+import { ApiError, DEFAULT_SERVER_URL, getApiBaseUrl, onUnauthorized, setApiBaseUrl, setAuthToken } from '@/adapters/http';
 import { clearMediaCache } from '@/adapters/media';
 import { isTauri } from '@/adapters/runtime';
 import { getStoredItem, removeStoredItem, setStoredItem } from '@/adapters/storage';
 import { platformApi } from '@/api/client';
-import type { PlatformUser } from '@/api/schemas';
+import { userSchema, type PlatformUser } from '@/api/schemas';
 
 const TOKEN_KEY = 'ink-blades-auth-token';
+const PROFILE_KEY = 'ink-blades-session-profile-v1';
 const SERVER_URL_KEY = 'ink-blades-server-url';
 const REMEMBERED_QQ_KEY = 'ink-blades-remembered-qq';
 const SAVED_ACCOUNTS_KEY = 'ink-blades-saved-accounts';
@@ -28,6 +29,7 @@ export const useAuthStore = defineStore('auth', () => {
   const avatarVersion = ref(0);
   const initialized = ref(false);
   const loading = ref(false);
+  let startupValidation: Promise<boolean> | null = null;
 
   async function loadSavedAccounts(): Promise<void> {
     const raw = await getStoredItem(SAVED_ACCOUNTS_KEY);
@@ -76,7 +78,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null;
     setAuthToken(null);
     clearMediaCache();
-    await removeStoredItem(TOKEN_KEY);
+    await Promise.all([removeStoredItem(TOKEN_KEY), removeStoredItem(PROFILE_KEY)]);
   }
 
   async function updateServerUrl(url: string): Promise<void> {
@@ -92,7 +94,41 @@ export const useAuthStore = defineStore('auth', () => {
     await setStoredItem(SERVER_URL_KEY, clean);
   }
 
-  /** 启动时恢复本地存储的服务器地址、Token 并向服务端校验会话 */
+  function saveSessionProfile(sessionUser: PlatformUser, sessionToken: string): Promise<void> {
+    return setStoredItem(PROFILE_KEY, JSON.stringify({
+      server: serverUrl.value,
+      token: sessionToken,
+      user: sessionUser,
+    }));
+  }
+
+  async function validateStartupSession(sessionToken: string): Promise<boolean> {
+    try {
+      const res = await platformApi.getSession();
+      if (token.value !== sessionToken) return false;
+      if (!res.user || (user.value && user.value.uid !== res.user.uid)) {
+        await clearLocalAuth();
+        return false;
+      }
+      user.value = res.user;
+      await saveSessionProfile(res.user, sessionToken);
+      return true;
+    } catch (error) {
+      if (token.value !== sessionToken) return false;
+      if (error instanceof ApiError && error.code === 'UNAUTHORIZED') {
+        await clearLocalAuth();
+        return false;
+      }
+      // 网络暂不可达时保留本地会话，由后续请求继续同步。
+      return Boolean(user.value);
+    }
+  }
+
+  async function waitForStartupValidation(): Promise<void> {
+    await startupValidation;
+  }
+
+  /** 恢复与当前服务器及凭证匹配的档案，首次升级仍走在线校验。 */
   async function restoreSession(): Promise<boolean> {
     loading.value = true;
     try {
@@ -118,15 +154,21 @@ export const useAuthStore = defineStore('auth', () => {
       }
       token.value = savedToken;
       setAuthToken(savedToken);
-      const res = await platformApi.getSession();
-      if (!res.user) {
-        await clearLocalAuth();
-        return false;
+      const profile = await getStoredItem(PROFILE_KEY);
+      if (profile) {
+        try {
+          const cached = JSON.parse(profile);
+          if (cached?.server === serverUrl.value && cached.token === savedToken) {
+            const parsed = userSchema.safeParse(cached.user);
+            if (parsed.success) user.value = parsed.data;
+          }
+        } catch {
+          // 损坏的档案回退到在线校验。
+        }
       }
-      user.value = res.user;
-      return true;
+      startupValidation = validateStartupSession(savedToken);
+      return user.value ? true : await startupValidation;
     } catch {
-      // 网络暂不可达时先保留本地 token 供用户重试，但不伪造 user
       return false;
     } finally {
       initialized.value = true;
@@ -164,6 +206,7 @@ export const useAuthStore = defineStore('auth', () => {
         throw new Error('登录状态异常，请重新登录。');
       }
       user.value = session.user;
+      await saveSessionProfile(session.user, auth.token);
       await upsertSavedAccount({
         qq: payload.qq,
         uid: session.user.uid,
@@ -209,6 +252,7 @@ export const useAuthStore = defineStore('auth', () => {
         throw new Error('注册成功，但自动登录失败，请手动登录一次。');
       }
       user.value = session.user;
+      await saveSessionProfile(session.user, auth.token);
       await upsertSavedAccount({
         qq: payload.qq,
         uid: session.user.uid,
@@ -254,6 +298,7 @@ export const useAuthStore = defineStore('auth', () => {
     loadSavedAccounts,
     removeSavedAccount,
     restoreSession,
+    waitForStartupValidation,
     refreshSession,
     login,
     register,

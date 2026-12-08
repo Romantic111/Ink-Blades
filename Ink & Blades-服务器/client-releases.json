@@ -1,5 +1,5 @@
 {
-  "nativeVersion": "1.0.3",
+  "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "notes": "Windows 与 Android 客户端均已内置启动自动静默热更新。"
+  "notes": "修复 Android 全面屏状态栏与底部导航栏遮挡、聊天详情底栏收起及系统返回键适配（Android v1.0.4 / UI v1.0.17）。"
 }

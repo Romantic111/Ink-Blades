@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import { syncAndroidSystemTheme } from '@/adapters/android';
 import { getStoredItem, removeStoredItem, setStoredItem } from '@/adapters/storage';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -33,6 +34,7 @@ export const useThemeStore = defineStore('theme', () => {
       meta?.setAttribute('content', preference.value);
       root.dataset.theme = preference.value;
     }
+    syncAndroidSystemTheme(resolvedTheme.value === 'dark');
   }
 
   async function initTheme(): Promise<void> {
@@ -48,6 +50,7 @@ export const useThemeStore = defineStore('theme', () => {
       const mql = window.matchMedia('(prefers-color-scheme: dark)');
       const onChange = (event: MediaQueryListEvent) => {
         systemDark.value = event.matches;
+        syncAndroidSystemTheme(resolvedTheme.value === 'dark');
       };
       mql.addEventListener('change', onChange);
     }

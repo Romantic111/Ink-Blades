@@ -40,8 +40,14 @@
     text-rendering: optimizeLegibility;
   }
 
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
   * {
     box-sizing: border-box;
     border-color: var(--neutral-3);
+    -webkit-tap-highlight-color: transparent;
   }
 }

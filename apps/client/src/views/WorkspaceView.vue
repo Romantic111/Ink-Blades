@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-vue-next';
+import { registerAndroidBackHandler } from '@/adapters/android';
 import { openPopoutChatWindow, setDesktopWindowMode } from '@/adapters/desktop';
 import { isTauri } from '@/adapters/runtime';
 import ClientDownloadModal from '@/components/ui/ClientDownloadModal.vue';
@@ -328,7 +329,37 @@ watch(
   { immediate: true }
 );
 
+let unregisterAndroidBack: (() => void) | null = null;
+
 onMounted(async () => {
+  unregisterAndroidBack = registerAndroidBackHandler(() => {
+    if (previewLightbox.value) {
+      previewLightbox.value = null;
+      return true;
+    }
+    if (downloadModalOpen.value) {
+      downloadModalOpen.value = false;
+      return true;
+    }
+    if (groupDrawerOpen.value) {
+      groupDrawerOpen.value = false;
+      return true;
+    }
+    if (createGroupOpen.value) {
+      createGroupOpen.value = false;
+      return true;
+    }
+    if (activeTab.value === 'messages' && mobileDetailOpen.value) {
+      mobileDetailOpen.value = false;
+      return true;
+    }
+    if (activeTab.value !== 'messages') {
+      switchTab('messages');
+      return true;
+    }
+    return false;
+  });
+
   void setDesktopWindowMode('workspace');
   await desktopStore.initDesktopSettings((routeTarget) => {
     void handleDesktopNavigate(routeTarget);
@@ -351,6 +382,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  unregisterAndroidBack?.();
+  unregisterAndroidBack = null;
   store.stopPolling();
 });
 </script>
@@ -358,7 +391,7 @@ onUnmounted(() => {
 <template>
   <div class="flex h-full flex-col bg-canvas text-ink-1">
     <!-- 顶部应用栏（展示当前登录用户头像、昵称、UID 与主题切换） -->
-    <header class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+    <header class="flex min-h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-1)] pt-[env(safe-area-inset-top)] sm:px-[var(--space-2)]">
       <div class="flex min-w-0 items-center gap-[var(--space-2)]">
         <div class="flex items-center gap-[var(--space-1)]">
           <AppBrandLogo size="sm" />
@@ -868,8 +901,9 @@ onUnmounted(() => {
       </main>
     </div>
 
-    <!-- 移动端玻璃底栏 + 展开六宫格菜单（< 768px 展示） -->
+    <!-- 移动端玻璃底栏 + 展开六宫格菜单（< 768px 展示，进入聊天详情时收起） -->
     <GlassTabMenuNav
+      v-show="!(activeTab === 'messages' && mobileDetailOpen)"
       :active-tab="activeTab"
       :message-unread="store.totalMessageUnread"
       :plaza-dot="notificationsStore.spaceUnread > 0"

@@ -156,9 +156,9 @@ onMounted(async () => {
 
 <template>
   <!-- P9 QQ 式紧凑登录小窗：居中小窗卡片、极简顶部操作、记住头像选号 + 自动登录 -->
-  <div class="flex min-h-full items-center justify-center bg-canvas px-[var(--space-2)] py-[var(--space-2)]">
+  <div class="flex min-h-full items-center justify-center overflow-y-auto bg-canvas px-[var(--space-2)] py-[var(--space-2)]">
     <div
-      class="flex w-full max-w-[400px] flex-col rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-md"
+      class="my-auto flex w-full max-w-[400px] flex-col rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-md"
       data-testid="login-compact-window"
     >
       <!-- 顶部栏（左品牌标，右：注册账号 / 服务器设置 / 主题） -->

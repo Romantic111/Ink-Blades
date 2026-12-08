@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.17",
+  "uiVersion": "1.0.18",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "3cf9c88fb9525191",
-  "notes": "修复 Android 全面屏状态栏/底部导航栏遮挡、聊天详情页底栏隐藏与系统返回键适配（Android v1.0.4 / UI v1.0.17）",
-  "publishedAt": 1796657437520
+  "hash": "f34e0e74ff3085cc",
+  "notes": "Windows 与 Android 安装包分别按各自版本下载",
+  "publishedAt": 1796726880094
 }

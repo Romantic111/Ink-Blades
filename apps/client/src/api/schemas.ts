@@ -599,6 +599,7 @@ export const clientUpdateResponseSchema = z.object({
   uiVersion: z.string(),
   nativeVersion: z.string(),
   minNativeVersion: z.string(),
+  platformVersions: z.object({ windows: z.string(), android: z.string() }).optional(),
   notes: z.string().default(''),
   publishedAt: z.number().default(0),
   hotUpdate: z.object({

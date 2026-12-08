@@ -71,7 +71,8 @@ export const useUpdaterStore = defineStore('updater', () => {
       windowsExe: resolveClientDownloadUrl(raw?.windowsExe),
       windowsMsi: resolveClientDownloadUrl(raw?.windowsMsi),
       androidApk: resolveClientDownloadUrl(raw?.androidApk),
-      nativeVersion: remoteInfo.value?.nativeVersion ?? '',
+      windowsVersion: remoteInfo.value?.platformVersions?.windows ?? remoteInfo.value?.nativeVersion ?? '',
+      androidVersion: remoteInfo.value?.platformVersions?.android ?? remoteInfo.value?.nativeVersion ?? '',
     };
   });
 

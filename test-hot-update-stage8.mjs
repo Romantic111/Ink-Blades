@@ -77,9 +77,10 @@ try {
   const dlDir = mkdtempSync(join(tmpdir(), 'sjd-stage8-dl-'));
   const dlPort = '18790';
   const dlBase = `http://127.0.0.1:${dlPort}`;
-  const exe='InkBlades_'+meta.nativeVersion+'_x64-setup.exe';
-  const msi='InkBlades_'+meta.nativeVersion+'_x64_zh-CN.msi';
-  const apk='InkBlades_'+meta.nativeVersion+'_android.apk';
+  assert.deepEqual(meta.platformVersions, { windows: '1.0.3', android: '1.0.4' });
+  const exe='InkBlades_'+meta.platformVersions.windows+'_x64-setup.exe';
+  const msi='InkBlades_'+meta.platformVersions.windows+'_x64_zh-CN.msi';
+  const apk='InkBlades_'+meta.platformVersions.android+'_android.apk';
   writeFileSync(join(dlDir, exe), 'exe-dummy-bytes');
   writeFileSync(join(dlDir, msi), 'msi-dummy-bytes');
   writeFileSync(join(dlDir, apk), 'apk-dummy-bytes');

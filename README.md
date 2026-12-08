@@ -95,11 +95,11 @@ pnpm --dir apps/client tauri dev
 
 ## 网页客户端下载
 
-服务器从程序目录下的 `downloads/` 提供安装包，Linux 默认路径为 `/opt/sjd-action/downloads`，也可用 `TRID_DOWNLOADS_DIR` 指定。把已构建的安装包放入该目录，按当前原生版本命名。以 `1.0.3` 为例：
+服务器从程序目录下的 `downloads/` 提供安装包，Linux 默认路径为 `/opt/sjd-action/downloads`，也可用 `TRID_DOWNLOADS_DIR` 指定。把已构建的安装包放入该目录，按 `client-releases.json` 中各平台的 `platformVersions` 命名。目前 Windows 为 1.0.3，Android 为 1.0.4：
 
 - Windows EXE：`InkBlades_1.0.3_x64-setup.exe`
 - Windows MSI：`InkBlades_1.0.3_x64_zh-CN.msi`
-- Android APK：`InkBlades_1.0.3_android.apk`
+- Android APK：`InkBlades_1.0.4_android.apk`
 
 网页只会提供服务器上存在且版本匹配的文件。安装包单独上传到服务器，无需提交到 Git 仓库。
 

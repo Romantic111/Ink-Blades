@@ -74,16 +74,16 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
-function detectLocalDownloads(version) {
+function detectLocalDownloads({ windows, android }) {
   const result = { windowsExe: '', windowsMsi: '', androidApk: '' };
-  if (!/^\d+\.\d+\.\d+$/.test(version)) return result;
   const root = getDownloadsRoot();
   const filenames = {
-    windowsExe: 'InkBlades_' + version + '_x64-setup.exe',
-    windowsMsi: 'InkBlades_' + version + '_x64_zh-CN.msi',
-    androidApk: 'InkBlades_' + version + '_android.apk',
+    windowsExe: 'InkBlades_' + windows + '_x64-setup.exe',
+    windowsMsi: 'InkBlades_' + windows + '_x64_zh-CN.msi',
+    androidApk: 'InkBlades_' + android + '_android.apk',
   };
   for (const [key, filename] of Object.entries(filenames)) {
+    if (!/^\d+\.\d+\.\d+$/.test(key === 'androidApk' ? android : windows)) continue;
     try {
       const stat = statSync(join(root, filename), { throwIfNoEntry: false });
       if (stat?.isFile() && stat.size > 0) result[key] = '/downloads/' + encodeURIComponent(filename);
@@ -104,6 +104,11 @@ function buildUpdatePayload() {
   const nativeVersion = (manifest?.nativeVersion || releases?.nativeVersion || '1.0.2').trim();
   const minNativeVersion = (manifest?.minNativeVersion || releases?.minNativeVersion || '1.0.0').trim();
 
+  const platformVersions = Object.fromEntries(['windows', 'android'].map(platform => {
+    const version = releases?.platformVersions?.[platform];
+    return [platform, typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) ? version : nativeVersion];
+  }));
+
   return {
     uiVersion,
     nativeVersion,
@@ -116,7 +121,8 @@ function buildUpdatePayload() {
       entryUrl: '/client-hot/index.html',
       hash: manifest?.hash || '',
     },
-    downloads: detectLocalDownloads(nativeVersion),
+    platformVersions,
+    downloads: detectLocalDownloads(platformVersions),
   };
 }
 

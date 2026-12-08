@@ -52,7 +52,6 @@ onUnmounted(() => {
             >
               下载 Ink &amp; Blades 客户端
             </h2>
-            <AppBadge v-if="updaterStore.resolvedDownloads.nativeVersion" variant="accent" :label="`外壳 v${updaterStore.resolvedDownloads.nativeVersion}`" />
             <AppBadge variant="neutral" :label="`UI v${updaterStore.currentUiVersion}`" />
           </div>
           <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
@@ -78,7 +77,7 @@ onUnmounted(() => {
               <Monitor class="size-5" />
             </span>
             <div class="min-w-0 space-y-0.5">
-              <div class="font-semibold text-[length:var(--text-sm)] text-ink-1">Windows PC 客户端</div>
+              <div class="font-semibold text-[length:var(--text-sm)] text-ink-1">Windows PC 客户端 <AppBadge v-if="updaterStore.resolvedDownloads.windowsVersion" variant="neutral" :label="`v${updaterStore.resolvedDownloads.windowsVersion}`" /></div>
               <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
                 Windows 10/11 (x64) · 支持系统托盘、独立聊天窗与自动静默热更新
               </p>
@@ -116,7 +115,7 @@ onUnmounted(() => {
               <Smartphone class="size-5" />
             </span>
             <div class="min-w-0 space-y-0.5">
-              <div class="font-semibold text-[length:var(--text-sm)] text-ink-1">Android 手机客户端</div>
+              <div class="font-semibold text-[length:var(--text-sm)] text-ink-1">Android 手机客户端 <AppBadge v-if="updaterStore.resolvedDownloads.androidVersion" variant="neutral" :label="`v${updaterStore.resolvedDownloads.androidVersion}`" /></div>
               <p class="m-0 text-[length:var(--text-xs)] text-ink-3">
                 Android 7.0+ (ARM64 / ARMv7 通用) · 同步支持启动自动静默热更新
               </p>

@@ -82,20 +82,30 @@ try {
   assert.equal(archivesRes.status, 200);
   assert.equal(archivesRes.data.entries.length, 27);
 
+  // 校验结构化独立技能数组且不含「技能一：」文本前缀
   const firstEntry = archivesRes.data.entries[0];
   assert.equal(firstEntry.workTitle, '《未来的主人翁》');
   assert.equal(firstEntry.title, '');
   assert.equal(firstEntry.hp, '5/∞');
   assert.equal(firstEntry.authorName, 'ZhongZh');
   assert.equal(firstEntry.score, '24.5');
-  assert.ok(firstEntry.summary.startsWith('技能一：【就这么飘来飘去】'));
-  assert.ok(firstEntry.summary.includes('\n技能二：【命运的红绿灯】'));
+  assert.equal(firstEntry.skills.length, 2);
+  assert.equal(firstEntry.skills[0].name, '就这么飘来飘去');
+  assert.equal(firstEntry.skills[1].name, '命运的红绿灯');
+  assert.ok(!firstEntry.summary.includes('技能一：'));
+  assert.ok(!firstEntry.skills[0].desc.includes('技能一：'));
 
   const gaoyangTitled = archivesRes.data.entries.find(e => e.workTitle === '高洋' && e.title === '金戈射虎');
   assert.ok(gaoyangTitled);
   assert.equal(gaoyangTitled.hp, '4');
   assert.equal(gaoyangTitled.authorName, '君腾天下');
-  assert.ok(gaoyangTitled.summary.includes('\n技能三：【我弑】'));
+  assert.equal(gaoyangTitled.skills.length, 3);
+  assert.deepEqual(gaoyangTitled.skills.map(s => s.name), ['君登', '国整', '我弑']);
+
+  const sylvanasFour = archivesRes.data.entries.find(e => e.authorName === '今天苍淇捏什么');
+  assert.ok(sylvanasFour);
+  assert.equal(sylvanasFour.skills.length, 4);
+  assert.deepEqual(sylvanasFour.skills.map(s => s.name), ['竭抵', '魂离', '罔回', '冥师']);
 
   const wangMaoFirst = archivesRes.data.entries.find(e => e.workTitle === '王茂' && e.title === '');
   assert.ok(wangMaoFirst);
@@ -131,15 +141,18 @@ try {
   assert.equal(updatedS1.rulesSummary, '修订后的赛制说明\n第二行补充');
   assert.equal(updatedS1.championSummary, '修订后的荣誉战报\n第二行补充');
 
-  // 4. 版主可随时编辑（含 title、hp、多行技能正文）、新增、删除荣誉殿堂条目
-  const multilineSkills = '技能一：【接昌】已修订第一行\n技能二：【新增】测试第二行';
+  // 4. 版主可通过结构化 skills 数组编辑（含单个技能内部换行）、新增与删除荣誉殿堂条目
+  const editedSkills = [
+    { name: '接昌', desc: '第一行描述\n第二行补充' },
+    { name: '新技能', desc: '独立技能框测试内容' },
+  ];
   const updateEntryRes = await api('/api/admin/seasons/archive-entry/update', ownerToken, {
     id: wangMaoFirst.id,
     title: '开梁功臣',
     hp: '4/4',
     authorName: '匿名补全作者',
     score: '16.0',
-    summary: multilineSkills,
+    skills: editedSkills,
   });
   assert.equal(updateEntryRes.status, 200);
 
@@ -150,7 +163,10 @@ try {
     hp: '3/4',
     authorName: '测试设计者',
     score: '18',
-    summary: '技能一：【测试】第一行\n技能二：【校验】第二行',
+    skills: [
+      { name: '技能甲', desc: '第一项\n第二项' },
+      { name: '技能乙', desc: '另一独立技能框' },
+    ],
   });
   assert.equal(addEntryRes.status, 200);
   assert.ok(addEntryRes.data.id > 0);
@@ -162,7 +178,11 @@ try {
   assert.equal(editedEntry.hp, '4/4');
   assert.equal(editedEntry.authorName, '匿名补全作者');
   assert.equal(editedEntry.score, '16.0');
-  assert.equal(editedEntry.summary, multilineSkills);
+  assert.deepEqual(editedEntry.skills, editedSkills);
+
+  const addedEntry = archivesAfterEdit.data.entries.find(e => e.id === addEntryRes.data.id);
+  assert.equal(addedEntry.skills.length, 2);
+  assert.equal(addedEntry.skills[0].desc, '第一项\n第二项');
 
   const delRes = await api('/api/admin/seasons/archive-entry/delete', ownerToken, {
     id: addEntryRes.data.id,
@@ -172,7 +192,7 @@ try {
   const archivesAfterDelete = await api(`/api/seasons/${s1.id}/archives`, ownerToken);
   assert.equal(archivesAfterDelete.data.entries.length, 27);
 
-  console.log('PASS 第一届旌旗武将卡字段(title/hp/多行技能)迁移与版主增删改权限验证。');
+  console.log('PASS 荣誉殿堂独立技能框(skills)解析、持久化与版主增删改权限验证。');
 } finally {
   if (server.exitCode === null) server.kill();
   await stopped;

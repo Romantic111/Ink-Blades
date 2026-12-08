@@ -597,6 +597,57 @@ function safeCleanMultilineText(val, maxLen) {
   return Array.from(cleaned).slice(0, maxLen).join('');
 }
 
+function parseLegacyArchiveSkills(summary) {
+  const text = safeCleanMultilineText(summary || '', 3000);
+  if (!text) return [];
+  const items = [];
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim().replace(/^技能[一二三四五六七八九十\d]+[：:]\s*/, '');
+    if (!line) continue;
+    const match = line.match(/^【([^】]+)】\s*(.*)$/) || line.match(/^[《〖「]([^》〗」]+)[》〗」]\s*(.*)$/);
+    if (match) {
+      items.push({
+        name: safeCleanText(match[1], 40),
+        desc: safeCleanMultilineText(match[2], 1500),
+      });
+    } else {
+      items.push({ name: '', desc: safeCleanMultilineText(line, 1500) });
+    }
+  }
+  return items.filter((s) => s.name || s.desc);
+}
+
+function normalizeArchiveSkills(rawSkills) {
+  if (!Array.isArray(rawSkills)) return [];
+  return rawSkills
+    .slice(0, 12)
+    .map((item) => ({
+      name: safeCleanText(item?.name || '', 40),
+      desc: safeCleanMultilineText(item?.desc || '', 1500),
+    }))
+    .filter((s) => s.name || s.desc);
+}
+
+function serializeSkillsSummary(skills) {
+  return Array.from(
+    skills.map((s) => (s.name ? `【${s.name}】${s.desc}` : s.desc)).join('\n'),
+  )
+    .slice(0, 3000)
+    .join('');
+}
+
+function resolveEntrySkills(skillsJson, summary) {
+  if (typeof skillsJson === 'string' && skillsJson.trim()) {
+    try {
+      const parsed = JSON.parse(skillsJson);
+      if (Array.isArray(parsed)) return normalizeArchiveSkills(parsed);
+    } catch {
+      // 解析失败时回退至文本解析
+    }
+  }
+  return parseLegacyArchiveSkills(summary);
+}
+
 export async function platformExpansionApi(db, request, env, url) {
   try {
     const pathname = url.pathname;
@@ -681,7 +732,8 @@ export async function platformExpansionApi(db, request, env, url) {
       const entries = rows(
         db,
         `SELECT id, rank_label AS rankLabel, award_title AS awardTitle, author_name AS authorName,
-          author_uid AS authorUid, work_title AS workTitle, title, hp, faction, summary, score, created_at AS createdAt
+          author_uid AS authorUid, work_title AS workTitle, title, hp, faction, summary,
+          skills_json AS skillsJson, score, created_at AS createdAt
         FROM contest_archive_entry
         WHERE season_id=?
         ORDER BY id ASC`,
@@ -711,6 +763,7 @@ export async function platformExpansionApi(db, request, env, url) {
           hp: e.hp || '',
           faction: e.faction,
           summary: e.summary,
+          skills: resolveEntrySkills(e.skillsJson, e.summary),
           score: e.score,
           createdAt: Number(e.createdAt),
         })),
@@ -1904,14 +1957,25 @@ export async function platformExpansionApi(db, request, env, url) {
         const title = safeCleanText(body.title || '', 40);
         const hp = safeCleanText(body.hp || '', 16);
         const faction = typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : '群';
-        const summary = safeCleanMultilineText(body.summary || '', 3000);
+        let skills = [];
+        let summary = '';
+        let skillsJson = '';
+        if (Array.isArray(body.skills)) {
+          skills = normalizeArchiveSkills(body.skills);
+          skillsJson = JSON.stringify(skills);
+          summary = serializeSkillsSummary(skills);
+        } else {
+          summary = safeCleanMultilineText(body.summary || '', 3000);
+          skills = parseLegacyArchiveSkills(summary);
+          skillsJson = skills.length ? JSON.stringify(skills) : '';
+        }
         const score = safeCleanText(body.score || '', 20);
         const authorUid = body.authorUid ? parsePositiveInt(body.authorUid, '作者 UID') : null;
         if (!authorName || !workTitle) fail(400, '请填写武将名与设计者（Des）。', 'INVALID_ARCHIVE');
         const res = run(
           db,
-          `INSERT INTO contest_archive_entry(season_id, rank_label, award_title, author_name, author_uid, work_title, title, hp, faction, summary, score, created_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+          `INSERT INTO contest_archive_entry(season_id, rank_label, award_title, author_name, author_uid, work_title, title, hp, faction, summary, skills_json, score, created_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           seasonId,
           rankLabel,
           awardTitle,
@@ -1922,6 +1986,7 @@ export async function platformExpansionApi(db, request, env, url) {
           hp,
           faction,
           summary,
+          skillsJson,
           score,
           now,
         );
@@ -1946,7 +2011,17 @@ export async function platformExpansionApi(db, request, env, url) {
           body.hp !== undefined ? safeCleanText(body.hp, 16) : (existing.hp || '');
         const faction =
           typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : existing.faction;
-        const summary = body.summary !== undefined ? safeCleanMultilineText(body.summary, 3000) : existing.summary;
+        let summary = existing.summary;
+        let skillsJson = existing.skills_json || '';
+        if (Array.isArray(body.skills)) {
+          const skills = normalizeArchiveSkills(body.skills);
+          skillsJson = JSON.stringify(skills);
+          summary = serializeSkillsSummary(skills);
+        } else if (body.summary !== undefined) {
+          summary = safeCleanMultilineText(body.summary, 3000);
+          const skills = parseLegacyArchiveSkills(summary);
+          skillsJson = skills.length ? JSON.stringify(skills) : '';
+        }
         const score = body.score !== undefined ? safeCleanText(body.score, 20) : existing.score;
         let authorUid = existing.author_uid ? Number(existing.author_uid) : null;
         if (body.authorUid === null || body.authorUid === '') {
@@ -1958,7 +2033,7 @@ export async function platformExpansionApi(db, request, env, url) {
         run(
           db,
           `UPDATE contest_archive_entry
-          SET rank_label=?, award_title=?, author_name=?, author_uid=?, work_title=?, title=?, hp=?, faction=?, summary=?, score=?
+          SET rank_label=?, award_title=?, author_name=?, author_uid=?, work_title=?, title=?, hp=?, faction=?, summary=?, skills_json=?, score=?
           WHERE id=?`,
           rankLabel,
           awardTitle,
@@ -1969,6 +2044,7 @@ export async function platformExpansionApi(db, request, env, url) {
           hp,
           faction,
           summary,
+          skillsJson,
           score,
           id,
         );

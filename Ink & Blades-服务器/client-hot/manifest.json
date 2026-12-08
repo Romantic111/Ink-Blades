@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.28",
+  "uiVersion": "1.0.29",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "24d351b42d9c0b05",
-  "notes": "荣誉殿堂改版为武将名/称号/血量/Des/总分与完整多行技能格式，移除势力赛道评委标签",
-  "publishedAt": 1796743938036
+  "hash": "c23c49881cf6d766",
+  "notes": "荣誉殿堂技能改为独立技能框展示与动态多技能编辑表单",
+  "publishedAt": 1796744340223
 }

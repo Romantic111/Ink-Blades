@@ -27,6 +27,7 @@ import type {
   AdminReportItem,
   AdminUserItem,
   ContestArchiveEntry,
+  ContestArchiveSkill,
   ContestSeason,
   IssueResetCodeResponse,
   SiteAnnouncement,
@@ -112,7 +113,7 @@ const arcHp = ref('');
 const arcAuthorName = ref('');
 const arcAuthorUid = ref('');
 const arcScore = ref('');
-const arcSummary = ref('');
+const arcSkills = ref<ContestArchiveSkill[]>([{ name: '', desc: '' }]);
 
 const allMobileTabs: Array<{ key: AdminSection; label: string; ownerOnly?: boolean }> = [
   { key: 'reports', label: '举报' },
@@ -322,6 +323,19 @@ function syncSelectedSeasonForm(): void {
   editSeasonChampionSummary.value = cur.championSummary;
 }
 
+function addAdminSkillBox(): void {
+  if (arcSkills.value.length >= 12) return;
+  arcSkills.value.push({ name: '', desc: '' });
+}
+
+function removeAdminSkillBox(index: number): void {
+  if (arcSkills.value.length <= 1) {
+    arcSkills.value = [{ name: '', desc: '' }];
+    return;
+  }
+  arcSkills.value.splice(index, 1);
+}
+
 function resetArchiveForm(): void {
   editingArchiveId.value = null;
   arcWorkTitle.value = '';
@@ -330,7 +344,7 @@ function resetArchiveForm(): void {
   arcAuthorName.value = '';
   arcAuthorUid.value = '';
   arcScore.value = '';
-  arcSummary.value = '';
+  arcSkills.value = [{ name: '', desc: '' }];
 }
 
 function startEditArchiveEntry(e: ContestArchiveEntry): void {
@@ -341,7 +355,9 @@ function startEditArchiveEntry(e: ContestArchiveEntry): void {
   arcAuthorName.value = e.authorName;
   arcAuthorUid.value = e.authorUid ? String(e.authorUid) : '';
   arcScore.value = e.score || '';
-  arcSummary.value = e.summary || '';
+  arcSkills.value = e.skills.length
+    ? e.skills.map((s) => ({ name: s.name, desc: s.desc }))
+    : [{ name: '', desc: e.summary || '' }];
 }
 
 async function handleCreateSeason(): Promise<void> {
@@ -394,6 +410,9 @@ async function handleAddArchiveEntry(): Promise<void> {
   if (!selectedSeasonId.value || !arcAuthorName.value.trim() || !arcWorkTitle.value.trim()) return;
   const uidText = arcAuthorUid.value.trim();
   const parsedUid = uidText ? Number(uidText) : null;
+  const cleanedSkills = arcSkills.value
+    .map((s) => ({ name: s.name.trim(), desc: s.desc.trim() }))
+    .filter((s) => s.name || s.desc);
   if (editingArchiveId.value !== null) {
     await platformApi.updateAdminArchiveEntry({
       id: editingArchiveId.value,
@@ -403,7 +422,7 @@ async function handleAddArchiveEntry(): Promise<void> {
       authorName: arcAuthorName.value.trim(),
       authorUid: parsedUid,
       score: arcScore.value.trim(),
-      summary: arcSummary.value.trim(),
+      skills: cleanedSkills,
     });
     notice.value = '已更新荣誉殿堂作品';
   } else {
@@ -417,7 +436,7 @@ async function handleAddArchiveEntry(): Promise<void> {
       authorName: arcAuthorName.value.trim(),
       ...(parsedUid ? { authorUid: parsedUid } : {}),
       score: arcScore.value.trim(),
-      summary: arcSummary.value.trim(),
+      skills: cleanedSkills,
     });
     notice.value = '已录入荣誉殿堂作品';
   }
@@ -928,20 +947,56 @@ onMounted(() => {
               </div>
             </form>
 
-            <form class="grid gap-2 sm:grid-cols-3" @submit.prevent="handleAddArchiveEntry">
-              <input v-model="arcWorkTitle" type="text" placeholder="武将名 *" data-testid="admin-archive-work-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcTitle" type="text" placeholder="称号（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcHp" type="text" placeholder="血量（如 4 或 3/4）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcAuthorName" type="text" placeholder="Des（设计者）*" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcScore" type="text" placeholder="总分（如 24.5）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <input v-model="arcAuthorUid" type="text" placeholder="作者 UID（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
-              <textarea v-model="arcSummary" rows="3" maxlength="3000" placeholder="技能一：【xxx】...&#10;技能二：【xxx】..." class="rounded-[var(--radius-sm)] border border-line bg-canvas p-2 text-[length:var(--text-xs)] text-ink-1 sm:col-span-2" />
-              <div class="flex items-end gap-1.5">
-                <AppButton type="submit" size="sm" class="flex-1" data-testid="admin-archive-add-btn">
-                  {{ editingArchiveId !== null ? '保存修改' : '添加归档' }}
-                </AppButton>
+            <form class="space-y-2" @submit.prevent="handleAddArchiveEntry">
+              <div class="grid gap-2 sm:grid-cols-3">
+                <input v-model="arcWorkTitle" type="text" placeholder="武将名 *" data-testid="admin-archive-work-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcTitle" type="text" placeholder="称号（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcHp" type="text" placeholder="血量（如 4 或 3/4）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcAuthorName" type="text" placeholder="Des（设计者）*" data-testid="admin-archive-author-input" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcScore" type="text" placeholder="总分（如 24.5）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+                <input v-model="arcAuthorUid" type="text" placeholder="作者 UID（选填）" class="h-8 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1" />
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-ink-2">技能列表（独立技能框）</span>
+                  <AppButton type="button" variant="ghost" size="sm" :disabled="arcSkills.length >= 12" @click="addAdminSkillBox">
+                    <Plus class="size-3.5" />
+                    <span>添加技能</span>
+                  </AppButton>
+                </div>
+                <div
+                  v-for="(skill, idx) in arcSkills"
+                  :key="idx"
+                  class="space-y-1.5 rounded-[var(--radius-sm)] border border-line bg-canvas p-2"
+                >
+                  <div class="flex items-center gap-2">
+                    <span class="shrink-0 text-[11px] text-ink-3">技能 {{ idx + 1 }}</span>
+                    <input
+                      v-model="skill.name"
+                      type="text"
+                      maxlength="40"
+                      placeholder="技能名"
+                      class="h-7 flex-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
+                    />
+                    <AppButton type="button" variant="ghost" size="sm" @click="removeAdminSkillBox(idx)">移除</AppButton>
+                  </div>
+                  <textarea
+                    v-model="skill.desc"
+                    rows="2"
+                    maxlength="1500"
+                    placeholder="技能描述..."
+                    class="w-full rounded-[var(--radius-sm)] border border-line bg-surface p-2 text-[length:var(--text-xs)] text-ink-1"
+                  />
+                </div>
+              </div>
+
+              <div class="flex justify-end gap-1.5">
                 <AppButton v-if="editingArchiveId !== null" type="button" variant="ghost" size="sm" @click="resetArchiveForm">
                   取消
+                </AppButton>
+                <AppButton type="submit" size="sm" data-testid="admin-archive-add-btn">
+                  {{ editingArchiveId !== null ? '保存修改' : '添加归档' }}
                 </AppButton>
               </div>
             </form>

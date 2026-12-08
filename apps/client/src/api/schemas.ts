@@ -1232,6 +1232,12 @@ export const seasonsResponseSchema = z.object({
   seasons: z.array(contestSeasonSchema),
 });
 
+export const contestArchiveSkillSchema = z.object({
+  name: z.string().default(''),
+  desc: z.string().default(''),
+});
+export type ContestArchiveSkill = z.infer<typeof contestArchiveSkillSchema>;
+
 export const contestArchiveEntrySchema = z.object({
   id: z.number(),
   rankLabel: z.string(),
@@ -1243,6 +1249,7 @@ export const contestArchiveEntrySchema = z.object({
   hp: z.string().default(''),
   faction: z.string(),
   summary: z.string(),
+  skills: z.array(contestArchiveSkillSchema).default([]),
   score: z.string(),
   createdAt: z.number(),
 });

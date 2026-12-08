@@ -1209,7 +1209,7 @@ export const platformApi = {
     });
   },
 
-  addAdminArchiveEntry(payload: { seasonId: number; rankLabel?: string; awardTitle?: string; authorName: string; authorUid?: number; workTitle: string; title?: string; hp?: string; faction?: string; summary?: string; score?: string }) {
+  addAdminArchiveEntry(payload: { seasonId: number; rankLabel?: string; awardTitle?: string; authorName: string; authorUid?: number; workTitle: string; title?: string; hp?: string; faction?: string; summary?: string; skills?: Array<{ name: string; desc: string }>; score?: string }) {
     return apiRequest('/api/admin/seasons/archive-entry', {
       method: 'POST',
       body: payload,
@@ -1217,7 +1217,7 @@ export const platformApi = {
     });
   },
 
-  updateAdminArchiveEntry(payload: { id: number; rankLabel?: string; awardTitle?: string; authorName?: string; authorUid?: number | null; workTitle?: string; title?: string; hp?: string; faction?: string; summary?: string; score?: string }) {
+  updateAdminArchiveEntry(payload: { id: number; rankLabel?: string; awardTitle?: string; authorName?: string; authorUid?: number | null; workTitle?: string; title?: string; hp?: string; faction?: string; summary?: string; skills?: Array<{ name: string; desc: string }>; score?: string }) {
     return apiRequest('/api/admin/seasons/archive-entry/update', {
       method: 'POST',
       body: payload,

@@ -5,7 +5,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { Archive, Award, Calendar, Check, Pencil, Plus, Trash2, Trophy, X } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
-import type { ContestArchiveEntry, ContestSeason } from '@/api/schemas';
+import type { ContestArchiveEntry, ContestArchiveSkill, ContestSeason } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -54,7 +54,7 @@ const editEntryHp = ref('');
 const editEntryAuthorName = ref('');
 const editEntryAuthorUid = ref('');
 const editEntryScore = ref('');
-const editEntrySummary = ref('');
+const editEntrySkills = ref<ContestArchiveSkill[]>([{ name: '', desc: '' }]);
 
 const activeSeason = computed(() => seasons.value.find((s) => s.id === selectedId.value) ?? seasons.value[0] ?? null);
 
@@ -145,6 +145,19 @@ async function saveSeasonEditor(): Promise<void> {
   }
 }
 
+function addSkillBox(): void {
+  if (editEntrySkills.value.length >= 12) return;
+  editEntrySkills.value.push({ name: '', desc: '' });
+}
+
+function removeSkillBox(index: number): void {
+  if (editEntrySkills.value.length <= 1) {
+    editEntrySkills.value = [{ name: '', desc: '' }];
+    return;
+  }
+  editEntrySkills.value.splice(index, 1);
+}
+
 function openCreateEntry(): void {
   editingEntryId.value = null;
   editEntryWorkTitle.value = '';
@@ -153,7 +166,7 @@ function openCreateEntry(): void {
   editEntryAuthorName.value = '';
   editEntryAuthorUid.value = '';
   editEntryScore.value = '';
-  editEntrySummary.value = '';
+  editEntrySkills.value = [{ name: '', desc: '' }];
   entryFormError.value = '';
   entryEditorOpen.value = true;
 }
@@ -166,7 +179,9 @@ function openEditEntry(entry: ContestArchiveEntry): void {
   editEntryAuthorName.value = entry.authorName;
   editEntryAuthorUid.value = entry.authorUid ? String(entry.authorUid) : '';
   editEntryScore.value = entry.score || '';
-  editEntrySummary.value = entry.summary || '';
+  editEntrySkills.value = entry.skills.length
+    ? entry.skills.map((s) => ({ name: s.name, desc: s.desc }))
+    : [{ name: '', desc: entry.summary || '' }];
   entryFormError.value = '';
   entryEditorOpen.value = true;
 }
@@ -183,6 +198,10 @@ async function saveEntryEditor(): Promise<void> {
     entryFormError.value = '作者 UID 须为正整数或留空。';
     return;
   }
+  const cleanedSkills = editEntrySkills.value
+    .map((s) => ({ name: s.name.trim(), desc: s.desc.trim() }))
+    .filter((s) => s.name || s.desc);
+
   entrySaving.value = true;
   entryFormError.value = '';
   try {
@@ -195,7 +214,7 @@ async function saveEntryEditor(): Promise<void> {
         authorName: editEntryAuthorName.value.trim(),
         authorUid: parsedUid,
         score: editEntryScore.value.trim(),
-        summary: editEntrySummary.value.trim(),
+        skills: cleanedSkills,
       });
     } else {
       await platformApi.addAdminArchiveEntry({
@@ -208,7 +227,7 @@ async function saveEntryEditor(): Promise<void> {
         authorName: editEntryAuthorName.value.trim(),
         ...(parsedUid ? { authorUid: parsedUid } : {}),
         score: editEntryScore.value.trim(),
-        summary: editEntrySummary.value.trim(),
+        skills: cleanedSkills,
       });
     }
     entryEditorOpen.value = false;
@@ -320,7 +339,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- 当前选定届次详情 + 获奖作品墙 -->
+    <!-- 当前选定届次详情 + 荣誉殿堂作品 -->
     <template v-if="activeSeason">
       <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -385,7 +404,7 @@ onMounted(() => {
             <article
               v-for="entry in entries"
               :key="entry.id"
-              class="space-y-2 rounded-[var(--radius-sm)] border border-line bg-canvas p-3"
+              class="space-y-2.5 rounded-[var(--radius-sm)] border border-line bg-canvas p-3"
               :data-testid="`contest-archive-entry-${entry.id}`"
             >
               <div class="flex items-start justify-between gap-2 border-b border-line pb-2">
@@ -429,9 +448,31 @@ onMounted(() => {
                   </button>
                 </div>
               </div>
-              <p v-if="entry.summary" class="m-0 whitespace-pre-line text-[length:var(--text-xs)] leading-relaxed text-ink-2">
-                {{ entry.summary }}
-              </p>
+
+              <!-- 独立技能框列表 -->
+              <div v-if="entry.skills.length" class="space-y-2">
+                <div
+                  v-for="(skill, idx) in entry.skills"
+                  :key="idx"
+                  class="space-y-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 py-2"
+                  :data-testid="`contest-archive-skill-${entry.id}-${idx}`"
+                >
+                  <div v-if="skill.name" class="text-[length:var(--text-xs)] font-bold text-accent">
+                    【{{ skill.name }}】
+                  </div>
+                  <p v-if="skill.desc" class="m-0 whitespace-pre-line text-[length:var(--text-xs)] leading-relaxed text-ink-2">
+                    {{ skill.desc }}
+                  </p>
+                </div>
+              </div>
+              <div
+                v-else-if="entry.summary"
+                class="rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 py-2"
+              >
+                <p class="m-0 whitespace-pre-line text-[length:var(--text-xs)] leading-relaxed text-ink-2">
+                  {{ entry.summary }}
+                </p>
+              </div>
             </article>
           </div>
         </div>
@@ -526,7 +567,7 @@ onMounted(() => {
       @click.self="entryEditorOpen = false"
     >
       <form
-        class="w-full max-w-xl space-y-3 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-lg"
+        class="max-h-[85vh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-lg"
         @submit.prevent="saveEntryEditor"
       >
         <div class="flex items-center justify-between">
@@ -569,17 +610,56 @@ onMounted(() => {
           </label>
         </div>
 
-        <label class="block space-y-1">
-          <span class="block text-[length:var(--text-xs)] text-ink-2">技能正文</span>
-          <textarea
-            v-model="editEntrySummary"
-            rows="6"
-            maxlength="3000"
-            placeholder="技能一：【xxx】...&#10;技能二：【xxx】..."
-            data-testid="contest-archive-summary-input"
-            class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2 text-[length:var(--text-xs)] leading-relaxed text-ink-1"
-          />
-        </label>
+        <!-- 独立技能框列表编辑 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[length:var(--text-xs)] font-semibold text-ink-2">技能列表（独立技能框）</span>
+            <AppButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              :disabled="editEntrySkills.length >= 12"
+              data-testid="contest-archive-add-skill-btn"
+              @click="addSkillBox"
+            >
+              <Plus class="size-3.5" />
+              <span>添加技能</span>
+            </AppButton>
+          </div>
+
+          <div
+            v-for="(skill, idx) in editEntrySkills"
+            :key="idx"
+            class="space-y-2 rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5"
+            :data-testid="`contest-archive-skill-editor-${idx}`"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-ink-3">技能 {{ idx + 1 }}</span>
+              <button
+                type="button"
+                title="移除此技能"
+                class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-accent"
+                @click="removeSkillBox(idx)"
+              >
+                <Trash2 class="size-3.5" />
+              </button>
+            </div>
+            <input
+              v-model="skill.name"
+              type="text"
+              maxlength="40"
+              placeholder="技能名（如：景深）"
+              class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 text-[length:var(--text-xs)] text-ink-1"
+            />
+            <textarea
+              v-model="skill.desc"
+              rows="3"
+              maxlength="1500"
+              placeholder="技能描述文本..."
+              class="w-full rounded-[var(--radius-sm)] border border-line bg-surface p-2 text-[length:var(--text-xs)] leading-relaxed text-ink-1"
+            />
+          </div>
+        </div>
 
         <div class="flex justify-end gap-2">
           <AppButton variant="ghost" size="sm" type="button" @click="entryEditorOpen = false">取消</AppButton>

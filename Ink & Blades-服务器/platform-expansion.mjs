@@ -1,7 +1,7 @@
-// 平台扩展接口模块：账号安全与设备、统一通知中心、全局搜索、个人作品集与勋章、多届赛事档案、全站公告与管理后台
-import { createHash, scrypt, timingSafeEqual } from 'node:crypto';
+// 平台扩展接口模块：账号安全与设备、无手机/邮箱密码找回、统一通知中心、全局搜索、个人作品集与勋章、多届赛事档案、全站公告与管理后台
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { hashPlatformPassword, isPlatformPassword, platformIdentity } from './platform.mjs';
+import { hashPlatformPassword, isPlatformPassword, isQQ, platformIdentity } from './platform.mjs';
 
 const derive = promisify(scrypt);
 const digestHex = (value) => createHash('sha256').update(value).digest('hex');
@@ -12,6 +12,96 @@ const MEDAL_TIERS = new Set(['gold', 'silver', 'bronze', 'judge', 'featured', 's
 const SEASON_STATUSES = new Set(['upcoming', 'active', 'archived']);
 const ANNOUNCEMENT_LEVELS = new Set(['info', 'warning', 'contest']);
 const MAX_PINNED_POSTS = 3;
+const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const RESET_CODE_TTL_MS = 15 * 60 * 1000;
+const RECOVERY_THROTTLE = new Map();
+
+function randomCodeGroup(length) {
+  const bytes = randomBytes(length);
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += RECOVERY_ALPHABET[bytes[i] % RECOVERY_ALPHABET.length];
+  }
+  return out;
+}
+
+const generateRecoveryCodeText = () =>
+  `INK-${randomCodeGroup(4)}-${randomCodeGroup(4)}-${randomCodeGroup(4)}`;
+
+const generateResetTokenText = () => `RST-${randomCodeGroup(4)}-${randomCodeGroup(4)}`;
+
+const maskRecoveryHint = (code) => `INK-****-****-${code.slice(-4)}`;
+const maskResetHint = (code) => `RST-****-${code.slice(-4)}`;
+const normalizeSecretCode = (raw) => String(raw || '').replace(/[\s-]+/g, '').toUpperCase();
+
+async function hashSecretCode(rawCode) {
+  const normalized = normalizeSecretCode(rawCode);
+  const salt = randomBytes(16).toString('hex');
+  const derived = await derive(normalized, salt, 64);
+  return `${salt}:${derived.toString('hex')}`;
+}
+
+async function verifySecretCode(rawCode, storedHash) {
+  const [salt, expectedHex] = String(storedHash || '').split(':');
+  if (!salt || !expectedHex) return false;
+  const normalized = normalizeSecretCode(rawCode);
+  if (!normalized) return false;
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  const actualBuf = await derive(normalized, salt, 64);
+  return actualBuf.length === expectedBuf.length && timingSafeEqual(actualBuf, expectedBuf);
+}
+
+function getRecoveryThrottleKey(request, qq) {
+  const forwarded = request.headers.get('x-forwarded-for');
+  const ip = (typeof forwarded === 'string' ? forwarded.split(',').at(-1)?.trim() : '') || 'local';
+  return `${ip}:${qq}`;
+}
+
+function assertRecoveryThrottle(key) {
+  const now = Date.now();
+  const entry = RECOVERY_THROTTLE.get(key);
+  if (!entry) return;
+  if (entry.resetAt <= now) {
+    RECOVERY_THROTTLE.delete(key);
+    return;
+  }
+  if (entry.count >= 8) {
+    fail(429, '密码找回尝试过于频繁，请 10 分钟后再试。', 'TOO_MANY_ATTEMPTS');
+  }
+}
+
+function recordRecoveryFailure(key) {
+  const now = Date.now();
+  if (RECOVERY_THROTTLE.size > 500) {
+    for (const [k, v] of RECOVERY_THROTTLE.entries()) {
+      if (v.resetAt <= now) RECOVERY_THROTTLE.delete(k);
+    }
+  }
+  const cur = RECOVERY_THROTTLE.get(key);
+  if (!cur || cur.resetAt <= now) {
+    RECOVERY_THROTTLE.set(key, { count: 1, resetAt: now + 10 * 60 * 1000 });
+  } else {
+    cur.count += 1;
+  }
+}
+
+function resolveModeratableTarget(db, actor, uid, actionLabel = '执行此操作') {
+  const target = first(
+    db,
+    `SELECT id, uid, qq, nickname, organizer,
+      EXISTS(SELECT 1 FROM platform_moderator pm WHERE pm.user_id=platform_user.id) AS isModerator
+    FROM platform_user WHERE uid=?`,
+    uid,
+  );
+  if (!target) fail(404, '目标用户不存在。', 'USER_NOT_FOUND');
+  if (target.id === actor.id || target.organizer) {
+    fail(403, `不能对版主或本人账号${actionLabel}。`, 'CANNOT_MODERATE_ADMIN');
+  }
+  if (!isOwner(actor) && target.isModerator) {
+    fail(403, `管理员不能对版主或其他管理员${actionLabel}。`, 'CANNOT_MODERATE_MODERATOR');
+  }
+  return target;
+}
 
 const isOwner = (user) => user?.role === 'admin';
 const canModerate = (user) => isOwner(user) || Boolean(user?.isModerator);
@@ -615,6 +705,126 @@ export async function platformExpansionApi(db, request, env, url) {
       });
     }
 
+    // POST /api/account/recover — 无需登录态，凭恢复码或 15 分钟重置码重置密码
+    if (request.method === 'POST' && pathname === '/api/account/recover') {
+      if (request.headers.get('x-sjd-request') !== '1') {
+        fail(403, '请从客户端或本站页面操作。', 'FORBIDDEN_HEADER');
+      }
+      const body = await readJsonBody(request);
+      const qq = String(body.qq || '').trim();
+      const rawCode = String(body.code || '').trim();
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+      if (!isQQ(qq)) fail(400, '请输入正确的 QQ 号。', 'INVALID_QQ');
+      if (normalizeSecretCode(rawCode).length < 8) {
+        fail(400, '请输入完整的账号恢复码或重置码。', 'INVALID_RECOVERY_CODE');
+      }
+      if (!isPlatformPassword(newPassword)) {
+        fail(400, '新密码须为 8–128 位字符。', 'INVALID_PASSWORD');
+      }
+
+      const throttleKey = getRecoveryThrottleKey(request, qq);
+      assertRecoveryThrottle(throttleKey);
+
+      const targetUser = first(db, 'SELECT id, uid, qq, nickname FROM platform_user WHERE qq=?', qq);
+      if (!targetUser) {
+        recordRecoveryFailure(throttleKey);
+        fail(401, '账号或校验码无效，请核对后重试。', 'INVALID_RECOVERY_CREDENTIAL');
+      }
+      const mod = first(db, 'SELECT banned FROM user_moderation WHERE user_id=?', targetUser.id);
+      if (mod?.banned) {
+        fail(403, '当前账号已被封禁，暂无法重置密码，请联系版主。', 'ACCOUNT_BANNED');
+      }
+
+      const now = Date.now();
+      let matchedMethod = null;
+      let matchedTokenId = null;
+
+      // 优先检查版主/管理员签发的 15 分钟临时重置码
+      const activeTokens = rows(
+        db,
+        `SELECT id, code_hash AS codeHash
+        FROM platform_password_reset_token
+        WHERE user_id=? AND used_at IS NULL AND expires_at>?
+        ORDER BY id DESC LIMIT 3`,
+        targetUser.id,
+        now,
+      );
+      for (const tok of activeTokens) {
+        if (await verifySecretCode(rawCode, tok.codeHash)) {
+          matchedMethod = 'reset_token';
+          matchedTokenId = Number(tok.id);
+          break;
+        }
+      }
+
+      // 其次检查用户自助保存的一次性恢复码
+      if (!matchedMethod) {
+        const recRow = first(db, 'SELECT code_hash AS codeHash FROM platform_recovery_code WHERE user_id=?', targetUser.id);
+        if (recRow && (await verifySecretCode(rawCode, recRow.codeHash))) {
+          matchedMethod = 'recovery_code';
+        }
+      }
+
+      if (!matchedMethod) {
+        recordRecoveryFailure(throttleKey);
+        fail(401, '恢复码或重置码无效、已过期或已使用。', 'INVALID_RECOVERY_CREDENTIAL');
+      }
+
+      const nextPasswordHash = await hashPlatformPassword(newPassword);
+      let newRecoveryCode = null;
+      let nextHint = null;
+      let nextRecHash = null;
+      if (matchedMethod === 'recovery_code') {
+        newRecoveryCode = generateRecoveryCodeText();
+        nextHint = maskRecoveryHint(newRecoveryCode);
+        nextRecHash = await hashSecretCode(newRecoveryCode);
+      }
+
+      db.transaction(() => {
+        if (matchedMethod === 'reset_token') {
+          const used = run(
+            db,
+            'UPDATE platform_password_reset_token SET used_at=? WHERE id=? AND used_at IS NULL',
+            now,
+            matchedTokenId,
+          );
+          if (!used.changes) {
+            fail(409, '该重置码已被使用，请重新向版主或管理员申请。', 'TOKEN_ALREADY_USED');
+          }
+        } else {
+          run(
+            db,
+            'UPDATE platform_recovery_code SET code_hash=?, code_hint=?, rotated_at=? WHERE user_id=?',
+            nextRecHash,
+            nextHint,
+            now,
+            targetUser.id,
+          );
+        }
+        run(db, 'UPDATE platform_user SET password_hash=? WHERE id=?', nextPasswordHash, targetUser.id);
+        run(db, 'DELETE FROM platform_session WHERE user_id=?', targetUser.id);
+        run(
+          db,
+          'INSERT INTO system_notification(recipient_id, kind, title, snippet, link_tab, link_target, read, created_at) VALUES(?,?,?,?,?,?,0,?)',
+          targetUser.id,
+          'system',
+          matchedMethod === 'reset_token' ? '已通过临时重置码重置密码' : '已通过恢复码重置密码',
+          '所有已登录设备已全部下线；如非本人操作，请尽快修改密码并轮换恢复码。',
+          'settings',
+          '',
+          now,
+        );
+      });
+
+      RECOVERY_THROTTLE.delete(throttleKey);
+      return jsonResponse({
+        ok: true,
+        method: matchedMethod,
+        newRecoveryCode,
+        hint: nextHint,
+      });
+    }
+
     // 以下全部需要登录态
     const user = await platformIdentity(request, env);
     if (!user) fail(401, '请先登录平台账号。', 'UNAUTHORIZED');
@@ -647,6 +857,20 @@ export async function platformExpansionApi(db, request, env, url) {
           expires: Number(r.expires),
           isCurrent: r.digest === currentDigest,
         })),
+      });
+    }
+
+    if (request.method === 'GET' && pathname === '/api/account/recovery-code') {
+      const row = first(
+        db,
+        'SELECT code_hint AS hint, created_at AS createdAt, rotated_at AS rotatedAt FROM platform_recovery_code WHERE user_id=?',
+        user.id,
+      );
+      return jsonResponse({
+        enabled: Boolean(row),
+        hint: row?.hint || '',
+        createdAt: row ? Number(row.createdAt) : null,
+        rotatedAt: row ? Number(row.rotatedAt) : null,
       });
     }
 
@@ -1130,6 +1354,26 @@ export async function platformExpansionApi(db, request, env, url) {
       return jsonResponse({ ok: true, revokedCount: Number(delRes.changes || 0) });
     }
 
+    // POST /api/account/recovery-code/generate — 生成或重置本人一次性账号恢复码
+    if (pathname === '/api/account/recovery-code/generate') {
+      const code = generateRecoveryCodeText();
+      const hint = maskRecoveryHint(code);
+      const codeHash = await hashSecretCode(code);
+      const now = Date.now();
+      run(
+        db,
+        `INSERT INTO platform_recovery_code(user_id, code_hash, code_hint, created_at, rotated_at)
+        VALUES(?,?,?,?,?)
+        ON CONFLICT(user_id) DO UPDATE SET code_hash=excluded.code_hash, code_hint=excluded.code_hint, rotated_at=excluded.rotated_at`,
+        user.id,
+        codeHash,
+        hint,
+        now,
+        now,
+      );
+      return jsonResponse({ ok: true, code, hint, rotatedAt: now });
+    }
+
     // POST /api/notifications/center/read — 标记通知中心已读
     if (pathname === '/api/notifications/center/read') {
       const category = typeof body.category === 'string' ? body.category : '';
@@ -1353,20 +1597,7 @@ export async function platformExpansionApi(db, request, env, url) {
         const uid = parsePositiveInt(body.uid, '用户 UID');
         const action = ['mute', 'unmute', 'ban', 'unban'].includes(body.action) ? body.action : null;
         if (!action) fail(400, '管理操作无效。', 'INVALID_ACTION');
-        const target = first(
-          db,
-          `SELECT id, organizer,
-            EXISTS(SELECT 1 FROM platform_moderator pm WHERE pm.user_id=platform_user.id) AS isModerator
-          FROM platform_user WHERE uid=?`,
-          uid,
-        );
-        if (!target) fail(404, '目标用户不存在。', 'USER_NOT_FOUND');
-        if (target.id === user.id || target.organizer) {
-          fail(403, '不能对版主或本人账号执行处罚操作。', 'CANNOT_MODERATE_ADMIN');
-        }
-        if (!isOwner(user) && target.isModerator) {
-          fail(403, '管理员不能对版主或其他管理员执行处罚操作。', 'CANNOT_MODERATE_MODERATOR');
-        }
+        const target = resolveModeratableTarget(db, user, uid, '执行处罚操作');
         const reason = safeCleanText(body.reason || '', 120);
         const cur = first(db, 'SELECT muted_until AS mutedUntil, banned, reason FROM user_moderation WHERE user_id=?', target.id);
         let mutedUntil = Number(cur?.mutedUntil || 0);
@@ -1414,6 +1645,39 @@ export async function platformExpansionApi(db, request, env, url) {
           }
         });
         return jsonResponse({ ok: true, mutedUntil, banned: Boolean(banned) });
+      }
+
+      if (pathname === '/api/admin/users/reset-code') {
+        const uid = parsePositiveInt(body.uid, '用户 UID');
+        const target = resolveModeratableTarget(db, user, uid, '签发重置码');
+        const code = generateResetTokenText();
+        const hint = maskResetHint(code);
+        const codeHash = await hashSecretCode(code);
+        const expiresAt = now + RESET_CODE_TTL_MS;
+
+        db.transaction(() => {
+          run(db, 'DELETE FROM platform_password_reset_token WHERE user_id=? AND used_at IS NULL', target.id);
+          run(
+            db,
+            `INSERT INTO platform_password_reset_token(user_id, code_hash, code_hint, issued_by, created_at, expires_at, used_at)
+            VALUES(?,?,?,?,?,?,NULL)`,
+            target.id,
+            codeHash,
+            hint,
+            user.id,
+            now,
+            expiresAt,
+          );
+        });
+        return jsonResponse({
+          ok: true,
+          uid: Number(target.uid),
+          qq: target.qq,
+          nickname: target.nickname,
+          code,
+          hint,
+          expiresAt,
+        });
       }
 
       // 以下操作仅版主可执行（任命管理员 / 授勋 / 全站公告 / 多届赛事档案）

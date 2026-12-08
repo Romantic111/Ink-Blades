@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
-import { Check, Download, Monitor, Plus, Server, Smartphone, X } from 'lucide-vue-next';
+import { Check, Copy, Download, Monitor, Plus, Server, Smartphone, X } from 'lucide-vue-next';
 import { setDesktopWindowMode } from '@/adapters/desktop';
-import { DEFAULT_SERVER_URL } from '@/adapters/http';
+import { DEFAULT_SERVER_URL, setApiBaseUrl } from '@/adapters/http';
 import { isTauri } from '@/adapters/runtime';
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppInput from '@/components/ui/AppInput.vue';
+import { platformApi } from '@/api/client';
 import { loginInputSchema, registerInputSchema } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { useThemeStore } from '@/stores/theme';
@@ -31,7 +32,7 @@ const pixelThemeOptions = computed(() => ({
   },
 }));
 
-const mode = ref<'login' | 'register'>('login');
+const mode = ref<'login' | 'register' | 'recover'>('login');
 const manualAccountMode = ref(false);
 const manageAccountsMode = ref(false);
 const qq = ref('');
@@ -43,9 +44,18 @@ const showServerConfig = ref(false);
 const submitError = ref('');
 const fieldErrors = ref<{ qq?: string; nickname?: string; password?: string }>({});
 
+const recoverCode = ref('');
+const recoverNewPassword = ref('');
+const recoverConfirmPassword = ref('');
+const recoverBusy = ref(false);
+const recoverError = ref('');
+const recoverCopied = ref(false);
+const recoverSuccess = ref<{ method: 'recovery_code' | 'reset_token'; newRecoveryCode: string | null } | null>(null);
+
 const isRegister = computed(() => mode.value === 'register');
+const isRecover = computed(() => mode.value === 'recover');
 const showAccountPicker = computed(
-  () => !isRegister.value && !manualAccountMode.value && auth.savedAccounts.length > 0
+  () => !isRegister.value && !isRecover.value && !manualAccountMode.value && auth.savedAccounts.length > 0
 );
 
 watch(
@@ -97,10 +107,92 @@ function validateField(field: 'qq' | 'nickname' | 'password'): void {
 }
 
 function toggleMode(): void {
-  mode.value = isRegister.value ? 'login' : 'register';
+  if (isRecover.value || isRegister.value) {
+    mode.value = 'login';
+  } else {
+    mode.value = 'register';
+  }
   manageAccountsMode.value = false;
   submitError.value = '';
+  recoverError.value = '';
+  recoverSuccess.value = null;
   fieldErrors.value = {};
+}
+
+function enterRecoverMode(): void {
+  mode.value = 'recover';
+  manageAccountsMode.value = false;
+  submitError.value = '';
+  recoverError.value = '';
+  recoverSuccess.value = null;
+  recoverCopied.value = false;
+  recoverCode.value = '';
+  recoverNewPassword.value = '';
+  recoverConfirmPassword.value = '';
+  fieldErrors.value = {};
+}
+
+function exitRecoverToLogin(): void {
+  mode.value = 'login';
+  manualAccountMode.value = true;
+  password.value = '';
+  submitError.value = '';
+  recoverError.value = '';
+  recoverSuccess.value = null;
+}
+
+async function copyRotatedCode(): Promise<void> {
+  if (!recoverSuccess.value?.newRecoveryCode) return;
+  try {
+    await navigator.clipboard?.writeText(recoverSuccess.value.newRecoveryCode);
+    recoverCopied.value = true;
+  } catch {
+    recoverError.value = '自动复制失败，请手动选中新恢复码保存。';
+  }
+}
+
+async function onRecoverSubmit(): Promise<void> {
+  recoverError.value = '';
+  const trimmedQq = qq.value.trim();
+  const normalizedCode = recoverCode.value.replace(/[\s-]+/g, '').toUpperCase();
+  if (!/^[1-9][0-9]{4,19}$/.test(trimmedQq)) {
+    recoverError.value = '请输入正确的 5–20 位 QQ 号。';
+    return;
+  }
+  if (normalizedCode.length < 8) {
+    recoverError.value = '请输入完整的账号恢复码或临时重置码。';
+    return;
+  }
+  if (recoverNewPassword.value.length < 8 || recoverNewPassword.value.length > 128) {
+    recoverError.value = '新密码须为 8–128 位字符。';
+    return;
+  }
+  if (recoverNewPassword.value !== recoverConfirmPassword.value) {
+    recoverError.value = '两次输入的新密码不一致。';
+    return;
+  }
+
+  recoverBusy.value = true;
+  try {
+    await setApiBaseUrl(serverUrl.value);
+    const res = await platformApi.recoverPassword({
+      qq: trimmedQq,
+      code: recoverCode.value.trim(),
+      newPassword: recoverNewPassword.value,
+    });
+    recoverSuccess.value = {
+      method: res.method,
+      newRecoveryCode: res.newRecoveryCode ?? null,
+    };
+    recoverCode.value = '';
+    recoverNewPassword.value = '';
+    recoverConfirmPassword.value = '';
+    password.value = '';
+  } catch (err) {
+    recoverError.value = err instanceof Error ? err.message : '找回密码失败，请核对校验码后重试。';
+  } finally {
+    recoverBusy.value = false;
+  }
 }
 
 async function onSubmit(): Promise<void> {
@@ -174,7 +266,7 @@ onMounted(async () => {
             data-testid="login-toggle-mode-btn"
             @click="toggleMode"
           >
-            {{ isRegister ? '返回登录' : '注册账号' }}
+            {{ isRegister || isRecover ? '返回登录' : '注册账号' }}
           </button>
           <AppButton
             variant="ghost"
@@ -197,6 +289,7 @@ onMounted(async () => {
       <!-- P9 居中标题 -->
       <h1 class="mt-[var(--space-3)] mb-0 text-center text-[length:var(--text-lg)] font-bold text-ink-1">
         <template v-if="isRegister">注册新账号</template>
+        <template v-else-if="isRecover">找回账号密码</template>
         <template v-else-if="showAccountPicker">选择账号登录</template>
         <template v-else>账号登录</template>
       </h1>
@@ -265,7 +358,7 @@ onMounted(async () => {
       </div>
 
       <!-- 表单区 -->
-      <form class="mt-[var(--space-3)] flex flex-col gap-[var(--space-2)]" novalidate @submit.prevent="onSubmit">
+      <form v-if="!isRecover" class="mt-[var(--space-3)] flex flex-col gap-[var(--space-2)]" novalidate @submit.prevent="onSubmit">
         <div v-show="!showAccountPicker">
           <AppInput
             v-model="qq"
@@ -350,10 +443,113 @@ onMounted(async () => {
         </AppButton>
       </form>
 
-      <!-- P9 底部辅链：其他登录方式 | 账号管理 -->
+      <!-- 免手机/邮箱找回密码表单 -->
+      <div v-else class="mt-[var(--space-2)] flex flex-col gap-[var(--space-2)]" data-testid="login-recover-panel">
+        <template v-if="!recoverSuccess">
+          <form class="flex flex-col gap-[var(--space-2)]" novalidate @submit.prevent="onRecoverSubmit">
+            <AppInput
+              v-model="qq"
+              name="recoverQq"
+              label="QQ 号"
+              type="text"
+              inputmode="numeric"
+              placeholder="输入需要找回的 QQ 号"
+              required
+              data-testid="recover-qq-input"
+            />
+            <AppInput
+              v-model="recoverCode"
+              name="recoverCode"
+              label="账号恢复码或临时重置码"
+              type="text"
+              autocomplete="off"
+              placeholder="INK-XXXX-XXXX-XXXX 或 RST-XXXX-XXXX"
+              required
+              data-testid="recover-code-input"
+            />
+            <AppInput
+              v-model="recoverNewPassword"
+              name="recoverNewPassword"
+              label="新密码（8–128 位）"
+              type="password"
+              autocomplete="new-password"
+              placeholder="设置新的登录密码"
+              required
+              data-testid="recover-new-password"
+            />
+            <AppInput
+              v-model="recoverConfirmPassword"
+              name="recoverConfirmPassword"
+              label="确认新密码"
+              type="password"
+              autocomplete="new-password"
+              placeholder="再次输入新密码"
+              required
+              data-testid="recover-confirm-password"
+            />
+
+            <p class="m-0 text-[length:var(--text-xs)] leading-relaxed text-ink-3">
+              没有提前保存恢复码？可在 QQ 群联系版主或管理员为你签发 15 分钟重置码。
+            </p>
+
+            <p
+              v-if="recoverError"
+              role="alert"
+              data-testid="recover-error"
+              class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-[var(--space-2)] py-[var(--space-1)] text-center text-[length:var(--text-xs)] text-accent"
+            >
+              {{ recoverError }}
+            </p>
+
+            <AppButton type="submit" size="lg" block :loading="recoverBusy" data-testid="recover-submit-btn">
+              确认重置密码
+            </AppButton>
+          </form>
+        </template>
+
+        <div
+          v-else
+          class="space-y-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]"
+          data-testid="recover-success-panel"
+        >
+          <p class="m-0 text-center text-[length:var(--text-sm)] font-semibold text-ink-1">
+            密码重置成功，旧设备登录状态已全部下线
+          </p>
+          <template v-if="recoverSuccess.newRecoveryCode">
+            <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
+              系统已自动为你换发新的一次性恢复码（原恢复码已失效），请立即复制保存：
+            </p>
+            <div class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 py-1.5">
+              <code
+                class="select-all font-mono text-[length:var(--text-sm)] font-bold text-ink-1"
+                data-testid="recover-rotated-code"
+              >
+                {{ recoverSuccess.newRecoveryCode }}
+              </code>
+              <button
+                type="button"
+                class="inline-flex shrink-0 cursor-pointer items-center gap-1 text-[length:var(--text-xs)] font-medium text-accent hover:underline"
+                @click="copyRotatedCode"
+              >
+                <Check v-if="recoverCopied" class="size-3.5" />
+                <Copy v-else class="size-3.5" />
+                <span>{{ recoverCopied ? '已复制' : '复制' }}</span>
+              </button>
+            </div>
+          </template>
+          <p v-else class="m-0 text-center text-[length:var(--text-xs)] text-ink-2">
+            登录后建议前往「设置 -> 账号安全」生成一份个人恢复码备用。
+          </p>
+          <AppButton type="button" size="lg" block data-testid="recover-go-login-btn" @click="exitRecoverToLogin">
+            返回登录
+          </AppButton>
+        </div>
+      </div>
+
+      <!-- P9 底部辅链：其他登录方式 | 账号管理 | 忘记密码 -->
       <footer
-        v-if="!isRegister"
-        class="mt-[var(--space-2)] flex items-center justify-center gap-3 text-[length:var(--text-xs)] text-accent"
+        v-if="!isRegister && !isRecover"
+        class="mt-[var(--space-2)] flex flex-wrap items-center justify-center gap-3 text-[length:var(--text-xs)] text-accent"
       >
         <button
           type="button"
@@ -372,6 +568,15 @@ onMounted(async () => {
             {{ manageAccountsMode ? '完成管理' : '账号管理' }}
           </button>
         </template>
+        <span class="text-line">|</span>
+        <button
+          type="button"
+          class="hover:underline cursor-pointer"
+          data-testid="login-forgot-password-btn"
+          @click="enterRecoverMode"
+        >
+          忘记密码
+        </button>
       </footer>
 
       <!-- 网页端专属：PC 与 Android 客户端快速下载入口 -->

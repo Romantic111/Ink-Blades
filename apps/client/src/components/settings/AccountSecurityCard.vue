@@ -3,9 +3,9 @@
  * 账号安全设置卡片：自助修改密码、查看在线设备并一键下线其他设备
  */
 import { onMounted, ref } from 'vue';
-import { KeyRound, Laptop, LogOut, RefreshCw, ShieldCheck, Smartphone } from 'lucide-vue-next';
+import { Check, Copy, Download, KeyRound, Laptop, LogOut, RefreshCw, ShieldCheck, Smartphone } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
-import type { AccountSessionItem } from '@/api/schemas';
+import type { AccountSessionItem, RecoveryCodeStatus } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 
@@ -22,6 +22,13 @@ const sessionsLoading = ref(false);
 const revokeBusyDigest = ref<string | null>(null);
 const revokeAllBusy = ref(false);
 const sessionNotice = ref('');
+
+const recoveryStatus = ref<RecoveryCodeStatus | null>(null);
+const recoveryLoading = ref(false);
+const recoveryBusy = ref(false);
+const freshRecoveryCode = ref('');
+const recoveryCopied = ref(false);
+const recoveryError = ref('');
 
 function formatTime(ts: number): string {
   return new Date(ts).toLocaleString('zh-CN', {
@@ -111,8 +118,69 @@ async function handleRevokeOthers(): Promise<void> {
   }
 }
 
+async function loadRecoveryStatus(): Promise<void> {
+  recoveryLoading.value = true;
+  recoveryError.value = '';
+  try {
+    recoveryStatus.value = await platformApi.getRecoveryCodeStatus();
+  } catch (err) {
+    recoveryError.value = err instanceof Error ? err.message : '加载恢复码状态失败。';
+  } finally {
+    recoveryLoading.value = false;
+  }
+}
+
+async function handleGenerateRecoveryCode(): Promise<void> {
+  recoveryBusy.value = true;
+  recoveryError.value = '';
+  recoveryCopied.value = false;
+  try {
+    const res = await platformApi.generateRecoveryCode();
+    freshRecoveryCode.value = res.code;
+    recoveryStatus.value = {
+      enabled: true,
+      hint: res.hint,
+      createdAt: recoveryStatus.value?.createdAt ?? res.rotatedAt,
+      rotatedAt: res.rotatedAt,
+    };
+  } catch (err) {
+    recoveryError.value = err instanceof Error ? err.message : '生成恢复码失败。';
+  } finally {
+    recoveryBusy.value = false;
+  }
+}
+
+async function copyRecoveryCode(): Promise<void> {
+  if (!freshRecoveryCode.value) return;
+  try {
+    await navigator.clipboard?.writeText(freshRecoveryCode.value);
+    recoveryCopied.value = true;
+  } catch {
+    recoveryError.value = '自动复制失败，请手动选中恢复码复制保存。';
+  }
+}
+
+function downloadRecoveryCode(): void {
+  if (!freshRecoveryCode.value) return;
+  const text = [
+    'Ink & Blades 一次性账号恢复码（请离线妥善保存，切勿泄露给他人）',
+    '',
+    `恢复码：${freshRecoveryCode.value}`,
+    `生成时间：${new Date().toLocaleString('zh-CN')}`,
+    '',
+    '使用说明：忘记密码时可在登录页点击「忘记密码」凭 QQ 号与恢复码重置密码；每次使用后将自动作废并换发新的恢复码。',
+  ].join('\r\n');
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'ink-blades-recovery-code.txt';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 onMounted(() => {
-  void loadSessions();
+  void Promise.all([loadSessions(), loadRecoveryStatus()]);
 });
 </script>
 
@@ -185,6 +253,69 @@ onMounted(() => {
           {{ pwdMessage }}
         </p>
       </form>
+    </section>
+
+    <!-- 账号恢复码（免手机/邮箱自助找回密码） -->
+    <section class="space-y-1.5" data-testid="settings-recovery-code-section">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <h3 class="m-0 text-[length:var(--text-xs)] font-semibold text-ink-2">账号恢复码（免手机/邮箱找回）</h3>
+        <AppBadge
+          :variant="recoveryStatus?.enabled ? 'accent' : 'neutral'"
+          :label="recoveryLoading ? '检查中...' : recoveryStatus?.enabled ? `已启用 ${recoveryStatus.hint}` : '尚未生成'"
+        />
+      </div>
+
+      <div class="space-y-[var(--space-2)] rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="space-y-0.5 text-[length:var(--text-xs)] text-ink-2">
+            <p class="m-0 text-[length:var(--text-sm)] font-medium text-ink-1">一次性账号恢复码</p>
+            <p class="m-0">忘记密码时可在登录页自助重设密码；每次使用后会自动轮换新恢复码，旧码立即失效。</p>
+          </div>
+          <AppButton
+            size="sm"
+            variant="secondary"
+            :loading="recoveryBusy"
+            data-testid="settings-generate-recovery-btn"
+            @click="handleGenerateRecoveryCode"
+          >
+            <KeyRound class="size-3.5" />
+            <span>{{ recoveryStatus?.enabled ? '重新生成恢复码' : '生成账号恢复码' }}</span>
+          </AppButton>
+        </div>
+
+        <div
+          v-if="freshRecoveryCode"
+          class="space-y-2 rounded-[var(--radius-sm)] border border-accent bg-canvas p-[var(--space-2)]"
+          data-testid="settings-recovery-code-box"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <code
+              class="select-all font-mono text-[length:var(--text-sm)] font-bold tracking-wider text-ink-1"
+              data-testid="settings-recovery-code-value"
+            >
+              {{ freshRecoveryCode }}
+            </code>
+            <div class="flex items-center gap-1.5">
+              <AppButton variant="ghost" size="sm" data-testid="settings-copy-recovery-btn" @click="copyRecoveryCode">
+                <Check v-if="recoveryCopied" class="size-3.5 text-accent" />
+                <Copy v-else class="size-3.5" />
+                <span>{{ recoveryCopied ? '已复制' : '复制' }}</span>
+              </AppButton>
+              <AppButton variant="ghost" size="sm" @click="downloadRecoveryCode">
+                <Download class="size-3.5" />
+                <span>保存 txt</span>
+              </AppButton>
+            </div>
+          </div>
+          <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
+            仅本次明文展示，请立即复制或下载保存到本地备忘；刷新页面后将只保留脱敏提示。
+          </p>
+        </div>
+
+        <p v-if="recoveryError" class="m-0 text-[length:var(--text-xs)] text-accent">
+          {{ recoveryError }}
+        </p>
+      </div>
     </section>
 
     <!-- 登录设备管理 -->

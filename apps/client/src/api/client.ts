@@ -32,12 +32,14 @@ import {
   followResponseSchema,
   friendsResponseSchema,
   gameStatusResponseSchema,
+  generateRecoveryCodeResponseSchema,
   genericOkSchema,
   globalSearchResponseSchema,
   groupDetailResponseSchema,
   groupInvitationsResponseSchema,
   groupMessagesResponseSchema,
   groupsResponseSchema,
+  issueResetCodeResponseSchema,
   leaveGroupResponseSchema,
   likeFeedResponseSchema,
   markNotificationsReadResponseSchema,
@@ -54,6 +56,8 @@ import {
   rankingsResponseSchema,
   readResponseSchema,
   recallResponseSchema,
+  recoverPasswordResponseSchema,
+  recoveryCodeStatusSchema,
   recruitmentResponseSchema,
   seasonArchivesResponseSchema,
   seasonsResponseSchema,
@@ -1217,6 +1221,43 @@ export const platformApi = {
       method: 'POST',
       body: { id },
       schema: okResponseSchema,
+    });
+  },
+
+  /** 获取本人一次性恢复码状态 */
+  getRecoveryCodeStatus() {
+    return apiRequest('/api/account/recovery-code', {
+      method: 'GET',
+      schema: recoveryCodeStatusSchema,
+    });
+  },
+
+  /** 生成或重置本人一次性恢复码 */
+  generateRecoveryCode() {
+    return apiRequest('/api/account/recovery-code/generate', {
+      method: 'POST',
+      body: {},
+      schema: generateRecoveryCodeResponseSchema,
+    });
+  },
+
+  /** 无手机/邮箱找回密码：凭恢复码或 15 分钟重置码重设密码 */
+  recoverPassword(payload: { qq: string; code: string; newPassword: string }) {
+    return apiRequest('/api/account/recover', {
+      method: 'POST',
+      body: payload,
+      schema: recoverPasswordResponseSchema,
+      anonymous: true,
+      skipUnauthorizedHook: true,
+    });
+  },
+
+  /** 版主或管理员：为用户签发 15 分钟一次性密码重置码 */
+  issueAdminResetCode(uid: number) {
+    return apiRequest('/api/admin/users/reset-code', {
+      method: 'POST',
+      body: { uid },
+      schema: issueResetCodeResponseSchema,
     });
   },
 };

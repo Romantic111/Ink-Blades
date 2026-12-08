@@ -1343,3 +1343,36 @@ export type AdminUserItem = z.infer<typeof adminUserItemSchema>;
 export const adminUsersResponseSchema = z.object({
   users: z.array(adminUserItemSchema),
 });
+
+export const recoveryCodeStatusSchema = z.object({
+  enabled: z.boolean(),
+  hint: z.string().default(''),
+  createdAt: z.number().nullable().default(null),
+  rotatedAt: z.number().nullable().default(null),
+});
+export type RecoveryCodeStatus = z.infer<typeof recoveryCodeStatusSchema>;
+
+export const generateRecoveryCodeResponseSchema = z.object({
+  ok: z.literal(true),
+  code: z.string(),
+  hint: z.string(),
+  rotatedAt: z.number(),
+});
+
+export const recoverPasswordResponseSchema = z.object({
+  ok: z.literal(true),
+  method: z.enum(['recovery_code', 'reset_token']),
+  newRecoveryCode: z.string().nullable().default(null),
+  hint: z.string().nullable().default(null),
+});
+
+export const issueResetCodeResponseSchema = z.object({
+  ok: z.literal(true),
+  uid: z.number(),
+  qq: z.string(),
+  nickname: z.string(),
+  code: z.string(),
+  hint: z.string(),
+  expiresAt: z.number(),
+});
+export type IssueResetCodeResponse = z.infer<typeof issueResetCodeResponseSchema>;

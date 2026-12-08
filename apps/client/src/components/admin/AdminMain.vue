@@ -7,7 +7,9 @@ import {
   Award,
   Ban,
   Check,
+  Copy,
   Flame,
+  KeyRound,
   Megaphone,
   Pin,
   Plus,
@@ -26,6 +28,7 @@ import type {
   AdminUserItem,
   ContestArchiveEntry,
   ContestSeason,
+  IssueResetCodeResponse,
   SiteAnnouncement,
 } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
@@ -77,6 +80,10 @@ const medalReason = ref('');
 // 禁言表单
 const muteReason = ref('请遵守社区交流规范');
 const muteHours = ref(24);
+
+// 临时密码重置码弹窗
+const resetCodeResult = ref<IssueResetCodeResponse | null>(null);
+const resetCodeCopied = ref(false);
 
 // 新建赛事表单
 const seasonName = ref('');
@@ -219,6 +226,28 @@ async function handleToggleModerator(u: AdminUserItem): Promise<void> {
     await Promise.all([loadOverview(), loadUsers()]);
   } catch (err) {
     notice.value = err instanceof Error ? err.message : '变更管理员权限失败。';
+  }
+}
+
+async function handleIssueResetCode(u: AdminUserItem): Promise<void> {
+  notice.value = '';
+  resetCodeCopied.value = false;
+  try {
+    resetCodeResult.value = await platformApi.issueAdminResetCode(u.uid);
+    notice.value = `已为 ${u.nickname} 生成 15 分钟一次性密码重置码`;
+  } catch (err) {
+    notice.value = err instanceof Error ? err.message : '签发密码重置码失败。';
+  }
+}
+
+async function copyResetCodeMessage(): Promise<void> {
+  if (!resetCodeResult.value) return;
+  const text = `Ink & Blades 临时密码重置码：${resetCodeResult.value.code}（15 分钟内有效，仅可使用一次）。请在登录页点击「忘记密码」填入 QQ 号（${resetCodeResult.value.qq}）与该重置码完成重设。`;
+  try {
+    await navigator.clipboard?.writeText(text);
+    resetCodeCopied.value = true;
+  } catch {
+    notice.value = '自动复制失败，请手动复制重置码发送给用户。';
   }
 }
 
@@ -614,6 +643,15 @@ onMounted(() => {
                   <AppButton
                     variant="secondary"
                     size="sm"
+                    :data-testid="`admin-reset-code-btn-${u.uid}`"
+                    @click="handleIssueResetCode(u)"
+                  >
+                    <KeyRound class="size-3.5" />
+                    <span>发重置码</span>
+                  </AppButton>
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
                     :data-testid="`admin-mute-user-btn-${u.uid}`"
                     @click="handleModerateUser(u.uid, u.mutedUntil > Date.now() ? 'unmute' : 'mute')"
                   >
@@ -874,6 +912,60 @@ onMounted(() => {
           </AppButton>
         </div>
       </form>
+    </div>
+
+    <!-- 临时密码重置码弹窗 -->
+    <div
+      v-if="resetCodeResult"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-ink-1/45 p-[var(--space-2)]"
+      role="dialog"
+      aria-modal="true"
+      data-testid="admin-reset-code-dialog"
+      @click.self="resetCodeResult = null"
+    >
+      <div class="w-full max-w-md space-y-3 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-lg">
+        <div class="flex items-center justify-between">
+          <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">
+            临时密码重置码 · {{ resetCodeResult.nickname }}
+          </h3>
+          <button
+            type="button"
+            class="cursor-pointer text-ink-3 hover:text-ink-1"
+            data-testid="admin-reset-code-close-btn"
+            @click="resetCodeResult = null"
+          >
+            <X class="size-4" />
+          </button>
+        </div>
+
+        <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
+          目标账号：QQ {{ resetCodeResult.qq }} · UID #{{ resetCodeResult.uid }}
+        </p>
+
+        <div class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-canvas px-3 py-2.5">
+          <code
+            class="select-all font-mono text-[length:var(--text-md)] font-bold tracking-wider text-ink-1"
+            data-testid="admin-reset-code-value"
+          >
+            {{ resetCodeResult.code }}
+          </code>
+          <AppButton variant="secondary" size="sm" data-testid="admin-reset-code-copy-btn" @click="copyResetCodeMessage">
+            <Check v-if="resetCodeCopied" class="size-3.5 text-accent" />
+            <Copy v-else class="size-3.5" />
+            <span>{{ resetCodeCopied ? '已复制话术' : '复制发送话术' }}</span>
+          </AppButton>
+        </div>
+
+        <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
+          该重置码 15 分钟内有效（至
+          {{ new Date(resetCodeResult.expiresAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) }}
+          ），用户使用后立即失效，你无需得知其新密码。
+        </p>
+
+        <div class="flex justify-end">
+          <AppButton size="sm" @click="resetCodeResult = null">完成</AppButton>
+        </div>
+      </div>
     </div>
   </div>
 </template>

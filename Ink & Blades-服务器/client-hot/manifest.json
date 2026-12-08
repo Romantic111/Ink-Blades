@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.24",
+  "uiVersion": "1.0.25",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "6f366a2c9b1a4f2c",
-  "notes": "版主身份改名、任命管理员与封禁删帖权限、全站最多 3 帖置顶（v1.0.24）",
-  "publishedAt": 1796734978017
+  "hash": "384e0a4f17a8b980",
+  "notes": "新增方案 A 密码找回：一次性账号恢复码与版主/管理员 15 分钟重置码（v1.0.25）",
+  "publishedAt": 1796735467392
 }

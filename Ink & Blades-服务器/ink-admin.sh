@@ -5,7 +5,7 @@ usage() {
   cat <<'EOF'
 用法
   sudo ink-admin update                       部署 GitHub main 的最新版本
-  sudo ink-admin users [UID]                  显示注册人数及 UID、昵称，或查询指定 UID
+  sudo ink-admin users [UID]                  显示注册人数及 UID、昵称、QQ 号，或查询指定 UID
   sudo ink-admin reset-password UID           交互式设置新密码，退出该账号的现有会话
   sudo ink-admin groups                       列出群号和群名
   sudo ink-admin chat 群号 [条数] [早于消息ID]  查看群聊记录，默认 50 条，最多 500 条
@@ -94,8 +94,8 @@ try {
     let result;
     if (command === 'users') {
       const users = uid === null
-        ? db.prepare('SELECT uid, nickname FROM platform_user ORDER BY uid').all()
-        : db.prepare('SELECT uid, nickname FROM platform_user WHERE uid = ?').all(uid);
+        ? db.prepare('SELECT uid, nickname, qq FROM platform_user ORDER BY uid').all()
+        : db.prepare('SELECT uid, nickname, qq FROM platform_user WHERE uid = ?').all(uid);
       if (uid !== null && users.length === 0) throw new Error(`找不到 UID ${uid}。`);
       const total = uid === null ? users.length : db.prepare('SELECT COUNT(*) AS total FROM platform_user').get().total;
       result = { total, users };

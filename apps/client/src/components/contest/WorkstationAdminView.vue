@@ -73,11 +73,9 @@ const judgeEdits = reactive<
   Record<
     string,
     {
-      origDecision: string;
       origBase: string;
       origSpirit: string;
       origComment: string;
-      decision: 'qualified' | 'disqualified';
       base: string;
       spirit: string;
       comment: string;
@@ -408,16 +406,13 @@ async function openScoreEditor(code: string): Promise<void> {
     editorDetail.value = detail;
     for (const k of Object.keys(judgeEdits)) delete judgeEdits[k];
     for (const j of detail.judges) {
-      const dec = j.decision === 'disqualified' ? 'disqualified' : 'qualified';
       const baseStr = j.base !== null && j.base !== undefined ? String(j.base) : '';
       const spiritStr = j.spirit !== null && j.spirit !== undefined ? String(j.spirit) : '0';
       const commentStr = j.comment ?? '';
       judgeEdits[j.name] = {
-        origDecision: j.decision ?? 'qualified',
         origBase: baseStr,
         origSpirit: spiritStr,
         origComment: commentStr,
-        decision: dec,
         base: baseStr,
         spirit: spiritStr,
         comment: commentStr,
@@ -467,20 +462,25 @@ async function handleSaveManualScores(): Promise<void> {
     const row = judgeEdits[j.name];
     if (!row) continue;
     const changed =
-      row.decision !== row.origDecision ||
       row.base !== row.origBase ||
       row.spirit !== row.origSpirit ||
       row.comment !== row.origComment;
     if (!changed) continue;
-    if (row.decision === 'qualified' && !row.base.trim()) {
-      editorMessage.value = `请填写 ${j.name} 的基础分。`;
+    const baseNum = Number(row.base);
+    const spiritNum = Number(row.spirit);
+    if (!row.base.trim() || Number.isNaN(baseNum) || baseNum < 0 || baseNum > 10) {
+      editorMessage.value = `请填写 ${j.name} 0–10 之间的基础分。`;
+      return;
+    }
+    if (Number.isNaN(spiritNum) || spiritNum < -2 || spiritNum > 2) {
+      editorMessage.value = `${j.name} 的豪意值须在 -2 至 +2 之间。`;
       return;
     }
     scores.push({
       judge: j.name,
-      decision: row.decision,
-      base: row.decision === 'qualified' ? Number(row.base) : 0,
-      spirit: row.decision === 'qualified' ? Number(row.spirit) : 0,
+      decision: 'qualified',
+      base: baseNum,
+      spirit: spiritNum,
       comment: row.comment,
     });
   }
@@ -1162,22 +1162,11 @@ onUnmounted(() => {
             class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-2"
           >
             <legend class="px-1 text-[length:var(--text-xs)] font-bold text-ink-1">{{ judge.name }}</legend>
-            <div v-if="judgeEdits[judge.name]" class="grid gap-2 sm:grid-cols-3">
-              <label class="space-y-1">
-                <span class="block text-[length:var(--text-xs)] text-ink-2">判定</span>
-                <select
-                  v-model="judgeEdits[judge.name].decision"
-                  class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
-                >
-                  <option value="qualified">合格</option>
-                  <option value="disqualified">不合格</option>
-                </select>
-              </label>
+            <div v-if="judgeEdits[judge.name]" class="grid gap-2 sm:grid-cols-2">
               <label class="space-y-1">
                 <span class="block text-[length:var(--text-xs)] text-ink-2">基础分（0–10）</span>
                 <input
                   v-model="judgeEdits[judge.name].base"
-                  :disabled="judgeEdits[judge.name].decision === 'disqualified'"
                   type="number"
                   min="0"
                   max="10"
@@ -1189,7 +1178,6 @@ onUnmounted(() => {
                 <span class="block text-[length:var(--text-xs)] text-ink-2">豪意值（−2 至 +2）</span>
                 <input
                   v-model="judgeEdits[judge.name].spirit"
-                  :disabled="judgeEdits[judge.name].decision === 'disqualified'"
                   type="number"
                   min="-2"
                   max="2"
@@ -1197,12 +1185,13 @@ onUnmounted(() => {
                   class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
                 />
               </label>
-              <label class="space-y-1 sm:col-span-3">
-                <span class="block text-[length:var(--text-xs)] text-ink-2">评语</span>
+              <label class="space-y-1 sm:col-span-2">
+                <span class="block text-[length:var(--text-xs)] text-ink-2">评语（可选）</span>
                 <textarea
                   v-model="judgeEdits[judge.name].comment"
                   rows="2"
                   maxlength="2000"
+                  placeholder="填写评语（可选）"
                   class="w-full rounded-[var(--radius-sm)] border border-line bg-surface p-2 text-[length:var(--text-xs)] text-ink-1"
                 />
               </label>

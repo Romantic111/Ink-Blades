@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.37",
+  "uiVersion": "1.0.38",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "92cb5a519fdccd55",
-  "notes": "评委打分页面移除合格/不合格判定，仅保留评分与可选评语",
-  "publishedAt": 1796829783978
+  "hash": "182be755ce01b9cd",
+  "notes": "彻底移除主办后台评委评分弹窗中的合格/不合格判定，仅保留评分与可选评语",
+  "publishedAt": 1796830226456
 }

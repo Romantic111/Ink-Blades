@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.32",
+  "uiVersion": "1.0.33",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "9ff98b49b5cbdfbc",
-  "notes": "新增跨届设计师荣誉榜，按进入荣誉殿堂累计次数实时排行",
-  "publishedAt": 1796746957278
+  "hash": "6fb4a35300287cd8",
+  "notes": "修复移动端顶部栏重叠、会话列表对齐及聊天页安全区布局",
+  "publishedAt": 1796827215035
 }

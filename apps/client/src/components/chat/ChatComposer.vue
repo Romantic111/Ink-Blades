@@ -301,7 +301,7 @@ defineExpose({ insertMention, addExternalFiles });
 </script>
 
 <template>
-  <div class="relative shrink-0 border-t border-line bg-surface p-[var(--space-2)]">
+  <div class="relative shrink-0 border-t border-line bg-surface px-[var(--space-2)] pt-[var(--space-2)] pb-[calc(var(--space-2)+env(safe-area-inset-bottom))]">
     <!-- @成员自动补全浮层 -->
     <div
       v-if="mentionOpen && filteredCandidates.length > 0"
@@ -333,7 +333,7 @@ defineExpose({ insertMention, addExternalFiles });
     <!-- 折边滚动表情选择器浮层 -->
     <div
       v-if="showEmojiPicker"
-      class="absolute bottom-full left-[var(--space-2)] z-20 mb-[var(--space-1)] w-72 overflow-hidden rounded-[var(--radius-md)] shadow-lg"
+      class="absolute bottom-full left-[var(--space-2)] z-20 mb-[var(--space-1)] w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-[var(--radius-md)] shadow-lg"
       data-testid="chat-emoji-popover"
     >
       <FoldedEmojiScroll :options="emojiPickerOptions" />
@@ -451,7 +451,7 @@ defineExpose({ insertMention, addExternalFiles });
 
         <button
           type="button"
-          class="rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+          class="hidden md:inline-flex rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-3 hover:bg-subtle hover:text-ink-1 cursor-pointer"
           data-testid="chat-hotkey-toggle"
           @click="toggleSendHotkey"
         >

@@ -563,102 +563,117 @@ onUnmounted(() => {
 <template>
   <div class="flex h-full flex-col bg-canvas text-ink-1">
     <!-- 顶部应用栏（展示当前登录用户头像、昵称、UID 与主题切换） -->
-    <header class="flex min-h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-1)] pt-[env(safe-area-inset-top)] sm:px-[var(--space-2)]">
-      <div class="flex min-w-0 items-center gap-[var(--space-2)]">
-        <div class="flex items-center gap-[var(--space-1)]">
-          <AppBrandLogo size="sm" />
-          <span class="hidden sm:inline font-bold text-[length:var(--text-md)] tracking-tight">
-            Ink &amp; Blades
-          </span>
-        </div>
-        <div v-if="auth.user" class="flex min-w-0 items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] bg-subtle px-[var(--space-1)] py-[var(--space-half)]">
-          <AppAvatar
-            size="sm"
-            :src="userAvatarSrc"
-            :has-image="auth.user.hasAvatar"
-            :name="auth.user.nickname"
-          />
-          <span class="truncate font-semibold text-[length:var(--text-sm)] text-ink-1">
-            {{ auth.user.nickname }}
-          </span>
-          <AppBadge
-            v-if="auth.user.role === 'admin' || auth.user.isModerator"
-            variant="accent"
-            :label="auth.user.role === 'admin' ? '版主' : '管理员'"
-            data-testid="top-role-badge"
-          />
-          <AppBadge variant="accent" :label="'Lv' + auth.user.level" />
-          <span class="hidden md:inline text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
-            #{{ auth.user.uid }}
-          </span>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-[var(--space-1)]">
-        <AppButton
-          variant="ghost"
-          size="sm"
-          title="全站搜索 (Ctrl+K)"
-          aria-label="全站搜索"
-          data-testid="top-global-search-btn"
-          @click="globalSearchOpen = true"
-        >
-          <Search class="size-4" />
-          <span class="hidden md:inline">搜索</span>
-        </AppButton>
-
-        <button
-          type="button"
-          class="relative inline-flex h-8 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle"
-          title="互动通知中心"
-          aria-label="互动通知中心"
-          data-testid="top-notifications-btn"
-          @click="notificationDrawerOpen = true"
-        >
-          <Bell class="size-4" />
-          <span class="hidden md:inline">通知</span>
-          <span
-            v-if="notificationsStore.centerCounts.totalUnread > 0"
-            class="rounded-[var(--radius-full)] bg-accent px-1.5 text-[10px] font-bold text-accent-ink"
-            data-testid="top-notifications-badge"
+    <header class="shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
+      <div class="flex h-13 sm:h-14 items-center justify-between gap-[var(--space-1)] px-[var(--space-2)]">
+        <div class="flex min-w-0 flex-1 items-center gap-[var(--space-1)] sm:gap-[var(--space-2)] overflow-hidden">
+          <div class="flex shrink-0 items-center gap-[var(--space-1)]">
+            <AppBrandLogo size="sm" />
+            <span class="hidden sm:inline font-bold text-[length:var(--text-md)] tracking-tight">
+              Ink &amp; Blades
+            </span>
+          </div>
+          <button
+            v-if="auth.user"
+            type="button"
+            class="flex min-w-0 max-w-full cursor-pointer items-center gap-[var(--space-1)] overflow-hidden rounded-[var(--radius-sm)] bg-subtle px-[var(--space-1)] py-[var(--space-half)] text-left transition-colors hover:bg-canvas"
+            aria-label="进入个人中心"
+            @click="switchTab('me')"
           >
-            {{ notificationsStore.centerCounts.totalUnread }}
-          </span>
-        </button>
-
-        <AppButton
-          v-if="auth.user?.role === 'admin' || auth.user?.isModerator"
-          :variant="activeTab === 'admin' ? 'primary' : 'secondary'"
-          size="sm"
-          title="站内管理后台"
-          data-testid="top-admin-btn"
-          @click="switchTab('admin')"
-        >
-          <Shield class="size-4" />
-          <span class="hidden sm:inline">管理</span>
-        </AppButton>
-
-        <AppButton
-          v-if="isWebBrowser"
-          variant="secondary"
-          size="sm"
-          data-testid="web-download-client-btn"
-          @click="downloadModalOpen = true"
-        >
-          <Download class="size-4" />
-          <span class="hidden sm:inline">下载客户端</span>
-        </AppButton>
-        <div
-          class="w-[60px] shrink-0"
-          :title="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
-          data-testid="top-theme-toggle"
-        >
-          <PixelToggle :options="pixelThemeOptions" />
+            <AppAvatar
+              size="sm"
+              :src="userAvatarSrc"
+              :has-image="auth.user.hasAvatar"
+              :name="auth.user.nickname"
+            />
+            <span class="min-w-0 truncate font-semibold text-[length:var(--text-sm)] text-ink-1">
+              {{ auth.user.nickname }}
+            </span>
+            <AppBadge
+              v-if="auth.user.role === 'admin' || auth.user.isModerator"
+              variant="accent"
+              :label="auth.user.role === 'admin' ? '版主' : '管理员'"
+              class="hidden sm:inline-flex"
+              data-testid="top-role-badge"
+            />
+            <AppBadge variant="accent" :label="'Lv' + auth.user.level" class="hidden sm:inline-flex" />
+            <span class="hidden md:inline shrink-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+              #{{ auth.user.uid }}
+            </span>
+          </button>
         </div>
-        <AppButton variant="secondary" size="sm" @click="handleLogout">
-          <LogOut class="size-4" />
-          <span class="hidden sm:inline">退出</span>
-        </AppButton>
+
+        <div class="flex shrink-0 items-center gap-[var(--space-1)]">
+          <AppButton
+            variant="ghost"
+            size="sm"
+            class="size-9 px-0 sm:h-8 sm:w-auto sm:px-3"
+            title="全站搜索 (Ctrl+K)"
+            aria-label="全站搜索"
+            data-testid="top-global-search-btn"
+            @click="globalSearchOpen = true"
+          >
+            <Search class="size-4" aria-hidden="true" />
+            <span class="hidden md:inline">搜索</span>
+          </AppButton>
+
+          <button
+            type="button"
+            class="relative inline-flex size-9 sm:h-8 sm:w-auto cursor-pointer items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas sm:px-2 text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle"
+            title="互动通知中心"
+            aria-label="互动通知中心"
+            data-testid="top-notifications-btn"
+            @click="notificationDrawerOpen = true"
+          >
+            <Bell class="size-4" aria-hidden="true" />
+            <span class="hidden md:inline">通知</span>
+            <span
+              v-if="notificationsStore.centerCounts.totalUnread > 0"
+              class="absolute -top-1 -right-1 sm:static min-w-[16px] rounded-[var(--radius-full)] bg-accent px-1 text-center text-[10px] leading-4 font-bold text-accent-ink"
+              data-testid="top-notifications-badge"
+            >
+              {{ notificationsStore.centerCounts.totalUnread > 99 ? '99+' : notificationsStore.centerCounts.totalUnread }}
+            </span>
+          </button>
+
+          <AppButton
+            v-if="auth.user?.role === 'admin' || auth.user?.isModerator"
+            :variant="activeTab === 'admin' ? 'primary' : 'secondary'"
+            size="sm"
+            class="size-9 px-0 sm:h-8 sm:w-auto sm:px-3"
+            title="站内管理后台"
+            aria-label="站内管理后台"
+            data-testid="top-admin-btn"
+            @click="switchTab('admin')"
+          >
+            <Shield class="size-4" aria-hidden="true" />
+            <span class="hidden sm:inline">管理</span>
+          </AppButton>
+
+          <AppButton
+            v-if="isWebBrowser"
+            variant="secondary"
+            size="sm"
+            class="size-9 px-0 sm:h-8 sm:w-auto sm:px-3"
+            title="下载客户端"
+            aria-label="下载客户端"
+            data-testid="web-download-client-btn"
+            @click="downloadModalOpen = true"
+          >
+            <Download class="size-4" aria-hidden="true" />
+            <span class="hidden sm:inline">下载客户端</span>
+          </AppButton>
+          <div
+            class="hidden md:block w-[60px] shrink-0"
+            :title="theme.resolvedTheme === 'dark' ? '切换浅色模式' : '切换暗色模式'"
+            data-testid="top-theme-toggle"
+          >
+            <PixelToggle :options="pixelThemeOptions" />
+          </div>
+          <AppButton variant="secondary" size="sm" class="hidden md:inline-flex" @click="handleLogout">
+            <LogOut class="size-4" aria-hidden="true" />
+            <span class="hidden sm:inline">退出</span>
+          </AppButton>
+        </div>
       </div>
     </header>
 
@@ -753,20 +768,28 @@ onUnmounted(() => {
             <AppButton
               variant="secondary"
               size="sm"
+              class="size-9 shrink-0 px-0"
               aria-label="发起群聊"
               title="发起群聊"
               data-testid="open-create-group-btn"
               @click="createGroupOpen = true"
             >
-              <Plus class="size-4" />
+              <Plus class="size-4" aria-hidden="true" />
             </AppButton>
-            <AppButton variant="ghost" size="sm" aria-label="刷新会话" :loading="store.loadingList" @click="store.loadConversations()">
-              <RefreshCw class="size-4" />
+            <AppButton
+              variant="ghost"
+              size="sm"
+              class="size-9 shrink-0 px-0"
+              aria-label="刷新会话"
+              :loading="store.loadingList"
+              @click="store.loadConversations()"
+            >
+              <RefreshCw class="size-4" aria-hidden="true" />
             </AppButton>
           </div>
 
           <!-- 消息 Tab 真实会话列表与群邀请提示 -->
-          <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-1)] space-y-[var(--space-half)]">
+          <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-1)] pb-[var(--space-2)] space-y-[var(--space-half)]">
           <!-- 待处理入群邀请卡片 -->
           <div
             v-for="inv in store.invitations"
@@ -832,12 +855,12 @@ onUnmounted(() => {
             <template v-if="conv.type !== 'public'" #actions>
               <button
                 type="button"
-                class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-canvas hover:text-accent cursor-pointer"
+                class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-3 transition-colors hover:bg-canvas hover:text-accent cursor-pointer"
                 :title="conv.pinned ? '取消置顶' : '置顶会话'"
                 :aria-label="conv.pinned ? '取消置顶' : '置顶会话'"
                 @click.stop="handleTogglePin(conv)"
               >
-                <Pin class="size-3.5" />
+                <Pin class="size-3.5" aria-hidden="true" />
               </button>
             </template>
           </AppListItem>
@@ -885,16 +908,16 @@ onUnmounted(() => {
       >
         <template v-if="activeTab === 'messages' && store.activeConversation">
           <!-- 会话头部 -->
-          <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
-            <div class="flex min-w-0 items-center gap-[var(--space-1)]">
+          <div class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-1)] border-b border-line bg-surface px-[var(--space-2)]">
+            <div class="flex min-w-0 flex-1 items-center gap-[var(--space-1)]">
               <AppButton
                 variant="ghost"
                 size="sm"
-                class="md:hidden"
+                class="md:hidden size-8 shrink-0 px-0"
                 aria-label="返回会话列表"
                 @click="mobileDetailOpen = false"
               >
-                <ArrowLeft class="size-4" />
+                <ArrowLeft class="size-4" aria-hidden="true" />
               </AppButton>
               <AppAvatar
                 size="sm"
@@ -927,32 +950,35 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="flex items-center gap-[var(--space-half)]">
+            <div class="flex shrink-0 items-center gap-[var(--space-half)]">
               <template v-if="store.activeConversation.type !== 'public'">
                 <AppButton
                   variant="ghost"
                   size="sm"
+                  class="size-8 px-0 sm:w-auto sm:px-2.5"
                   :title="store.activeConversation.pinned ? '取消置顶' : '置顶会话'"
                   :aria-label="store.activeConversation.pinned ? '取消置顶' : '置顶会话'"
                   @click="handleTogglePin(store.activeConversation)"
                 >
-                  <Pin class="size-4" :class="store.activeConversation.pinned ? 'text-accent' : ''" />
+                  <Pin class="size-4" :class="store.activeConversation.pinned ? 'text-accent' : ''" aria-hidden="true" />
                 </AppButton>
                 <AppButton
                   variant="ghost"
                   size="sm"
+                  class="size-8 px-0 sm:w-auto sm:px-2.5"
                   :title="store.activeConversation.muted ? '关闭免打扰' : '开启免打扰'"
                   :aria-label="store.activeConversation.muted ? '关闭免打扰' : '开启免打扰'"
                   @click="handleToggleMute(store.activeConversation)"
                 >
-                  <BellOff v-if="store.activeConversation.muted" class="size-4 text-accent" />
-                  <Bell v-else class="size-4" />
+                  <BellOff v-if="store.activeConversation.muted" class="size-4 text-accent" aria-hidden="true" />
+                  <Bell v-else class="size-4" aria-hidden="true" />
                 </AppButton>
               </template>
               <AppButton
                 v-if="store.activeConversation.type === 'group'"
                 variant="ghost"
                 size="sm"
+                class="size-8 px-0 sm:w-auto sm:px-2.5"
                 title="群设置与成员"
                 aria-label="群设置与成员"
                 data-testid="open-group-drawer-btn"
@@ -961,37 +987,40 @@ onUnmounted(() => {
                   groupDrawerOpen = true;
                 "
               >
-                <Settings2 class="size-4" />
+                <Settings2 class="size-4" aria-hidden="true" />
                 <span class="hidden sm:inline">群详情</span>
               </AppButton>
               <AppButton
                 variant="ghost"
                 size="sm"
+                class="size-8 px-0 sm:w-auto sm:px-2.5"
                 title="聊天记录、图片与文件搜索"
                 aria-label="聊天记录搜索"
                 data-testid="chat-history-search-btn"
                 @click="chatSearchOpen = true"
               >
-                <History class="size-4" />
+                <History class="size-4" aria-hidden="true" />
               </AppButton>
               <AppButton
                 variant="ghost"
                 size="sm"
+                class="hidden md:inline-flex size-8 px-0 sm:w-auto sm:px-2.5"
                 title="独立窗口打开"
                 aria-label="独立窗口打开"
                 data-testid="chat-popout-btn"
                 @click="handlePopoutConversation(store.activeConversation)"
               >
-                <ExternalLink class="size-4" />
+                <ExternalLink class="size-4" aria-hidden="true" />
               </AppButton>
               <AppButton
                 variant="ghost"
                 size="sm"
+                class="size-8 px-0 sm:w-auto sm:px-2.5"
                 :loading="store.loadingMessages"
                 aria-label="刷新消息"
                 @click="store.loadActiveMessages({ markRead: true })"
               >
-                <RefreshCw class="size-4" />
+                <RefreshCw class="size-4" aria-hidden="true" />
               </AppButton>
             </div>
           </div>

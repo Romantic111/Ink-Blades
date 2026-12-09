@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useAttrs } from 'vue';
 import { cva } from 'class-variance-authority';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+
+defineOptions({ inheritAttrs: false });
+
+const attrs = useAttrs();
 
 const buttonVariants = cva(
   'inline-flex items-center justify-center gap-2 font-medium transition-colors select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
@@ -46,13 +50,24 @@ const props = withDefaults(
   }
 );
 
+const restAttrs = computed(() => {
+  const { class: _class, ...rest } = attrs;
+  return rest;
+});
+
 const classes = computed(() =>
-  twMerge(clsx(buttonVariants({ variant: props.variant, size: props.size }), props.block && 'w-full'))
+  twMerge(
+    clsx(
+      buttonVariants({ variant: props.variant, size: props.size }),
+      props.block && 'w-full',
+      attrs.class as string | string[] | Record<string, boolean> | undefined
+    )
+  )
 );
 </script>
 
 <template>
-  <button :type="type" :disabled="disabled || loading" :aria-busy="loading" :class="classes">
+  <button v-bind="restAttrs" :type="type" :disabled="disabled || loading" :aria-busy="loading" :class="classes">
     <span v-if="loading" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
     <slot />
   </button>

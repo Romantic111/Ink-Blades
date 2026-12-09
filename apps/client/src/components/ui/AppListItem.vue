@@ -38,7 +38,7 @@ defineEmits<{
   >
     <button
       type="button"
-      class="flex min-w-0 flex-1 items-center gap-[var(--space-2)] px-[var(--space-2)] py-[var(--space-1)] text-left cursor-pointer"
+      class="flex min-h-[56px] min-w-0 flex-1 items-center gap-[var(--space-2)] px-[var(--space-2)] py-[var(--space-1)] text-left cursor-pointer"
       @click="$emit('select')"
     >
       <slot name="leading" />
@@ -66,7 +66,10 @@ defineEmits<{
         </div>
       </div>
     </button>
-    <div v-if="$slots.actions" class="shrink-0 pr-[var(--space-1)]">
+    <div
+      v-if="$slots.actions"
+      class="hidden md:flex items-center absolute right-[var(--space-1)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] bg-surface/95 p-0.5 shadow-sm opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"
+    >
       <slot name="actions" />
     </div>
   </div>

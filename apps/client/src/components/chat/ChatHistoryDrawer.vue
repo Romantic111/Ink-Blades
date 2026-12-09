@@ -123,7 +123,7 @@ watch(
     data-testid="chat-history-drawer"
     @click.self="emit('close')"
   >
-    <div class="flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-lg">
+    <div class="flex h-full w-full max-w-md flex-col border-l border-line bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-lg">
       <!-- 顶栏 -->
       <div class="flex h-14 shrink-0 items-center justify-between border-b border-line px-[var(--space-2)]">
         <div class="flex min-w-0 items-center gap-2">

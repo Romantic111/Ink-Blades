@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useAttrs } from 'vue';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+
+defineOptions({ inheritAttrs: false });
+
+const attrs = useAttrs();
 
 const props = withDefaults(
   defineProps<{
@@ -22,6 +26,11 @@ const displayText = computed(() => {
   return String(props.count);
 });
 
+const restAttrs = computed(() => {
+  const { class: _class, ...rest } = attrs;
+  return rest;
+});
+
 const classes = computed(() =>
   twMerge(
     clsx(
@@ -32,14 +41,15 @@ const classes = computed(() =>
       props.variant === 'accent' &&
         'px-2 py-0.5 rounded-[var(--radius-sm)] bg-accent-soft text-accent text-[length:var(--text-xs)]',
       props.variant === 'neutral' &&
-        'px-2 py-0.5 rounded-[var(--radius-sm)] bg-subtle text-ink-2 border border-line text-[length:var(--text-xs)]'
+        'px-2 py-0.5 rounded-[var(--radius-sm)] bg-subtle text-ink-2 border border-line text-[length:var(--text-xs)]',
+      attrs.class as string | string[] | Record<string, boolean> | undefined
     )
   )
 );
 </script>
 
 <template>
-  <span v-if="variant !== 'count' || count > 0 || label" :class="classes">
+  <span v-if="variant !== 'count' || count > 0 || label" v-bind="restAttrs" :class="classes">
     <template v-if="variant !== 'dot'">{{ displayText }}</template>
   </span>
 </template>

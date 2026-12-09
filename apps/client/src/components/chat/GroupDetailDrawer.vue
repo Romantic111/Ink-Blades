@@ -207,7 +207,7 @@ onMounted(() => {
     class="mr-0 ml-auto my-0 h-full max-h-none w-[min(100vw,400px)] border-l border-line bg-surface p-0 text-ink-1 shadow-lg"
     @close="closeDrawer"
   >
-    <div v-if="detail" class="flex h-full flex-col">
+    <div v-if="detail" class="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <!-- 抽屉头部 -->
       <div class="flex shrink-0 items-center justify-between border-b border-line px-[var(--space-2)] py-[var(--space-2)]">
         <div class="min-w-0">

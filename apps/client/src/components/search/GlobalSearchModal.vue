@@ -74,14 +74,14 @@ watch(
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-40 flex items-start justify-center bg-ink-1/45 p-[var(--space-2)] pt-12 sm:pt-16"
+    class="fixed inset-0 z-40 flex items-start justify-center bg-ink-1/45 p-[var(--space-2)] pt-[max(var(--space-3),calc(var(--space-2)+env(safe-area-inset-top)))] sm:pt-16"
     role="dialog"
     aria-modal="true"
     aria-label="全站统一搜索"
     data-testid="global-search-modal"
     @click.self="emit('close')"
   >
-    <div class="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface shadow-lg">
+    <div class="flex max-h-[82dvh] w-full max-w-3xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface shadow-lg">
       <!-- 搜索框 -->
       <form class="flex shrink-0 items-center gap-2 border-b border-line p-[var(--space-2)]" @submit.prevent="runSearch">
         <Search class="size-4 shrink-0 text-accent" />

@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.33",
+  "uiVersion": "1.0.34",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "6fb4a35300287cd8",
-  "notes": "修复移动端顶部栏重叠、会话列表对齐及聊天页安全区布局",
-  "publishedAt": 1796827215035
+  "hash": "66b14541bafc0b0f",
+  "notes": "评委盲审隐藏地图格位、选手武将投稿栏、旧稿保留一次修改确认与直达评委打分",
+  "publishedAt": 1796827904414
 }

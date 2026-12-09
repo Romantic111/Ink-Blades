@@ -108,7 +108,7 @@ const positions = computed(() => {
                 <span v-if="!player.tasks.length">尚未发题</span>
                 <details v-for="task in player.tasks" :key="task.code">
                   <summary class="cursor-pointer text-ink-1">
-                    {{ task.cell }} · {{ task.kind === 'switch' ? '拉闸题' : task.reward != null ? '首步题' : '格位题' }} · {{ task.submitted ? '已投稿' : '未投稿' }}
+                    {{ task.cell }} · {{ task.kind === 'switch' ? '拉闸题' : task.reward != null ? '首步题' : '格位题' }} · {{ task.submitted ? (task.confirmed === false ? '旧稿待确认' : '已确认投稿') : '未投稿' }}
                   </summary>
                   <p v-if="task.rarity" class="my-1 text-ink-2">
                     {{ task.rarity }}题<template v-if="task.kind === 'normal' && task.reward != null"> · 合格后 {{ task.reward }}w</template>
@@ -121,10 +121,13 @@ const positions = computed(() => {
                   <p v-if="submissionErrors[task.code]" class="my-1 text-accent">{{ submissionErrors[task.code] }}</p>
                   <dl v-else-if="submissions[task.code]" class="my-1 space-y-1">
                     <template v-for="[label, content] in [
-                      ['技能', submissions[task.code].skill],
-                      ['说明', submissions[task.code].explanation],
-                      ['示例', submissions[task.code].example],
-                    ]" :key="label">
+                      ['武将名', submissions[task.code].generalName],
+                      ['血量', submissions[task.code].hp],
+                      ['称号', submissions[task.code].title],
+                      ['技能描述', submissions[task.code].skill],
+                      ['说明（旧版）', submissions[task.code].explanation],
+                      ['示例（旧版）', submissions[task.code].example],
+                    ].filter(([, val]) => Boolean(val))" :key="label">
                       <dt class="font-semibold text-ink-1">{{ label }}</dt>
                       <dd class="m-0 whitespace-pre-wrap break-words">{{ content }}</dd>
                     </template>

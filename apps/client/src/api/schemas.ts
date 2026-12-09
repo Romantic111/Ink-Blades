@@ -735,18 +735,22 @@ export type ReviewMe = z.infer<typeof reviewMeSchema>;
 
 export const judgeEntrySchema = z.object({
   round: z.number(),
-  cell: z.string(),
+  cell: z.string().optional(),
   prompt: z.string(),
   code: z.string(),
+  generalName: z.string().nullable().optional().transform((v) => v ?? ''),
+  hp: z.string().nullable().optional().transform((v) => v ?? ''),
+  title: z.string().nullable().optional().transform((v) => v ?? ''),
   skill: z.string(),
-  explanation: z.string().default(''),
-  example: z.string().default(''),
+  explanation: z.string().nullable().optional().transform((v) => v ?? ''),
+  example: z.string().nullable().optional().transform((v) => v ?? ''),
   base: z.number().nullable().optional(),
   spirit: z.number().nullable().optional(),
   decision: z.string().nullable().optional(),
   comment: z.string().nullable().optional(),
   kind: z.string().default('normal'),
-  mapVersion: z.number().default(2),
+  phase: z.string().default('review'),
+  mapVersion: z.number().optional(),
 });
 export type JudgeEntry = z.infer<typeof judgeEntrySchema>;
 
@@ -758,11 +762,15 @@ export const playerAssignmentSchema = z.object({
   round: z.number(),
   cell: z.string(),
   prompt: z.string(),
+  generalName: z.string().nullable().optional(),
+  hp: z.string().nullable().optional(),
+  title: z.string().nullable().optional(),
   skill: z.string().nullable().optional(),
   explanation: z.string().nullable().optional(),
   example: z.string().nullable().optional(),
   locked: boolFlagSchema.default(false),
   kind: z.string().default('normal'),
+  confirmed: boolFlagSchema.default(false),
 });
 export type PlayerAssignment = z.infer<typeof playerAssignmentSchema>;
 
@@ -841,6 +849,7 @@ export const gameStatusResponseSchema = z
       tasks: z.array(z.object({
         kind: z.string(), cell: z.string(), prompt: z.string(), code: z.string(),
         submitted: z.union([z.boolean(), z.number()]).transform(Boolean),
+        confirmed: z.union([z.boolean(), z.number()]).transform(Boolean).optional(),
         rarity: z.string().nullable().optional(),
         reward: z.number().nullable().optional(),
       })).default([]),
@@ -851,10 +860,22 @@ export const gameStatusResponseSchema = z
     planned: z.string().nullable().optional(),
     firstMove: z.boolean().optional(),
     previousTasks: z.record(z.string(), z.object({
-      prompt: z.string(), skill: z.string().nullable(), explanation: z.string().nullable(), example: z.string().nullable(),
+      prompt: z.string(),
+      generalName: z.string().nullable().optional(),
+      hp: z.string().nullable().optional(),
+      title: z.string().nullable().optional(),
+      skill: z.string().nullable(),
+      explanation: z.string().nullable(),
+      example: z.string().nullable(),
     })).optional(),
     previousTask: z.object({
-      prompt: z.string(), skill: z.string().nullable(), explanation: z.string().nullable(), example: z.string().nullable(),
+      prompt: z.string(),
+      generalName: z.string().nullable().optional(),
+      hp: z.string().nullable().optional(),
+      title: z.string().nullable().optional(),
+      skill: z.string().nullable(),
+      explanation: z.string().nullable(),
+      example: z.string().nullable(),
     }).nullable().optional(),
     moveLocked: z.boolean().optional(),
     cash: z.number().nullable().optional(),
@@ -906,6 +927,7 @@ export const adminAssignmentRowSchema = z.object({
   code: z.string(),
   kind: z.string().default('normal'),
   submitted: boolFlagSchema,
+  confirmed: boolFlagSchema.optional(),
 });
 export type AdminAssignmentRow = z.infer<typeof adminAssignmentRowSchema>;
 
@@ -942,10 +964,14 @@ export const reviewSubmissionDetailsSchema = z.object({
     round: z.number(),
     cell: z.string(),
     prompt: z.string(),
+    generalName: z.string().nullable().optional().transform((v) => v ?? ''),
+    hp: z.string().nullable().optional().transform((v) => v ?? ''),
+    title: z.string().nullable().optional().transform((v) => v ?? ''),
     skill: z.string(),
-    explanation: z.string(),
-    example: z.string(),
+    explanation: z.string().nullable().optional().transform((v) => v ?? ''),
+    example: z.string().nullable().optional().transform((v) => v ?? ''),
     kind: z.string(),
+    confirmed: boolFlagSchema.optional(),
     phase: z.string(),
   }),
   judges: z.array(
@@ -1001,9 +1027,12 @@ export const reviewResultsResponseSchema = z.object({
         cell: z.string(),
         topicType: z.string(),
         prompt: z.string(),
+        generalName: z.string().nullable().optional().transform((v) => v ?? ''),
+        hp: z.string().nullable().optional().transform((v) => v ?? ''),
+        title: z.string().nullable().optional().transform((v) => v ?? ''),
         skill: z.string(),
-        explanation: z.string(),
-        example: z.string(),
+        explanation: z.string().nullable().optional().transform((v) => v ?? ''),
+        example: z.string().nullable().optional().transform((v) => v ?? ''),
       })
     )
     .default([]),

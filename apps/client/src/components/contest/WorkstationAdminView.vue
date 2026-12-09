@@ -423,11 +423,16 @@ async function openScoreEditor(code: string): Promise<void> {
         comment: commentStr,
       };
     }
+    const canGradeSubmission =
+      ['move', 'submission', 'review'].includes(detail.submission.phase) &&
+      detail.submission.confirmed !== false;
     editorMessage.value = !detail.judges.length
       ? '尚未授权评委，请先在「评委授权」中为已注册评委授权。'
-      : detail.submission.phase !== 'review'
-        ? '锁稿后开放录入评分，结算后仅供查看。'
-        : '每位评委对应一条评分，保存时仅提交有改动的评委。';
+      : detail.submission.confirmed === false
+        ? '该稿件为旧版未确认投稿，等待选手确认后才可录入评分。'
+        : !canGradeSubmission
+          ? '本轮已结算，当前评分仅供查看。'
+          : '确认提交后即可录入评分，每位评委对应一条评分，保存时仅提交有改动的评委。';
     editorOpen.value = true;
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '读取作品详情失败。';
@@ -876,7 +881,10 @@ onUnmounted(() => {
               <td class="py-2 pr-3 text-ink-1">{{ row.name }}</td>
               <td class="py-2 pr-3 text-ink-3 font-[family-name:var(--font-mono)]">#{{ row.playerId }}</td>
               <td class="py-2 pr-3">
-                <AppBadge :variant="row.submitted ? 'accent' : 'neutral'" :label="row.submitted ? '已投稿' : '未投稿'" />
+                <AppBadge
+                  :variant="row.submitted ? 'accent' : 'neutral'"
+                  :label="row.submitted ? (row.confirmed === false ? '旧稿待确认' : '已投稿') : '未投稿'"
+                />
               </td>
               <td class="py-2">
                 <AppButton v-if="row.submitted" variant="secondary" size="sm" @click="openScoreEditor(row.code)">
@@ -1068,10 +1076,13 @@ onUnmounted(() => {
         <details class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
           <summary class="cursor-pointer text-[length:var(--text-sm)] font-medium text-ink-1">展开查看投稿原文</summary>
           <div class="mt-2 space-y-2 text-[length:var(--text-xs)]">
-            <div><strong class="text-accent">格位题目：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.prompt }}</span></div>
-            <div><strong class="text-accent">技能文本：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.skill }}</span></div>
-            <div><strong class="text-accent">设计说明：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.explanation }}</span></div>
-            <div><strong class="text-accent">设计思路：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.example }}</span></div>
+            <div><strong class="text-accent">题目：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.prompt }}</span></div>
+            <div v-if="editorDetail.submission.generalName"><strong class="text-accent">武将名：</strong><span class="text-ink-1">{{ editorDetail.submission.generalName }}</span></div>
+            <div v-if="editorDetail.submission.hp"><strong class="text-accent">血量：</strong><span class="text-ink-1">{{ editorDetail.submission.hp }}</span></div>
+            <div v-if="editorDetail.submission.title"><strong class="text-accent">称号：</strong><span class="text-ink-1">{{ editorDetail.submission.title }}</span></div>
+            <div><strong class="text-accent">技能描述：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.skill }}</span></div>
+            <div v-if="editorDetail.submission.explanation"><strong class="text-ink-2">设计说明（旧版）：</strong><span class="whitespace-pre-wrap text-ink-2">{{ editorDetail.submission.explanation }}</span></div>
+            <div v-if="editorDetail.submission.example"><strong class="text-ink-2">设计思路（旧版）：</strong><span class="whitespace-pre-wrap text-ink-2">{{ editorDetail.submission.example }}</span></div>
           </div>
         </details>
 
@@ -1105,7 +1116,7 @@ onUnmounted(() => {
           <fieldset
             v-for="judge in editorDetail.judges"
             :key="judge.name"
-            :disabled="editorDetail.submission.phase !== 'review'"
+            :disabled="!['move', 'submission', 'review'].includes(editorDetail.submission.phase) || editorDetail.submission.confirmed === false"
             class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-2"
           >
             <legend class="px-1 text-[length:var(--text-xs)] font-bold text-ink-1">{{ judge.name }}</legend>
@@ -1156,7 +1167,10 @@ onUnmounted(() => {
             </div>
           </fieldset>
 
-          <div v-if="editorDetail.submission.phase === 'review' && editorDetail.judges.length" class="flex justify-end gap-2">
+          <div
+            v-if="['move', 'submission', 'review'].includes(editorDetail.submission.phase) && editorDetail.submission.confirmed !== false && editorDetail.judges.length"
+            class="flex justify-end gap-2"
+          >
             <AppButton type="submit" size="sm" :loading="editorSaving">保存评委评分</AppButton>
           </div>
         </form>

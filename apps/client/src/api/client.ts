@@ -822,14 +822,15 @@ export const platformApi = {
     });
   },
 
-  /** 选手提交或更新投稿设计 */
+  /** 选手确认并提交投稿设计（提交后无法修改） */
   submitPlayerDesign(payload: {
     round: number;
     kind: string;
     prompt?: string;
+    generalName: string;
+    hp: string;
+    title?: string;
     skill: string;
-    explanation: string;
-    example: string;
   }) {
     return apiRequest('/review/api/submit', {
       method: 'POST',

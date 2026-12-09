@@ -108,11 +108,13 @@ async function reviewApi(request,env,route){
     players:await rows("SELECT name FROM account WHERE role='player' ORDER BY name"),
     rounds:await rows('SELECT id,locked FROM review_round ORDER BY id'),
     assignments:await rows(`SELECT account.name,COALESCE(CAST(registration.id AS TEXT),account.name) AS playerId,
-      assignment.round,cell,code,kind,skill IS NOT NULL AS submitted FROM assignment JOIN account ON account.token=assignment.player
+      assignment.round,cell,code,kind,skill IS NOT NULL AS submitted,assignment.confirmed AS confirmed FROM assignment JOIN account ON account.token=assignment.player
       LEFT JOIN registration ON registration.token=assignment.player ORDER BY assignment.round DESC,cell,account.name`),
   };
   if(route==='results')return {designs:await rows(`
-    SELECT COALESCE(CAST(r.id AS TEXT),p.name) AS playerId,((a.round-1)/30)+1 AS match,((a.round-1)%30)+1 AS round,a.cell,a.code,a.prompt,a.skill,a.explanation,a.example,
+    SELECT COALESCE(CAST(r.id AS TEXT),p.name) AS playerId,((a.round-1)/30)+1 AS match,((a.round-1)%30)+1 AS round,a.cell,a.code,a.prompt,
+      COALESCE(a.general_name,'') AS generalName,COALESCE(a.hp,'') AS hp,COALESCE(a.title,'') AS title,
+      a.skill,COALESCE(a.explanation,'') AS explanation,COALESCE(a.example,'') AS example,
       CASE a.kind WHEN 'switch' THEN '拉闸题' ELSE '格位题' END AS topicType
     FROM assignment a JOIN account p ON p.token=a.player LEFT JOIN registration r ON r.token=a.player
     WHERE a.skill IS NOT NULL ORDER BY a.round,a.cell,a.code`)};
@@ -120,7 +122,8 @@ async function reviewApi(request,env,route){
     const code=new URL(request.url).searchParams.get('code');
     if(!code)fail(400,'请选择作品。');
     const submission=await sql(`
-      SELECT p.name,a.round,a.cell,a.prompt,a.skill,a.explanation,a.example,a.kind,g.phase
+      SELECT p.name,a.round,a.cell,a.prompt,COALESCE(a.general_name,'') AS generalName,COALESCE(a.hp,'') AS hp,COALESCE(a.title,'') AS title,
+        a.skill,COALESCE(a.explanation,'') AS explanation,COALESCE(a.example,'') AS example,a.kind,a.confirmed,g.phase
       FROM assignment a JOIN account p ON p.token=a.player JOIN game_round g ON g.id=a.round
       WHERE a.code=? AND a.skill IS NOT NULL`,code).first();
     if(!submission)fail(404,'找不到已提交的作品。');
@@ -129,15 +132,20 @@ async function reviewApi(request,env,route){
     return {submission,judges,heart:Boolean(await sql('SELECT 1 FROM game_heart_entry WHERE code=?',code).first()),heartClues};
   }
   if(route==='player')return {assignments:await rows(`
-    SELECT assignment.round,cell,prompt,skill,explanation,example,locked,kind FROM assignment
+    SELECT assignment.round,cell,prompt,COALESCE(general_name,'') AS generalName,COALESCE(hp,'') AS hp,COALESCE(title,'') AS title,
+      skill,explanation,example,locked,kind,confirmed FROM assignment
     JOIN review_round ON review_round.id=assignment.round WHERE player=? ORDER BY assignment.round DESC`,token)};
   if(route==='review')return {entries:await rows(`
-    SELECT assignment.round,cell,prompt,assignment.code,skill,explanation,example,base,spirit,decision,comment,kind,
-      COALESCE(game_round.map_version,1) AS mapVersion
+    SELECT assignment.round,assignment.prompt,assignment.code,
+      COALESCE(assignment.general_name,'') AS generalName,COALESCE(assignment.hp,'') AS hp,COALESCE(assignment.title,'') AS title,
+      assignment.skill,COALESCE(assignment.explanation,'') AS explanation,COALESCE(assignment.example,'') AS example,
+      score.base,score.spirit,score.decision,score.comment,assignment.kind,
+      COALESCE(game_round.phase,'review') AS phase
     FROM assignment JOIN review_round ON review_round.id=assignment.round
     LEFT JOIN game_round ON game_round.id=assignment.round
     LEFT JOIN score ON score.code=assignment.code AND score.judge=?
-    WHERE review_round.locked=1 AND skill IS NOT NULL ORDER BY assignment.round,cell,assignment.code`,token)};
+    WHERE assignment.skill IS NOT NULL AND assignment.confirmed=1
+    ORDER BY assignment.round DESC,assignment.code`,token)};
   const data=await readBody(request);
   if(route==='manualScores'){
     const {code,scores}=data;
@@ -152,7 +160,7 @@ async function reviewApi(request,env,route){
       statements.push(scoreStatement(sql,judge.token,code,score));
     }
     const results=await db.batch(statements);
-    if(results.some(result=>!result.meta.changes))fail(409,'只能在阅卷阶段录入评分。');
+    if(results.some(result=>!result.meta.changes))fail(409,'当前阶段不可保存或修改评分，或该稿件尚未确认提交。');
     return {};
   }
   if(route==='organizerAddMember')return organizerAddMember(db,data.teamId,data.uid,data.operator);
@@ -194,6 +202,7 @@ async function reviewApi(request,env,route){
     const [result]=await db.batch([
       sql("UPDATE game_round SET phase='review' WHERE id=? AND phase='submission'",round),
       sql("UPDATE review_round SET locked=1 WHERE id=? AND EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='review')",round,round),
+      sql("UPDATE assignment SET confirmed=1 WHERE round=? AND skill IS NOT NULL AND EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='review')",round,round),
     ]);
     if(!result.meta.changes)fail(409,'当前轮尚未开放投稿或已经锁稿。');
     return {};
@@ -204,13 +213,23 @@ async function reviewApi(request,env,route){
     if(current)reconcileRoundTasks(db,current);
     const kind=data.kind??'normal';
     if(!['normal','switch'].includes(kind))fail(400,'请选择有效的投稿题目。');
-    const content=['skill','explanation','example'].map(key=>checkedText(data[key],20000));
+    const rawGeneralName=typeof data.generalName==='string'?data.generalName.trim():'';
+    const rawHp=typeof data.hp==='string'?data.hp.trim():'';
+    const rawSkill=typeof data.skill==='string'?data.skill.trim():'';
+    if(!rawGeneralName||!rawHp||!rawSkill)fail(400,'请完整填写武将名、血量与技能描述。');
+    if(rawGeneralName.length>60||rawHp.length>30||rawSkill.length>20000)fail(400,'请检查文字字段是否超长。');
+    const title=typeof data.title==='string'?data.title.trim():'';
+    if(title.length>60)fail(400,'称号最多 60 字。');
+    const existing=sql('SELECT skill,confirmed FROM assignment WHERE player=? AND round=? AND kind=?',token,round,kind).first();
+    if(!existing)fail(409,'该轮尚未分配题目。');
+    if(existing.confirmed)fail(409,'稿件已确认提交，无法修改。');
     const isReissued=sql('SELECT 1 FROM question_revision WHERE round=? AND player=? AND kind=? LIMIT 1',round,token,kind).first();
     if(isReissued&&!sql('SELECT 1 FROM assignment WHERE player=? AND round=? AND kind=? AND prompt=?',token,round,kind,typeof data.prompt==='string'?data.prompt:null).first())
       fail(409,'你的题目已更换，请刷新题目后重新投稿。');
-    const result=await sql(`UPDATE assignment SET skill=?,explanation=?,example=? WHERE player=? AND round=? AND kind=?
-      AND EXISTS (SELECT 1 FROM review_round WHERE id=? AND locked=0)`,...content,token,round,kind,round).run();
-    if(!result.meta.changes)fail(409,'该轮尚未分配或已经锁稿。');
+    const result=await sql(`UPDATE assignment SET general_name=?,hp=?,title=?,skill=?,explanation='',example='',confirmed=1
+      WHERE player=? AND round=? AND kind=? AND confirmed=0
+      AND EXISTS (SELECT 1 FROM review_round WHERE id=? AND locked=0)`,rawGeneralName,rawHp,title,rawSkill,token,round,kind,round).run();
+    if(!result.meta.changes)fail(409,'该轮已锁稿或稿件已确认提交，无法修改。');
     const game=sql('SELECT match_id FROM game_round WHERE id=?',round).first();
     if(game)await advanceCompletedMatch(db,game.match_id);
     return {};
@@ -218,7 +237,7 @@ async function reviewApi(request,env,route){
   const gradingRound=sql('SELECT g.* FROM assignment a JOIN game_round g ON g.id=a.round WHERE a.code=?',data.code??null).first();
   if(gradingRound&&!reconcileRoundTasks(db,gradingRound))fail(409,questionRevisionShortage);
   const result=await scoreStatement(sql,token,data.code,data).run();
-  if(!result.meta.changes)fail(409,'只能在阅卷阶段保存有效作品的评分。');
+  if(!result.meta.changes)fail(409,'当前阶段不可保存或修改评分，或该稿件尚未确认提交。');
   return {};
 }
 function scoreStatement(sql,token,code,data){
@@ -230,7 +249,7 @@ function scoreStatement(sql,token,code,data){
   if(decision==='qualified'&&(!Number.isFinite(base)||base<0||base>10||!Number.isFinite(spirit)||spirit< -2||spirit>2))fail(400,'请检查基础分和豪意值。');
   return sql(`INSERT INTO score(judge,code,base,spirit,decision,comment)
     SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM assignment JOIN game_round ON game_round.id=assignment.round
-      WHERE assignment.code=? AND game_round.phase='review' AND assignment.skill IS NOT NULL)
+      WHERE assignment.code=? AND game_round.phase IN ('move','submission','review') AND assignment.skill IS NOT NULL AND assignment.confirmed=1)
     ON CONFLICT(judge,code) DO UPDATE SET base=excluded.base,spirit=excluded.spirit,decision=excluded.decision,comment=excluded.comment`,
     token,code,base,spirit,decision,comment,code);
 }
@@ -422,7 +441,7 @@ async function gameApi(request,db,route,account,token){
       const {results:matches}=await db.prepare('SELECT match_id AS id,COUNT(*) AS players,COUNT(DISTINCT team_id) AS teams FROM game_player GROUP BY match_id ORDER BY match_id').bind().all();
       const {results:boardPlayers}=await db.prepare(`SELECT p.team_id AS team,p.team_name AS teamName,COALESCE(r.nickname,a.name) AS nickname,
         r.operator,p.cell,m.cell AS planned,p.cash,
-        (SELECT json_group_array(json_object('kind',a.kind,'cell',a.cell,'prompt',a.prompt,'code',a.code,'submitted',a.skill IS NOT NULL,'rarity',COALESCE(a.rarity,(SELECT q.rarity FROM game_question q WHERE q.round=a.round AND q.cell=a.cell)),'reward',a.reward))
+        (SELECT json_group_array(json_object('kind',a.kind,'cell',a.cell,'prompt',a.prompt,'code',a.code,'submitted',a.skill IS NOT NULL,'confirmed',a.confirmed,'rarity',COALESCE(a.rarity,(SELECT q.rarity FROM game_question q WHERE q.round=a.round AND q.cell=a.cell)),'reward',a.reward))
           FROM assignment a WHERE a.player=p.token AND a.round=?) AS tasks,
         CASE WHEN p.withdrawn_round IS NOT NULL THEN 'withdrawn' WHEN p.eliminated_round IS NOT NULL THEN 'eliminated'
           WHEN p.down_round IS NOT NULL THEN 'downed' ELSE 'active' END AS status
@@ -438,7 +457,7 @@ async function gameApi(request,db,route,account,token){
     const {results:questions}=phase==='move'&&!moveLocked?{results:[]}:await db.prepare(`SELECT a.kind,a.prompt,COALESCE(a.rarity,q.rarity) AS rarity,a.kind='normal' AND a.reward IS NOT NULL AS firstTask,
       COALESCE(a.reward,${rarityCash},q.cash) AS cash FROM assignment a LEFT JOIN game_question q
       ON a.round=q.round AND a.cell=q.cell AND a.kind='normal' WHERE a.player=? AND a.round=? ORDER BY a.kind`).bind(token,state.round).all();
-    const {results:revisions}=db.prepare('SELECT kind,prompt,skill,explanation,example FROM question_revision WHERE round=? AND player=? ORDER BY replaced_at').bind(state.round,token).all();
+    const {results:revisions}=db.prepare("SELECT kind,prompt,COALESCE(general_name,'') AS generalName,COALESCE(hp,'') AS hp,COALESCE(title,'') AS title,skill,explanation,example FROM question_revision WHERE round=? AND player=? ORDER BY replaced_at").bind(state.round,token).all();
     const previousTasks=Object.fromEntries(revisions.map(({kind,...task})=>[kind,task]));
     return {...state,previousTasks,previousTask:previousTasks.normal??null,...await actionStatus(db,current,player),...await playerRecords(db,player,phase,state.round),canDrop:Boolean(canDrop),enrolled:true,teamName:player.team_name,combat:['settled','finished'].includes(phase)?await db.prepare('SELECT team_id AS team,representative FROM game_cell_result WHERE round=? AND cell=?').bind(state.round,player.cell).first():null,cell:player.cell,cash:player.cash,teamCash:team.cash,planned:move?.cell??null,firstMove:Boolean(firstMove),moveLocked,
       withdrawn:Boolean(player.withdrawn_round),downed:Boolean(player.down_round&&!player.eliminated_round),eliminated:Boolean(player.eliminated_round), allowed:phase==='move'&&!current.draw_error?moves():[],questions,
@@ -674,7 +693,7 @@ async function settleGame(db,current){
 
 function hasPendingGrades(db,round){
   const count=db.prepare("SELECT COUNT(*) AS count FROM account WHERE role='judge'").bind().first().count;
-  return Boolean(db.prepare(`SELECT 1 FROM assignment a WHERE a.round=? AND a.skill IS NOT NULL
+  return Boolean(db.prepare(`SELECT 1 FROM assignment a WHERE a.round=? AND a.skill IS NOT NULL AND a.confirmed=1
     AND (SELECT COUNT(*) FROM score s WHERE s.code=a.code)<? LIMIT 1`).bind(round,Math.max(1,count)).first());
 }
 
@@ -715,7 +734,9 @@ async function runAutomaticRound(db,match){
   }
   if(round.phase==='submission'&&allMoved()){
     db.transaction(()=>{
-      if(sql("SELECT 1 FROM assignment WHERE round=? AND skill IS NULL LIMIT 1",id).first())return;
+      if(sql(`SELECT 1 FROM assignment a JOIN game_player p ON p.token=a.player
+        WHERE a.round=? AND p.withdrawn_round IS NULL AND p.down_round IS NULL AND p.eliminated_round IS NULL
+        AND (a.skill IS NULL OR a.confirmed=0) LIMIT 1`,id).first())return;
       if(activePlayers().some(player=>switchCells.includes(player.cell)&&
         !sql('SELECT 1 FROM switch_pull WHERE match_id=? AND cell=?',match,player.cell).first()))return;
       const changed=sql("UPDATE game_round SET phase='review' WHERE id=? AND phase='submission'",id).run().meta.changes;
@@ -881,14 +902,14 @@ function reconcileRoundTasks(db,current){
     for(const {task,question} of changes){
       const reward=task.first_task||task.kind==='switch'?question.cash:null;
       if(task.prompt!==question.prompt){
-        sql(`INSERT INTO question_revision(old_code,player,round,kind,prompt,skill,explanation,example,scores,heart,replaced_at)
-          VALUES (?,?,?,?,?,?,?,?,(SELECT json_group_array(json_object('judge',judge,'base',base,'spirit',spirit,'decision',decision,'comment',comment))
+        sql(`INSERT INTO question_revision(old_code,player,round,kind,prompt,general_name,hp,title,skill,explanation,example,scores,heart,replaced_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,(SELECT json_group_array(json_object('judge',judge,'base',base,'spirit',spirit,'decision',decision,'comment',comment))
           FROM score WHERE code=?),EXISTS(SELECT 1 FROM game_heart_entry WHERE code=?),?)`,
-          task.code,task.player,id,task.kind,task.prompt,task.skill,task.explanation,task.example,task.code,task.code,Date.now()).run();
+          task.code,task.player,id,task.kind,task.prompt,task.general_name,task.hp,task.title,task.skill,task.explanation,task.example,task.code,task.code,Date.now()).run();
         sql('DELETE FROM score WHERE code=?',task.code).run();
         sql('DELETE FROM game_heart_entry WHERE code=?',task.code).run();
         sql(`UPDATE assignment SET code='V-'||lower(hex(randomblob(10))),prompt=?,rarity=?,reward=?,
-          skill=NULL,explanation=NULL,example=NULL WHERE code=?`,question.prompt,question.rarity,reward,task.code).run();
+          general_name=NULL,hp=NULL,title=NULL,skill=NULL,explanation=NULL,example=NULL,confirmed=0 WHERE code=?`,question.prompt,question.rarity,reward,task.code).run();
       }else{
         sql('UPDATE assignment SET rarity=?,reward=? WHERE code=?',question.rarity,reward,task.code).run();
       }

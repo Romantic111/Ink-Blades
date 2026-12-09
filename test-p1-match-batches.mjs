@@ -118,8 +118,29 @@ assert.equal(locked.questions[0].firstTask,1);
 db.prepare("UPDATE assignment SET skill='测试',explanation='测试',example='测试' WHERE code=?").run(other.code);
 assert.deepEqual(locked.allowed,[]);
 await request('/review/api/gameMove',{cookie:player,data:{cell:first.cell,round:first.round},status:409});
-const design={round:first.round,kind:'normal',skill:'即时投稿技能',explanation:'说明',example:'示例'};
+const judgeAccount={qq:'22345678',password:'judge-password-88',nickname:'测试评委甲'};
+const judgeCookie=(await request(p+'register',{data:judgeAccount})).set.split(';')[0];
+await request(p+'grant-judge',{cookie:organizer,data:{qq:judgeAccount.qq}});
+const design={round:first.round,kind:'normal',generalName:'界测试',hp:'4',title:'智勇',skill:'即时投稿技能'};
 await request('/review/api/submit',{cookie:player,data:design});
+// 确认提交后不可再次修改（即使未锁稿）
+await request('/review/api/submit',{cookie:player,data:{...design,skill:'尝试修改'},status:409});
+// 未锁稿时已确认稿件直接进入评委后台，且隐去格位字段；未确认旧稿不进入评委后台
+const judgeBeforeLock=(await request('/review/api/review',{cookie:judgeCookie})).json.entries;
+const captainJudgeItem=judgeBeforeLock.find(entry=>entry.generalName==='界测试'&&entry.skill===design.skill);
+assert(captainJudgeItem,'已确认投稿应立即出现在评委后台');
+assert.equal(captainJudgeItem.hp,'4');
+assert.equal(captainJudgeItem.title,'智勇');
+assert.equal('cell' in captainJudgeItem,false,'评委后台不应暴露格位');
+assert.equal(judgeBeforeLock.some(entry=>entry.code===other.code),false,'未确认旧稿不应出现在评委后台');
+// 未确认旧稿不可被评分；已确认稿件在未锁稿阶段即可由评委直接打分
+await request('/review/api/score',{cookie:judgeCookie,data:{code:other.code,decision:'qualified',base:8,spirit:0,comment:''},status:409});
+await request('/review/api/score',{cookie:judgeCookie,data:{code:captainJudgeItem.code,decision:'qualified',base:10,spirit:0,comment:'结构清晰'}});
+// 未确认旧稿保留一次修改机会，未确认前即使全员已选格也不提前自动锁稿
+db.prepare('UPDATE game_round SET deadline=0 WHERE id=?').run(first.round);
+const afterMove=await playerState();
+assert.equal(afterMove.phase,'submission');
+assert.equal(afterMove.questions[0].prompt,captainJudgeItem.prompt);
 // 不同选手已有的同题投稿保持有效。
 const previousCode=other.code;
 db.prepare("UPDATE game_player SET priority=-1 WHERE token='captain'").run();
@@ -130,24 +151,20 @@ const host=(await request('/review/api/gameStatus?match=5',{cookie:organizer})).
 const task=host.boardPlayers.find(p=>p.nickname==='队长甲').tasks[0];
 assert.equal(task.prompt,locked.questions[0].prompt);
 assert.equal(task.submitted,1);
+assert.equal(task.confirmed,1);
 assert.equal(db.prepare('SELECT COUNT(*) AS count FROM question_revision WHERE old_code=?').get(previousCode).count,0);
 assert.equal(db.prepare('SELECT prompt FROM assignment WHERE code=?').get(previousCode).prompt,task.prompt);
 const details='/review/api/submissionDetails?code='+encodeURIComponent(task.code);
 assert.equal((await request(details,{cookie:organizer})).json.submission.skill,design.skill);
+assert.equal((await request(details,{cookie:organizer})).json.submission.generalName,design.generalName);
 await request(details,{cookie:player,status:403});
-db.prepare('UPDATE game_round SET deadline=0 WHERE id=?').run(first.round);
-const afterMove=await playerState();
-assert.equal(afterMove.phase,'submission');
-assert.equal(afterMove.questions[0].prompt,task.prompt);
-assert.equal((await request(details,{cookie:organizer})).json.submission.skill,design.skill);
 // 该场其余选手退出后，应独立推进，其他场次继续等待选格。
 db.prepare("UPDATE game_player SET withdrawn_round=? WHERE match_id=5 AND token<>'captain'").run(first.round);
 const review=await playerState();
 assert.equal(review.phase,'review');
 await request('/review/api/submit',{cookie:player,data:design,status:409});
-db.prepare("INSERT INTO account VALUES('judge','judge','测试评委')").run();
-db.prepare("INSERT INTO score VALUES('judge',?,10,0,'qualified','')").run(task.code);
-db.prepare("INSERT INTO score VALUES('judge',?,NULL,NULL,'disqualified','测试未通过')").run(other.code);
+db.prepare("UPDATE assignment SET confirmed=1 WHERE code=?").run(other.code);
+await request('/review/api/score',{cookie:judgeCookie,data:{code:other.code,decision:'disqualified',base:0,spirit:0,comment:'测试未通过'}});
 assert.equal((await playerState()).phase,'review');
 db.prepare('UPDATE game_round_automation SET ready_at=? WHERE round=?').run(Date.now()-301_000,first.round);
 const nextRound=await playerState();
@@ -168,14 +185,15 @@ const reviewPlayers=db.prepare('SELECT token,cell FROM game_player WHERE match_i
 db.exec('BEGIN IMMEDIATE');
 db.prepare("UPDATE game_round SET phase='review' WHERE id=1").run();
 db.prepare('UPDATE review_round SET locked=1 WHERE id=1').run();
+const judgeToken=db.prepare("SELECT token FROM account WHERE role='judge' LIMIT 1").get().token;
 for(const [index,participant] of reviewPlayers.entries()){
   db.prepare('INSERT INTO game_move VALUES(1,?,?)').run(participant.token,participant.cell);
-  db.prepare("INSERT INTO assignment(player,round,cell,prompt,code,skill,explanation,example,rarity,reward) VALUES(?,1,?,'旧版重复题',?,'旧稿','说明','示例','紫',5)")
+  db.prepare("INSERT INTO assignment(player,round,cell,prompt,code,skill,explanation,example,rarity,reward,confirmed) VALUES(?,1,?,'旧版重复题',?,'旧稿','说明','示例','紫',5,1)")
     .run(participant.token,participant.cell,'old-review-'+index);
-  db.prepare("INSERT INTO score VALUES('judge',?,6,0,'qualified','')").run('old-review-'+index);
+  db.prepare("INSERT INTO score VALUES(?,?,6,0,'qualified','')").run(judgeToken,'old-review-'+index);
 }
-db.prepare("INSERT INTO assignment(player,round,cell,prompt,code,kind,skill,explanation,example,rarity,reward) VALUES(?,1,?,'旧版重复题','same-player-switch','switch','旧稿','说明','示例','紫',5)").run(reviewPlayers[0].token,reviewPlayers[0].cell);
-db.prepare("INSERT INTO score VALUES('judge','same-player-switch',6,0,'qualified','')").run();
+db.prepare("INSERT INTO assignment(player,round,cell,prompt,code,kind,skill,explanation,example,rarity,reward,confirmed) VALUES(?,1,?,'旧版重复题','same-player-switch','switch','旧稿','说明','示例','紫',5,1)").run(reviewPlayers[0].token,reviewPlayers[0].cell);
+db.prepare("INSERT INTO score VALUES(?,'same-player-switch',6,0,'qualified','')").run(judgeToken);
 db.exec('COMMIT');
 const reopened=(await request('/review/api/gameStatus?match=1',{cookie:organizer})).json;
 assert.equal(reopened.phase,'submission');

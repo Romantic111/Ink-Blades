@@ -35,12 +35,14 @@ const statusMessage = ref('');
 const errorText = ref('');
 
 const selectedTaskKind = ref<string>('normal');
-const drafts = new Map<string, { skill: string; explanation: string; example: string }>();
+const drafts = new Map<string, { generalName: string; hp: string; title: string; skill: string }>();
 const workForm = reactive({
+  generalName: '',
+  hp: '',
+  title: '',
   skill: '',
-  explanation: '',
-  example: '',
 });
+const confirmSubmitOpen = ref(false);
 
 const recordTab = ref<'scores' | 'ledger' | 'appeals'>('scores');
 const appealForm = reactive({
@@ -109,6 +111,17 @@ const questions = computed(() => state.value?.questions ?? []);
 const currentQuestion = computed(
   () => questions.value.find((q) => q.kind === selectedTaskKind.value) ?? questions.value[0] ?? null
 );
+const currentAssignment = computed(() => {
+  const s = state.value;
+  const q = currentQuestion.value;
+  if (!s || !q) return null;
+  return assignments.value.find((a) => a.round === s.round && a.kind === q.kind) ?? null;
+});
+const isConfirmed = computed(() => Boolean(currentAssignment.value?.confirmed));
+const hasLegacyUnconfirmed = computed(
+  () => Boolean(currentAssignment.value?.skill && !currentAssignment.value?.confirmed)
+);
+const canEditCurrent = computed(() => canSubmit.value && !isConfirmed.value);
 const previousQuestion = computed(() => {
   const kind = currentQuestion.value?.kind;
   return kind ? state.value?.previousTasks?.[kind] ?? (kind === 'normal' ? state.value?.previousTask : null) : null;
@@ -150,6 +163,7 @@ async function syncSubmissionForm(force = false): Promise<void> {
   const key = `${s.round}:${q.kind}:${q.prompt}:${s.phase}`;
   if (!force && loadedKey === key) return;
   loadedKey = key;
+  confirmSubmitOpen.value = false;
 
   try {
     const res = await platformApi.getReviewPlayer();
@@ -158,21 +172,23 @@ async function syncSubmissionForm(force = false): Promise<void> {
     // 忽略加载异常
   }
   const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
-  const draft = drafts.get(`${s.round}:${q.kind}:${q.prompt}`);
-  workForm.skill = (canSubmit.value ? draft?.skill : undefined) ?? existing?.skill ?? '';
-  workForm.explanation =
-    (canSubmit.value ? draft?.explanation : undefined) ?? existing?.explanation ?? '';
-  workForm.example = (canSubmit.value ? draft?.example : undefined) ?? existing?.example ?? '';
+  const editable = canSubmit.value && !existing?.confirmed;
+  const draft = editable ? drafts.get(`${s.round}:${q.kind}:${q.prompt}`) : undefined;
+  workForm.generalName = draft?.generalName ?? existing?.generalName ?? '';
+  workForm.hp = draft?.hp ?? existing?.hp ?? '';
+  workForm.title = draft?.title ?? existing?.title ?? '';
+  workForm.skill = draft?.skill ?? existing?.skill ?? '';
 }
 
 function handleDraftInput(): void {
   const s = state.value;
   const q = currentQuestion.value;
-  if (!s || !q || !canSubmit.value) return;
+  if (!s || !q || !canEditCurrent.value) return;
   drafts.set(`${s.round}:${q.kind}:${q.prompt}`, {
+    generalName: workForm.generalName,
+    hp: workForm.hp,
+    title: workForm.title,
     skill: workForm.skill,
-    explanation: workForm.explanation,
-    example: workForm.example,
   });
 }
 
@@ -226,14 +242,23 @@ async function handleSelectMove(cell: string, confirmed = false): Promise<void> 
   }
 }
 
-async function handleSubmitDesign(): Promise<void> {
+function handleSubmitDesign(): void {
   const s = state.value;
   const q = currentQuestion.value;
-  if (!s || !q) return;
-  if (!workForm.skill.trim() || !workForm.explanation.trim() || !workForm.example.trim()) {
-    errorText.value = '请完整填写技能文本、设计说明与设计思路。';
+  if (!s || !q || !canEditCurrent.value) return;
+  errorText.value = '';
+  statusMessage.value = '';
+  if (!workForm.generalName.trim() || !workForm.hp.trim() || !workForm.skill.trim()) {
+    errorText.value = '请完整填写武将名、血量与技能描述。';
     return;
   }
+  confirmSubmitOpen.value = true;
+}
+
+async function executeSubmitDesign(): Promise<void> {
+  const s = state.value;
+  const q = currentQuestion.value;
+  if (!s || !q || !canEditCurrent.value) return;
   busy.value = true;
   errorText.value = '';
   statusMessage.value = '';
@@ -242,13 +267,17 @@ async function handleSubmitDesign(): Promise<void> {
       round: s.round,
       kind: q.kind,
       prompt: q.prompt,
-      skill: workForm.skill,
-      explanation: workForm.explanation,
-      example: workForm.example,
+      generalName: workForm.generalName.trim(),
+      hp: workForm.hp.trim(),
+      title: workForm.title.trim(),
+      skill: workForm.skill.trim(),
     });
+    confirmSubmitOpen.value = false;
+    drafts.delete(`${s.round}:${q.kind}:${q.prompt}`);
     await loadGame(true);
-    statusMessage.value = '作品已提交，锁稿前可随时修改。';
+    statusMessage.value = '作品已确认提交并上传至评委后台，提交后无法修改。';
   } catch (err) {
+    confirmSubmitOpen.value = false;
     errorText.value = err instanceof Error ? err.message : '提交作品失败。';
   } finally {
     busy.value = false;
@@ -618,9 +647,12 @@ onUnmounted(() => {
           <summary class="cursor-pointer text-[length:var(--text-sm)]">题目已更换，请按上方新题重新投稿。查看原题及留存稿件</summary>
           <p class="whitespace-pre-wrap">{{ previousQuestion.prompt }}</p>
           <div v-if="previousQuestion.skill" class="space-y-1 whitespace-pre-wrap text-[length:var(--text-sm)]">
+            <p v-if="previousQuestion.generalName">武将名：{{ previousQuestion.generalName }}</p>
+            <p v-if="previousQuestion.hp">血量：{{ previousQuestion.hp }}</p>
+            <p v-if="previousQuestion.title">称号：{{ previousQuestion.title }}</p>
             <p>{{ previousQuestion.skill }}</p>
-            <p>{{ previousQuestion.explanation }}</p>
-            <p>{{ previousQuestion.example }}</p>
+            <p v-if="previousQuestion.explanation">{{ previousQuestion.explanation }}</p>
+            <p v-if="previousQuestion.example">{{ previousQuestion.example }}</p>
           </div>
         </details>
         <details v-if="state.safes.length" class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
@@ -636,60 +668,116 @@ onUnmounted(() => {
         </details>
 
         <form v-if="currentQuestion" class="space-y-[var(--space-2)]" @submit.prevent="handleSubmitDesign">
+          <div
+            v-if="hasLegacyUnconfirmed"
+            class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-xs)] text-ink-1 space-y-1"
+            data-testid="player-legacy-unconfirmed-banner"
+          >
+            <p class="m-0 font-semibold text-accent">
+              你此前已提交过一版稿件，现保留一次修改与确认机会（暂未上传至评委后台）。
+            </p>
+            <p class="m-0 text-ink-2">
+              请补全并核对以下信息后确认提交；提交后将无法修改并直接上传至评委后台打分。
+            </p>
+            <details
+              v-if="currentAssignment?.explanation || currentAssignment?.example"
+              class="pt-1 text-ink-2"
+            >
+              <summary class="cursor-pointer font-medium text-accent">查看原提交的设计说明与设计思路</summary>
+              <div class="mt-1 space-y-1 whitespace-pre-wrap break-words rounded-[var(--radius-sm)] bg-surface p-2 text-ink-1">
+                <p v-if="currentAssignment?.explanation" class="m-0"><strong>原设计说明：</strong>{{ currentAssignment.explanation }}</p>
+                <p v-if="currentAssignment?.example" class="m-0"><strong>原设计思路：</strong>{{ currentAssignment.example }}</p>
+              </div>
+            </details>
+          </div>
+
+          <div
+            v-else-if="isConfirmed"
+            class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-xs)] font-medium text-accent"
+            data-testid="player-confirmed-banner"
+          >
+            稿件已确认提交，已直接上传至评委后台打分，提交后无法修改。
+          </div>
+
+          <div class="grid gap-[var(--space-2)] sm:grid-cols-2">
+            <label class="block space-y-1">
+              <span class="block text-[length:var(--text-xs)] font-medium text-ink-1">武将名：</span>
+              <input
+                v-model="workForm.generalName"
+                type="text"
+                :disabled="!canEditCurrent"
+                maxlength="60"
+                placeholder="填写武将名..."
+                data-testid="player-work-general-name"
+                class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1 disabled:opacity-70"
+                @input="handleDraftInput"
+              />
+            </label>
+
+            <label class="block space-y-1">
+              <span class="block text-[length:var(--text-xs)] font-medium text-ink-1">血量：</span>
+              <input
+                v-model="workForm.hp"
+                type="text"
+                :disabled="!canEditCurrent"
+                maxlength="30"
+                placeholder="例如：4 或 3/4"
+                data-testid="player-work-hp"
+                class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1 disabled:opacity-70"
+                @input="handleDraftInput"
+              />
+            </label>
+          </div>
+
+          <label class="block space-y-1">
+            <span class="block text-[length:var(--text-xs)] font-medium text-ink-1">称号（选填）：</span>
+            <input
+              v-model="workForm.title"
+              type="text"
+              :disabled="!canEditCurrent"
+              maxlength="60"
+              placeholder="选填，可留空"
+              data-testid="player-work-title"
+              class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1 disabled:opacity-70"
+              @input="handleDraftInput"
+            />
+          </label>
+
           <label class="block space-y-1">
             <span class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
-              <span class="font-medium text-ink-1">技能文本</span>
+              <span class="font-medium text-ink-1">技能描述：</span>
               <span>{{ workForm.skill.length }} 字</span>
             </span>
             <textarea
               v-model="workForm.skill"
-              :readonly="!canSubmit"
-              rows="4"
+              :disabled="!canEditCurrent"
+              rows="6"
               maxlength="20000"
               placeholder="填写武将技能描述..."
-              class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
-              @input="handleDraftInput"
-            />
-          </label>
-
-          <label class="block space-y-1">
-            <span class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
-              <span class="font-medium text-ink-1">设计说明</span>
-              <span>{{ workForm.explanation.length }} 字</span>
-            </span>
-            <textarea
-              v-model="workForm.explanation"
-              :readonly="!canSubmit"
-              rows="3"
-              maxlength="20000"
-              placeholder="解释结算细节、边界情况与配合..."
-              class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
-              @input="handleDraftInput"
-            />
-          </label>
-
-          <label class="block space-y-1">
-            <span class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
-              <span class="font-medium text-ink-1">设计思路</span>
-              <span>{{ workForm.example.length }} 字</span>
-            </span>
-            <textarea
-              v-model="workForm.example"
-              :readonly="!canSubmit"
-              rows="3"
-              maxlength="20000"
-              placeholder="阐述契合题意的思路与强度预期..."
-              class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
+              data-testid="player-work-skill"
+              class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1 disabled:opacity-70"
               @input="handleDraftInput"
             />
           </label>
 
           <div class="flex flex-wrap items-center gap-2">
-            <AppButton type="submit" size="sm" :disabled="!canSubmit" :loading="busy">
-              提交 / 更新作品
+            <AppButton
+              type="submit"
+              size="sm"
+              :disabled="!canEditCurrent"
+              :loading="busy"
+              data-testid="player-submit-work-btn"
+            >
+              {{ isConfirmed ? '已提交（无法修改）' : hasLegacyUnconfirmed ? '修改并确认提交' : '提交作品' }}
             </AppButton>
             <span class="text-[length:var(--text-xs)] text-ink-3">
-              {{ canSubmit ? '草稿会自动保存，锁稿前随时能改。' : '本轮已锁稿，当前仅供查看。' }}
+              {{
+                isConfirmed
+                  ? '已提交，不可修改，可直接等待评委打分。'
+                  : canSubmit
+                    ? '未提交前可随时编辑草稿；确认提交后无法修改并直接进入评委后台。'
+                    : '当前轮已锁稿，仅供查看。'
+              }}
             </span>
           </div>
         </form>
@@ -859,5 +947,51 @@ onUnmounted(() => {
         </div>
       </div>
     </section>
+
+    <!-- 提交作品二次确认弹窗 -->
+    <div
+      v-if="confirmSubmitOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-ink-1/60 p-[var(--space-2)]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="player-submit-confirm-title"
+      data-testid="player-submit-confirm-dialog"
+      @click.self="confirmSubmitOpen = false"
+    >
+      <div class="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)] shadow-lg">
+        <h3 id="player-submit-confirm-title" class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">
+          是否确认提交？
+        </h3>
+        <p class="m-0 text-[length:var(--text-sm)] text-accent">
+          提交后无法修改稿件，作品将直接上传至评委后台供评委打分。
+        </p>
+
+        <div class="space-y-1.5 rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] text-[length:var(--text-sm)] text-ink-1">
+          <div><strong class="text-ink-2">武将名：</strong>{{ workForm.generalName.trim() }}</div>
+          <div><strong class="text-ink-2">血量：</strong>{{ workForm.hp.trim() }}</div>
+          <div v-if="workForm.title.trim()"><strong class="text-ink-2">称号：</strong>{{ workForm.title.trim() }}</div>
+          <div>
+            <strong class="text-ink-2">技能描述：</strong>
+            <p class="mt-1 mb-0 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-ink-1">
+              {{ workForm.skill.trim() }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-[var(--space-1)]">
+          <AppButton variant="ghost" size="sm" :disabled="busy" @click="confirmSubmitOpen = false">
+            取消
+          </AppButton>
+          <AppButton
+            size="sm"
+            :loading="busy"
+            data-testid="player-submit-confirm-btn"
+            @click="executeSubmitDesign"
+          >
+            确认提交
+          </AppButton>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

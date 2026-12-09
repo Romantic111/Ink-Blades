@@ -213,7 +213,7 @@ const filteredAssignments = computed(() => {
   const q = assignmentSearch.value.trim().toLowerCase();
   if (!q) return assignments.value;
   return assignments.value.filter((r) =>
-    `${matchLabel(r.round)} ${r.cell} ${r.name} ${r.playerId}`.toLowerCase().includes(q)
+    `${r.name} ${r.prompt} ${r.generalName} ${r.skill}`.toLowerCase().includes(q)
   );
 });
 
@@ -847,7 +847,7 @@ onUnmounted(() => {
         <input
           v-model="assignmentSearch"
           type="search"
-          placeholder="搜索选手 / 格位 / 轮次..."
+          placeholder="搜索选手 / 题目 / 武将名..."
           class="h-9 w-full sm:w-64 rounded-[var(--radius-sm)] border border-line bg-canvas px-3 text-[length:var(--text-sm)] text-ink-1"
         />
         <div class="flex gap-1.5">
@@ -863,30 +863,70 @@ onUnmounted(() => {
         <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
           <thead>
             <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
-              <th class="py-2 pr-3 font-medium">场次与轮次</th>
-              <th class="py-2 pr-3 font-medium">格位</th>
               <th class="py-2 pr-3 font-medium">选手</th>
-              <th class="py-2 pr-3 font-medium">编号</th>
               <th class="py-2 pr-3 font-medium">状态</th>
+              <th class="py-2 pr-3 font-medium">题目与投稿设计</th>
               <th class="py-2 font-medium">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="!filteredAssignments.length">
-              <td colspan="6" class="py-4 text-center text-ink-3">暂无匹配的投稿分配记录。</td>
+              <td colspan="4" class="py-4 text-center text-ink-3">暂无匹配的投稿分配记录。</td>
             </tr>
-            <tr v-for="row in filteredAssignments" :key="row.code" class="border-b border-line/60 last:border-b-0">
-              <td class="py-2 pr-3 text-ink-2">{{ matchLabel(row.round) }}</td>
-              <td class="py-2 pr-3 font-[family-name:var(--font-mono)] text-ink-1">{{ row.cell }}</td>
-              <td class="py-2 pr-3 text-ink-1">{{ row.name }}</td>
-              <td class="py-2 pr-3 text-ink-3 font-[family-name:var(--font-mono)]">#{{ row.playerId }}</td>
-              <td class="py-2 pr-3">
+            <tr v-for="row in filteredAssignments" :key="row.code" class="border-b border-line/60 align-top last:border-b-0">
+              <td class="whitespace-nowrap py-2.5 pr-3 text-ink-1">{{ row.name }}</td>
+              <td class="whitespace-nowrap py-2.5 pr-3">
                 <AppBadge
                   :variant="row.submitted ? 'accent' : 'neutral'"
                   :label="row.submitted ? (row.confirmed === false ? '旧稿待确认' : '已投稿') : '未投稿'"
                 />
               </td>
-              <td class="py-2">
+              <td class="min-w-72 py-2.5 pr-3 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <AppBadge
+                    variant="neutral"
+                    :label="row.kind === 'switch' ? '拉闸题' : row.reward != null ? '首步题' : '格位题'"
+                  />
+                  <AppBadge v-if="row.rarity" variant="accent" :label="`${row.rarity}题`" />
+                </div>
+                <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">
+                  {{ row.prompt || '—' }}
+                </p>
+                <details
+                  v-if="row.submitted"
+                  class="rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 py-1.5 text-[length:var(--text-xs)]"
+                >
+                  <summary class="cursor-pointer font-medium text-accent">
+                    查看投稿设计 · {{ row.generalName || '旧版投稿' }}
+                  </summary>
+                  <div class="mt-1.5 space-y-1 text-ink-1">
+                    <div v-if="row.generalName"><strong class="text-accent">武将名：</strong>{{ row.generalName }}</div>
+                    <div v-if="row.hp"><strong class="text-accent">血量：</strong>{{ row.hp }}</div>
+                    <div v-if="row.title"><strong class="text-accent">称号：</strong>{{ row.title }}</div>
+                    <div>
+                      <strong class="text-accent">技能描述：</strong>
+                      <span class="whitespace-pre-wrap break-words">{{ row.skill }}</span>
+                    </div>
+                    <div v-if="row.faq">
+                      <strong class="text-accent">FAQ：</strong>
+                      <span class="whitespace-pre-wrap break-words">{{ row.faq }}</span>
+                    </div>
+                    <div v-if="row.designIdea">
+                      <strong class="text-accent">设计思路：</strong>
+                      <span class="whitespace-pre-wrap break-words">{{ row.designIdea }}</span>
+                    </div>
+                    <div v-if="row.explanation" class="text-ink-2">
+                      <strong>设计说明（旧版）：</strong>
+                      <span class="whitespace-pre-wrap break-words">{{ row.explanation }}</span>
+                    </div>
+                    <div v-if="row.example" class="text-ink-2">
+                      <strong>设计思路（旧版）：</strong>
+                      <span class="whitespace-pre-wrap break-words">{{ row.example }}</span>
+                    </div>
+                  </div>
+                </details>
+              </td>
+              <td class="whitespace-nowrap py-2.5">
                 <AppButton v-if="row.submitted" variant="secondary" size="sm" @click="openScoreEditor(row.code)">
                   录入 / 查看评分
                 </AppButton>
@@ -1081,6 +1121,8 @@ onUnmounted(() => {
             <div v-if="editorDetail.submission.hp"><strong class="text-accent">血量：</strong><span class="text-ink-1">{{ editorDetail.submission.hp }}</span></div>
             <div v-if="editorDetail.submission.title"><strong class="text-accent">称号：</strong><span class="text-ink-1">{{ editorDetail.submission.title }}</span></div>
             <div><strong class="text-accent">技能描述：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.skill }}</span></div>
+            <div v-if="editorDetail.submission.faq"><strong class="text-accent">FAQ：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.faq }}</span></div>
+            <div v-if="editorDetail.submission.designIdea"><strong class="text-accent">设计思路：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.designIdea }}</span></div>
             <div v-if="editorDetail.submission.explanation"><strong class="text-ink-2">设计说明（旧版）：</strong><span class="whitespace-pre-wrap text-ink-2">{{ editorDetail.submission.explanation }}</span></div>
             <div v-if="editorDetail.submission.example"><strong class="text-ink-2">设计思路（旧版）：</strong><span class="whitespace-pre-wrap text-ink-2">{{ editorDetail.submission.example }}</span></div>
           </div>

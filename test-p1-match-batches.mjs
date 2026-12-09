@@ -121,7 +121,10 @@ await request('/review/api/gameMove',{cookie:player,data:{cell:first.cell,round:
 const judgeAccount={qq:'22345678',password:'judge-password-88',nickname:'测试评委甲'};
 const judgeCookie=(await request(p+'register',{data:judgeAccount})).set.split(';')[0];
 await request(p+'grant-judge',{cookie:organizer,data:{qq:judgeAccount.qq}});
-const design={round:first.round,kind:'normal',generalName:'界测试',hp:'4',title:'智勇',skill:'即时投稿技能'};
+const design={round:first.round,kind:'normal',generalName:'界测试',hp:'4',title:'智勇',skill:'即时投稿技能',faq:'不应被写入的FAQ',designIdea:'不应被写入的思路'};
+// 模拟迁移前既有当前轮（extra_fields=0）：本轮不展示也不保存 FAQ 与设计思路
+db.prepare('UPDATE game_round SET extra_fields=0 WHERE id=?').run(first.round);
+assert.equal((await playerState()).extraFields,false);
 await request('/review/api/submit',{cookie:player,data:design});
 // 确认提交后不可再次修改（即使未锁稿）
 await request('/review/api/submit',{cookie:player,data:{...design,skill:'尝试修改'},status:409});
@@ -131,8 +134,14 @@ const captainJudgeItem=judgeBeforeLock.find(entry=>entry.generalName==='界测�
 assert(captainJudgeItem,'已确认投稿应立即出现在评委后台');
 assert.equal(captainJudgeItem.hp,'4');
 assert.equal(captainJudgeItem.title,'智勇');
+assert.equal(captainJudgeItem.faq,'');
+assert.equal(captainJudgeItem.designIdea,'');
 assert.equal('cell' in captainJudgeItem,false,'评委后台不应暴露格位');
 assert.equal(judgeBeforeLock.some(entry=>entry.code===other.code),false,'未确认旧稿不应出现在评委后台');
+// 主办后台列表包含题目与投稿设计详情
+const adminList=(await request('/review/api/admin',{cookie:organizer})).json.assignments;
+const adminRow=adminList.find(r=>r.code===captainJudgeItem.code);
+assert(adminRow&&adminRow.prompt===captainJudgeItem.prompt&&adminRow.generalName==='界测试'&&adminRow.skill===design.skill);
 // 未确认旧稿不可被评分；已确认稿件在未锁稿阶段即可由评委直接打分
 await request('/review/api/score',{cookie:judgeCookie,data:{code:other.code,decision:'qualified',base:8,spirit:0,comment:''},status:409});
 await request('/review/api/score',{cookie:judgeCookie,data:{code:captainJudgeItem.code,decision:'qualified',base:10,spirit:0,comment:'结构清晰'}});
@@ -170,6 +179,7 @@ db.prepare('UPDATE game_round_automation SET ready_at=? WHERE round=?').run(Date
 const nextRound=await playerState();
 assert.equal(nextRound.round,first.round+1);
 assert.equal(nextRound.phase,'move');
+assert.equal(nextRound.extraFields,true,'下轮起应自动启用 FAQ 与设计思路');
 assert(nextRound.ledger.some(row=>row.reason==='首步题级奖励'&&row.delta===locked.questions[0].cash));
 assert.equal(db.prepare('SELECT cash FROM game_player WHERE token=?').get(second).cash,0);
 assert.equal(db.prepare('SELECT MAX(id) AS round FROM game_round WHERE match_id=1').get().round,1);
@@ -234,6 +244,15 @@ const switchQuestion=async round=>{
 };
 db.prepare("UPDATE game_round SET phase='submission' WHERE id=?").run(afterPlain.round);
 const firstSwitch=await switchQuestion(afterPlain.round);
+assert.equal((await playerState()).extraFields,true);
+await request('/review/api/submit',{cookie:player,data:{
+  round:afterPlain.round,kind:'switch',generalName:'界闸点',hp:'3',title:'',skill:'拉闸技能描述',
+  faq:'关于拉闸的FAQ',designIdea:'设计思路阐述',
+}});
+const judgeAfterExtra=(await request('/review/api/review',{cookie:judgeCookie})).json.entries;
+const extraItem=judgeAfterExtra.find(e=>e.round===afterPlain.round&&e.generalName==='界闸点');
+assert(extraItem&&extraItem.faq==='关于拉闸的FAQ'&&extraItem.designIdea==='设计思路阐述');
+assert.equal('cell' in extraItem,false);
 db.prepare("DELETE FROM switch_pull WHERE match_id=5 AND cell='E5'").run();
 db.prepare("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(?,0,'submission',2,5,2)").run(afterPlain.round+1);
 const secondSwitch=await switchQuestion(afterPlain.round+1);

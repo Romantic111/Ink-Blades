@@ -13,6 +13,8 @@ export interface ExportDesignRow {
   hp?: string;
   title?: string;
   skill: string;
+  faq?: string;
+  designIdea?: string;
   explanation: string;
   example: string;
 }
@@ -38,11 +40,13 @@ export function buildDesignsWorkbook(designs: ExportDesignRow[]): Blob {
     'hp',
     'title',
     'skill',
+    'faq',
+    'designIdea',
     'explanation',
     'example',
   ];
   const records: Array<Array<string | number>> = [
-    ['选手 ID', '匿名卷号', '场次', '轮次', '格位', '题目类型', '题目', '武将名', '血量', '称号', '技能描述', '设计说明', '设计思路'],
+    ['选手 ID', '匿名卷号', '场次', '轮次', '格位', '题目类型', '题目', '武将名', '血量', '称号', '技能描述', 'FAQ', '设计思路', '设计说明', '设计思路（旧版）'],
     ...designs.map((row) => keys.map((key) => row[key] ?? '')),
   ];
 
@@ -69,7 +73,7 @@ export function buildDesignsWorkbook(designs: ExportDesignRow[]): Blob {
     '_rels/.rels': `<Relationships xmlns="${packageNs}/relationships"><Relationship Id="rId1" Type="${office}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     'xl/workbook.xml': `<workbook xmlns="${ns}" xmlns:r="${office}"><sheets><sheet name="投稿设计" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${packageNs}/relationships"><Relationship Id="rId1" Type="${office}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
-    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${ns}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="2" width="25" customWidth="1"/><col min="3" max="5" width="9" customWidth="1"/><col min="6" max="10" width="24" customWidth="1"/><col min="11" max="13" width="38" customWidth="1"/></cols><sheetData>${rows}</sheetData><autoFilter ref="A1:M${records.length}"/></worksheet>`,
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${ns}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="2" width="25" customWidth="1"/><col min="3" max="5" width="9" customWidth="1"/><col min="6" max="10" width="24" customWidth="1"/><col min="11" max="15" width="38" customWidth="1"/></cols><sheetData>${rows}</sheetData><autoFilter ref="A1:O${records.length}"/></worksheet>`,
   };
 
   const encode = new TextEncoder();

@@ -831,6 +831,8 @@ export const platformApi = {
     hp: string;
     title?: string;
     skill: string;
+    faq?: string;
+    designIdea?: string;
   }) {
     return apiRequest('/review/api/submit', {
       method: 'POST',

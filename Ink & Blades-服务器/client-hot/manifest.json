@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.34",
+  "uiVersion": "1.0.35",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "66b14541bafc0b0f",
-  "notes": "评委盲审隐藏地图格位、选手武将投稿栏、旧稿保留一次修改确认与直达评委打分",
-  "publishedAt": 1796827904414
+  "hash": "7b05ef47f239d7e6",
+  "notes": "下轮起新增FAQ与设计思路选填项、优化主办投稿与评分及局内查看表格",
+  "publishedAt": 1796829274081
 }

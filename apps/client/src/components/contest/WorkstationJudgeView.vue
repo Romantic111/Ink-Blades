@@ -395,6 +395,26 @@ onUnmounted(() => {
             </p>
           </div>
 
+          <div
+            v-if="activeEntry.faq"
+            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]"
+          >
+            <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-accent">FAQ</div>
+            <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">
+              {{ activeEntry.faq }}
+            </p>
+          </div>
+
+          <div
+            v-if="activeEntry.designIdea"
+            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]"
+          >
+            <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-accent">设计思路</div>
+            <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">
+              {{ activeEntry.designIdea }}
+            </p>
+          </div>
+
           <!-- 兼容历史旧版字段 -->
           <div
             v-if="activeEntry.explanation"

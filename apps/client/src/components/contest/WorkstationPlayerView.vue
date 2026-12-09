@@ -35,12 +35,17 @@ const statusMessage = ref('');
 const errorText = ref('');
 
 const selectedTaskKind = ref<string>('normal');
-const drafts = new Map<string, { generalName: string; hp: string; title: string; skill: string }>();
+const drafts = new Map<
+  string,
+  { generalName: string; hp: string; title: string; skill: string; faq: string; designIdea: string }
+>();
 const workForm = reactive({
   generalName: '',
   hp: '',
   title: '',
   skill: '',
+  faq: '',
+  designIdea: '',
 });
 const confirmSubmitOpen = ref(false);
 
@@ -122,6 +127,7 @@ const hasLegacyUnconfirmed = computed(
   () => Boolean(currentAssignment.value?.skill && !currentAssignment.value?.confirmed)
 );
 const canEditCurrent = computed(() => canSubmit.value && !isConfirmed.value);
+const showExtraFields = computed(() => Boolean(state.value?.extraFields));
 const previousQuestion = computed(() => {
   const kind = currentQuestion.value?.kind;
   return kind ? state.value?.previousTasks?.[kind] ?? (kind === 'normal' ? state.value?.previousTask : null) : null;
@@ -178,6 +184,8 @@ async function syncSubmissionForm(force = false): Promise<void> {
   workForm.hp = draft?.hp ?? existing?.hp ?? '';
   workForm.title = draft?.title ?? existing?.title ?? '';
   workForm.skill = draft?.skill ?? existing?.skill ?? '';
+  workForm.faq = draft?.faq ?? existing?.faq ?? '';
+  workForm.designIdea = draft?.designIdea ?? existing?.designIdea ?? '';
 }
 
 function handleDraftInput(): void {
@@ -189,6 +197,8 @@ function handleDraftInput(): void {
     hp: workForm.hp,
     title: workForm.title,
     skill: workForm.skill,
+    faq: workForm.faq,
+    designIdea: workForm.designIdea,
   });
 }
 
@@ -271,6 +281,12 @@ async function executeSubmitDesign(): Promise<void> {
       hp: workForm.hp.trim(),
       title: workForm.title.trim(),
       skill: workForm.skill.trim(),
+      ...(showExtraFields.value
+        ? {
+            faq: workForm.faq.trim(),
+            designIdea: workForm.designIdea.trim(),
+          }
+        : {}),
     });
     confirmSubmitOpen.value = false;
     drafts.delete(`${s.round}:${q.kind}:${q.prompt}`);
@@ -651,6 +667,8 @@ onUnmounted(() => {
             <p v-if="previousQuestion.hp">血量：{{ previousQuestion.hp }}</p>
             <p v-if="previousQuestion.title">称号：{{ previousQuestion.title }}</p>
             <p>{{ previousQuestion.skill }}</p>
+            <p v-if="previousQuestion.faq">FAQ：{{ previousQuestion.faq }}</p>
+            <p v-if="previousQuestion.designIdea">设计思路：{{ previousQuestion.designIdea }}</p>
             <p v-if="previousQuestion.explanation">{{ previousQuestion.explanation }}</p>
             <p v-if="previousQuestion.example">{{ previousQuestion.example }}</p>
           </div>
@@ -759,6 +777,42 @@ onUnmounted(() => {
               @input="handleDraftInput"
             />
           </label>
+
+          <template v-if="showExtraFields">
+            <label class="block space-y-1">
+              <span class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
+                <span class="font-medium text-ink-1">FAQ（选填）：</span>
+                <span>{{ workForm.faq.length }} 字</span>
+              </span>
+              <textarea
+                v-model="workForm.faq"
+                :disabled="!canEditCurrent"
+                rows="3"
+                maxlength="20000"
+                placeholder="选填，补充常见结算问答或规则澄清..."
+                data-testid="player-work-faq"
+                class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1 disabled:opacity-70"
+                @input="handleDraftInput"
+              />
+            </label>
+
+            <label class="block space-y-1">
+              <span class="flex items-center justify-between text-[length:var(--text-xs)] text-ink-2">
+                <span class="font-medium text-ink-1">设计思路（选填）：</span>
+                <span>{{ workForm.designIdea.length }} 字</span>
+              </span>
+              <textarea
+                v-model="workForm.designIdea"
+                :disabled="!canEditCurrent"
+                rows="3"
+                maxlength="20000"
+                placeholder="选填，阐述契合题意的构思与强度预期..."
+                data-testid="player-work-design-idea"
+                class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1 disabled:opacity-70"
+                @input="handleDraftInput"
+              />
+            </label>
+          </template>
 
           <div class="flex flex-wrap items-center gap-2">
             <AppButton
@@ -974,6 +1028,18 @@ onUnmounted(() => {
             <strong class="text-ink-2">技能描述：</strong>
             <p class="mt-1 mb-0 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-ink-1">
               {{ workForm.skill.trim() }}
+            </p>
+          </div>
+          <div v-if="showExtraFields && workForm.faq.trim()">
+            <strong class="text-ink-2">FAQ：</strong>
+            <p class="mt-1 mb-0 max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-ink-1">
+              {{ workForm.faq.trim() }}
+            </p>
+          </div>
+          <div v-if="showExtraFields && workForm.designIdea.trim()">
+            <strong class="text-ink-2">设计思路：</strong>
+            <p class="mt-1 mb-0 max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-ink-1">
+              {{ workForm.designIdea.trim() }}
             </p>
           </div>
         </div>

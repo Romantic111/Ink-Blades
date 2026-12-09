@@ -143,7 +143,7 @@ async function reviewApi(request,env,route){
   if(route==='player')return {assignments:await rows(`
     SELECT assignment.round,cell,prompt,COALESCE(general_name,'') AS generalName,COALESCE(hp,'') AS hp,COALESCE(title,'') AS title,
       skill,COALESCE(faq,'') AS faq,COALESCE(design_idea,'') AS designIdea,
-      explanation,example,locked,kind,confirmed FROM assignment
+      explanation,example,locked,kind,confirmed,extra_edits AS extraEdits FROM assignment
     JOIN review_round ON review_round.id=assignment.round WHERE player=? ORDER BY assignment.round DESC`,token)};
   if(route==='review')return {entries:await rows(`
     SELECT assignment.round,assignment.prompt,assignment.code,
@@ -213,7 +213,7 @@ async function reviewApi(request,env,route){
     const [result]=await db.batch([
       sql("UPDATE game_round SET phase='review' WHERE id=? AND phase='submission'",round),
       sql("UPDATE review_round SET locked=1 WHERE id=? AND EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='review')",round,round),
-      sql("UPDATE assignment SET confirmed=1 WHERE round=? AND skill IS NOT NULL AND EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='review')",round,round),
+      sql("UPDATE assignment SET confirmed=1,extra_edits=0 WHERE round=? AND skill IS NOT NULL AND EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='review')",round,round),
     ]);
     if(!result.meta.changes)fail(409,'当前轮尚未开放投稿或已经锁稿。');
     return {};
@@ -235,16 +235,27 @@ async function reviewApi(request,env,route){
     const faq=allowExtra&&typeof data.faq==='string'?data.faq.trim():'';
     const designIdea=allowExtra&&typeof data.designIdea==='string'?data.designIdea.trim():'';
     if(faq.length>20000||designIdea.length>20000)fail(400,'请检查文字字段是否超长。');
-    const existing=sql('SELECT skill,confirmed FROM assignment WHERE player=? AND round=? AND kind=?',token,round,kind).first();
+    const existing=sql('SELECT code,skill,confirmed,extra_edits FROM assignment WHERE player=? AND round=? AND kind=?',token,round,kind).first();
     if(!existing)fail(409,'该轮尚未分配题目。');
-    if(existing.confirmed)fail(409,'稿件已确认提交，无法修改。');
+    const usingExtraEdit=Boolean(existing.confirmed);
+    if(usingExtraEdit&&!(existing.extra_edits>0))fail(409,'稿件已确认提交，无法修改。');
     const isReissued=sql('SELECT 1 FROM question_revision WHERE round=? AND player=? AND kind=? LIMIT 1',round,token,kind).first();
     if(isReissued&&!sql('SELECT 1 FROM assignment WHERE player=? AND round=? AND kind=? AND prompt=?',token,round,kind,typeof data.prompt==='string'?data.prompt:null).first())
       fail(409,'你的题目已更换，请刷新题目后重新投稿。');
-    const result=await sql(`UPDATE assignment SET general_name=?,hp=?,title=?,skill=?,faq=?,design_idea=?,explanation='',example='',confirmed=1
-      WHERE player=? AND round=? AND kind=? AND confirmed=0
-      AND EXISTS (SELECT 1 FROM review_round WHERE id=? AND locked=0)`,rawGeneralName,rawHp,title,rawSkill,faq,designIdea,token,round,kind,round).run();
-    if(!result.meta.changes)fail(409,'该轮已锁稿或稿件已确认提交，无法修改。');
+    db.transaction(()=>{
+      if(usingExtraEdit){
+        const result=sql(`UPDATE assignment SET general_name=?,hp=?,title=?,skill=?,faq=?,design_idea=?,explanation='',example='',extra_edits=extra_edits-1
+          WHERE player=? AND round=? AND kind=? AND confirmed=1 AND extra_edits>0
+          AND EXISTS (SELECT 1 FROM review_round WHERE id=? AND locked=0)`,rawGeneralName,rawHp,title,rawSkill,faq,designIdea,token,round,kind,round).run();
+        if(!result.meta.changes)fail(409,'该轮已锁稿或修改机会已用完，无法修改。');
+        sql('DELETE FROM score WHERE code=?',existing.code).run();
+      }else{
+        const result=sql(`UPDATE assignment SET general_name=?,hp=?,title=?,skill=?,faq=?,design_idea=?,explanation='',example='',confirmed=1
+          WHERE player=? AND round=? AND kind=? AND confirmed=0
+          AND EXISTS (SELECT 1 FROM review_round WHERE id=? AND locked=0)`,rawGeneralName,rawHp,title,rawSkill,faq,designIdea,token,round,kind,round).run();
+        if(!result.meta.changes)fail(409,'该轮已锁稿或稿件已确认提交，无法修改。');
+      }
+    });
     const game=sql('SELECT match_id FROM game_round WHERE id=?',round).first();
     if(game)await advanceCompletedMatch(db,game.match_id);
     return {};

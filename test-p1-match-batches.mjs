@@ -145,6 +145,17 @@ assert(adminRow&&adminRow.prompt===captainJudgeItem.prompt&&adminRow.generalName
 // 未确认旧稿不可被评分；已确认稿件在未锁稿阶段即可由评委直接打分
 await request('/review/api/score',{cookie:judgeCookie,data:{code:other.code,decision:'qualified',base:8,spirit:0,comment:''},status:409});
 await request('/review/api/score',{cookie:judgeCookie,data:{code:captainJudgeItem.code,decision:'qualified',base:10,spirit:0,comment:'结构清晰'}});
+// 为已确认选手追加 1 次额外修改机会：可再修改 1 次、旧评分被清理、评委读到新稿，用完后再次提交 409
+db.prepare('UPDATE assignment SET extra_edits=1 WHERE code=?').run(captainJudgeItem.code);
+const playerBeforeExtra=(await request('/review/api/player',{cookie:player})).json.assignments.find(a=>a.round===first.round&&a.kind==='normal');
+assert.equal(playerBeforeExtra.extraEdits,1);
+design.skill='即时投稿技能-修订';
+await request('/review/api/submit',{cookie:player,data:design});
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM score WHERE code=?').get(captainJudgeItem.code).count,0);
+const judgeAfterRevised=(await request('/review/api/review',{cookie:judgeCookie})).json.entries.find(e=>e.code===captainJudgeItem.code);
+assert.equal(judgeAfterRevised.skill,'即时投稿技能-修订');
+await request('/review/api/submit',{cookie:player,data:{...design,skill:'超出次数'},status:409});
+await request('/review/api/score',{cookie:judgeCookie,data:{code:captainJudgeItem.code,decision:'qualified',base:10,spirit:0,comment:'重评合格'}});
 // 未确认旧稿保留一次修改机会，未确认前即使全员已选格也不提前自动锁稿
 db.prepare('UPDATE game_round SET deadline=0 WHERE id=?').run(first.round);
 const afterMove=await playerState();

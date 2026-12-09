@@ -775,6 +775,7 @@ export const playerAssignmentSchema = z.object({
   locked: boolFlagSchema.default(false),
   kind: z.string().default('normal'),
   confirmed: boolFlagSchema.default(false),
+  extraEdits: z.number().default(0),
 });
 export type PlayerAssignment = z.infer<typeof playerAssignmentSchema>;
 

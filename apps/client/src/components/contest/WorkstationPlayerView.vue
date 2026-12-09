@@ -123,10 +123,11 @@ const currentAssignment = computed(() => {
   return assignments.value.find((a) => a.round === s.round && a.kind === q.kind) ?? null;
 });
 const isConfirmed = computed(() => Boolean(currentAssignment.value?.confirmed));
+const extraEdits = computed(() => currentAssignment.value?.extraEdits ?? 0);
 const hasLegacyUnconfirmed = computed(
   () => Boolean(currentAssignment.value?.skill && !currentAssignment.value?.confirmed)
 );
-const canEditCurrent = computed(() => canSubmit.value && !isConfirmed.value);
+const canEditCurrent = computed(() => canSubmit.value && (!isConfirmed.value || extraEdits.value > 0));
 const showExtraFields = computed(() => Boolean(state.value?.extraFields));
 const previousQuestion = computed(() => {
   const kind = currentQuestion.value?.kind;
@@ -178,7 +179,7 @@ async function syncSubmissionForm(force = false): Promise<void> {
     // 忽略加载异常
   }
   const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
-  const editable = canSubmit.value && !existing?.confirmed;
+  const editable = canSubmit.value && (!existing?.confirmed || (existing?.extraEdits ?? 0) > 0);
   const draft = editable ? drafts.get(`${s.round}:${q.kind}:${q.prompt}`) : undefined;
   workForm.generalName = draft?.generalName ?? existing?.generalName ?? '';
   workForm.hp = draft?.hp ?? existing?.hp ?? '';
@@ -695,7 +696,7 @@ onUnmounted(() => {
               你此前已提交过一版稿件，现保留一次修改与确认机会（暂未上传至评委后台）。
             </p>
             <p class="m-0 text-ink-2">
-              请补全并核对以下信息后确认提交；提交后将无法修改并直接上传至评委后台打分。
+              请补全并核对以下信息后确认提交；{{ extraEdits > 0 ? `确认提交后还将保有 ${extraEdits} 次额外修改机会。` : '提交后将无法修改并直接上传至评委后台打分。' }}
             </p>
             <details
               v-if="currentAssignment?.explanation || currentAssignment?.example"
@@ -707,6 +708,14 @@ onUnmounted(() => {
                 <p v-if="currentAssignment?.example" class="m-0"><strong>原设计思路：</strong>{{ currentAssignment.example }}</p>
               </div>
             </details>
+          </div>
+
+          <div
+            v-else-if="isConfirmed && extraEdits > 0"
+            class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-xs)] font-medium text-accent"
+            data-testid="player-extra-edits-banner"
+          >
+            稿件已确认提交并上传至评委后台；主办已额外开放 {{ extraEdits }} 次修改机会，修改确认后将覆盖更新并重新进入评委待评。
           </div>
 
           <div
@@ -822,12 +831,22 @@ onUnmounted(() => {
               :loading="busy"
               data-testid="player-submit-work-btn"
             >
-              {{ isConfirmed ? '已提交（无法修改）' : hasLegacyUnconfirmed ? '修改并确认提交' : '提交作品' }}
+              {{
+                isConfirmed
+                  ? extraEdits > 0
+                    ? `修改并重新确认提交（剩 ${extraEdits} 次）`
+                    : '已提交（无法修改）'
+                  : hasLegacyUnconfirmed
+                    ? '修改并确认提交'
+                    : '提交作品'
+              }}
             </AppButton>
             <span class="text-[length:var(--text-xs)] text-ink-3">
               {{
                 isConfirmed
-                  ? '已提交，不可修改，可直接等待评委打分。'
+                  ? extraEdits > 0
+                    ? `还剩 ${extraEdits} 次额外修改机会，重新确认后将覆盖原稿并清理旧评分。`
+                    : '已提交，不可修改，可直接等待评委打分。'
                   : canSubmit
                     ? '未提交前可随时编辑草稿；确认提交后无法修改并直接进入评委后台。'
                     : '当前轮已锁稿，仅供查看。'
@@ -1017,7 +1036,15 @@ onUnmounted(() => {
           是否确认提交？
         </h3>
         <p class="m-0 text-[length:var(--text-sm)] text-accent">
-          提交后无法修改稿件，作品将直接上传至评委后台供评委打分。
+          {{
+            isConfirmed
+              ? extraEdits > 1
+                ? `确认后将消耗 1 次额外修改机会（剩余 ${extraEdits - 1} 次），新稿将覆盖原稿并清理旧评分，供评委重新打分。`
+                : '这是最后一次额外修改机会，确认后将覆盖原稿、清理旧评分并锁定（不可再修改），供评委重新打分。'
+              : extraEdits > 0
+                ? `确认后将直接上传至评委后台供评委打分（确认后仍保留 ${extraEdits} 次额外修改机会）。`
+                : '提交后无法修改稿件，作品将直接上传至评委后台供评委打分。'
+          }}
         </p>
 
         <div class="space-y-1.5 rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] text-[length:var(--text-sm)] text-ink-1">

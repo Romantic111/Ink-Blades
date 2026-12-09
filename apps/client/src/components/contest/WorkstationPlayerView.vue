@@ -33,6 +33,7 @@ const clockText = ref('—');
 const busy = ref(false);
 const statusMessage = ref('');
 const errorText = ref('');
+const loadingSubmission = ref(false);
 
 const selectedTaskKind = ref<string>('normal');
 const drafts = new Map<
@@ -58,7 +59,8 @@ const appealForm = reactive({
 
 const confirmAction = ref<null | { type: 'switch' | 'drop' | 'withdraw' | 'rescue'; targetId?: number }>(null);
 
-let pollPending = false;
+let pendingLoad: Promise<void> | null = null;
+let submissionLoadId = 0;
 let clockTimer: ReturnType<typeof setInterval> | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let loadedKey = '';
@@ -127,7 +129,7 @@ const extraEdits = computed(() => currentAssignment.value?.extraEdits ?? 0);
 const hasLegacyUnconfirmed = computed(
   () => Boolean(currentAssignment.value?.skill && !currentAssignment.value?.confirmed)
 );
-const canEditCurrent = computed(() => canSubmit.value && (!isConfirmed.value || extraEdits.value > 0));
+const canEditCurrent = computed(() => !loadingSubmission.value && canSubmit.value && (!isConfirmed.value || extraEdits.value > 0));
 const showExtraFields = computed(() => Boolean(state.value?.extraFields));
 const previousQuestion = computed(() => {
   const kind = currentQuestion.value?.kind;
@@ -171,13 +173,19 @@ async function syncSubmissionForm(force = false): Promise<void> {
   if (!force && loadedKey === key) return;
   loadedKey = key;
   confirmSubmitOpen.value = false;
+  const loadId = ++submissionLoadId;
+  loadingSubmission.value = true;
 
   try {
     const res = await platformApi.getReviewPlayer();
+    if (loadId !== submissionLoadId) return;
     assignments.value = res.assignments;
   } catch {
     // 忽略加载异常
+  } finally {
+    if (loadId === submissionLoadId) loadingSubmission.value = false;
   }
+  if (loadId !== submissionLoadId || state.value?.round !== s.round || currentQuestion.value?.kind !== q.kind || currentQuestion.value?.prompt !== q.prompt) return;
   const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
   const editable = canSubmit.value && (!existing?.confirmed || (existing?.extraEdits ?? 0) > 0);
   const draft = editable ? drafts.get(`${s.round}:${q.kind}:${q.prompt}`) : undefined;
@@ -204,8 +212,13 @@ function handleDraftInput(): void {
 }
 
 async function loadGame(reloadForm = false): Promise<void> {
-  if (pollPending) return;
-  pollPending = true;
+  if (!reloadForm && pendingLoad) return;
+  while (pendingLoad) await pendingLoad;
+  pendingLoad = refreshGame(reloadForm).finally(() => { pendingLoad = null; });
+  await pendingLoad;
+}
+
+async function refreshGame(reloadForm: boolean): Promise<void> {
   try {
     const prev = state.value;
     const next = await platformApi.getReviewGameStatus();
@@ -228,8 +241,6 @@ async function loadGame(reloadForm = false): Promise<void> {
     if (reloadForm) {
       errorText.value = err instanceof Error ? err.message : '加载选手战局状态失败。';
     }
-  } finally {
-    pollPending = false;
   }
 }
 
@@ -269,7 +280,7 @@ function handleSubmitDesign(): void {
 async function executeSubmitDesign(): Promise<void> {
   const s = state.value;
   const q = currentQuestion.value;
-  if (!s || !q || !canEditCurrent.value) return;
+  if (busy.value || !s || !q || !canEditCurrent.value) return;
   busy.value = true;
   errorText.value = '';
   statusMessage.value = '';
@@ -292,7 +303,7 @@ async function executeSubmitDesign(): Promise<void> {
     confirmSubmitOpen.value = false;
     drafts.delete(`${s.round}:${q.kind}:${q.prompt}`);
     await loadGame(true);
-    statusMessage.value = '作品已确认提交并上传至评委后台，提交后无法修改。';
+    statusMessage.value = '作品已确认提交并上传至评委后台。';
   } catch (err) {
     confirmSubmitOpen.value = false;
     errorText.value = err instanceof Error ? err.message : '提交作品失败。';
@@ -360,7 +371,7 @@ onMounted(() => {
   void loadGame(true);
   clockTimer = setInterval(updateClock, 250);
   pollTimer = setInterval(() => {
-    if (typeof document !== 'undefined' && !document.hidden) {
+    if (typeof document !== 'undefined' && !document.hidden && !busy.value) {
       void loadGame(false);
     }
   }, 2500);

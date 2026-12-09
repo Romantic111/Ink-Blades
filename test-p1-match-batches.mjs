@@ -5,6 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 const dir=mkdtempSync(join(tmpdir(),'sjd-p1-'));
 const child=spawn(process.execPath,['Ink & Blades-服务器/server.mjs'],{env:{...process.env,TRID_DATA:dir,TRID_PORT:'18771'},stdio:['ignore','pipe','inherit']});
 let db;
@@ -138,6 +139,36 @@ assert.equal(captainJudgeItem.faq,'');
 assert.equal(captainJudgeItem.designIdea,'');
 assert.equal('cell' in captainJudgeItem,false,'评委后台不应暴露格位');
 assert.equal(judgeBeforeLock.some(entry=>entry.code===other.code),false,'未确认旧稿不应出现在评委后台');
+{
+  const legacyPage = await (await fetch('http://127.0.0.1:18771/review/')).text();
+  assert.doesNotMatch(legacyPage, /id="cells"|name="decision"/);
+  assert.match(legacyPage, /name="generalName"[^>]*required/);
+  assert.match(legacyPage, /name="hp"[^>]*required/);
+  const legacyScript = await (await fetch('http://127.0.0.1:18771/review/app.js')).text();
+  const judgeScriptEnd = legacyScript.indexOf("action('round',");
+  assert.ok(judgeScriptEnd > 0);
+  const element = () => ({
+    children: [], style: {}, dataset: {}, classList: { add() {} },
+    append(child) { this.children.push(child); },
+    replaceChildren() { this.children.length = 0; },
+    setAttribute() {},
+  });
+  const nodes = Object.fromEntries([
+    'round', 'judge-progress-text', 'judge-progress-bar', 'judge-next-todo',
+    'cell-title', 'queue', 'work', 'score', 'judge-score-fields', 'work-badge',
+  ].map(id => [id, element()]));
+  nodes.round.value = String(first.round);
+  nodes.score.elements = { base: {}, spirit: {}, comment: {} };
+  runInNewContext(legacyScript.slice(0, judgeScriptEnd) + '\nentries = judgeEntries; renderJudge();', {
+    judgeEntries: [captainJudgeItem],
+    document: {
+      createElement: element,
+      getElementById(id) { assert.ok(nodes[id], `阅卷台访问了不存在的元素 ${id}`); return nodes[id]; },
+    },
+  });
+  assert.equal(nodes.queue.children[0].textContent, captainJudgeItem.code + ' · 待评');
+  assert.equal(nodes['judge-score-fields'].disabled, false);
+}
 // 主办后台列表包含题目与投稿设计详情
 const adminList=(await request('/review/api/admin',{cookie:organizer})).json.assignments;
 const adminRow=adminList.find(r=>r.code===captainJudgeItem.code);

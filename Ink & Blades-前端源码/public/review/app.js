@@ -1,7 +1,9 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
-const fields = [['prompt', '格位题目'], ['skill', '技能文本'], ['explanation', '设计说明'], ['example', '设计思路']];
+const fields = [['prompt', '题目'], ['generalName', '武将名'], ['hp', '血量'], ['title', '称号'],
+  ['skill', '技能文本'], ['faq', 'FAQ'], ['designIdea', '设计思路'], ['explanation', '设计说明'], ['example', '旧版示例']];
+const submissionFields = ['generalName', 'hp', 'title', 'skill', 'faq', 'designIdea'];
 const phases = { waiting: '等待主办开赛', move: '限时选格', submission: '开放投稿', review: '评委阅卷中', settled: '撤离、救援操作阶段', finished: '比赛已结束' };
 const phaseTones = { waiting: 'muted', move: 'live', submission: 'ok', review: 'warn', settled: 'info', finished: 'muted' };
 const matchLabel = id => '第 ' + (Math.floor((id - 1) / 30) + 1) + ' 局 · 第 ' + ((id - 1) % 30 + 1) + ' 轮';
@@ -9,8 +11,8 @@ const funds = value => Number((value ?? 0).toFixed(2)) + 'w';
 const ROLE_LABELS = { player: '参赛选手', judge: '赛事评委', admin: '主办方' };
 
 let entries = [], assignments = [], adminAssignments = [], registrationsCache = [], appealsCache = [];
-let activeCell = null, activeCode = null, regFilter = 'all', appealFilter = 'all';
-let gameRole, gameState, gamePending = false, renderKey, taskPreference, editorCode;
+let activeCode = null, regFilter = 'all', appealFilter = 'all';
+let gameRole, gameState, gamePending, renderKey, taskPreference, editorCode;
 const taskDrafts = new Map();
 let timeOffset = 0;
 
@@ -87,26 +89,12 @@ function updateClock() {
 }
 
 // ---------- 评委端 ----------
-function getScoreDecision() {
-  return byId('score').querySelector('input[name="decision"]:checked')?.value || 'qualified';
-}
-
-function syncDecision() {
-  const form = byId('score');
-  const qualified = getScoreDecision() === 'qualified';
-  byId('score-numbers').hidden = !qualified;
-  for (const field of ['base', 'spirit']) {
-    form.elements[field].disabled = !qualified;
-    form.elements[field].required = qualified;
-  }
-  form.elements.comment.required = !qualified;
-  byId('comment-label').textContent = qualified ? '评语（可选）' : '不合格原因（必填）';
-}
+const canGrade = entry => entry && ['move', 'submission', 'review'].includes(entry.phase ?? 'review');
 
 function pickNextUnscored(current) {
-  const next = current.find(e => !e.decision && e.code !== activeCode) || current.find(e => !e.decision);
+  const pending = current.filter(e => !e.decision && canGrade(e));
+  const next = pending.find(e => e.code !== activeCode) ?? pending[0];
   if (!next) return false;
-  activeCell = next.cell;
   activeCode = next.code;
   renderJudge();
   return true;
@@ -118,33 +106,15 @@ function renderJudge() {
   const doneCount = current.filter(entry => entry.decision).length;
   byId('judge-progress-text').textContent = doneCount + ' / ' + current.length + ' 已评';
   byId('judge-progress-bar').style.width = current.length ? Math.round(doneCount / current.length * 100) + '%' : '0%';
-  byId('judge-next-todo').disabled = doneCount >= current.length;
-
-  const firstColumn = boardFor(byId('cells'), current[0]?.mapVersion);
-  const locations = [...new Set(current.map(entry => entry.cell))].sort();
-  if (!locations.includes(activeCell)) activeCell = locations[0] ?? null;
-
-  byId('cells').replaceChildren();
-  for (const cell of locations) {
-    const items = current.filter(entry => entry.cell === cell);
-    const finished = items.filter(entry => entry.decision).length;
-    const button = appendText(byId('cells'), 'button', cell);
-    button.type = 'button';
-    if (finished === items.length) button.classList.add('is-done');
-    button.style.gridColumn = cell.charCodeAt(0) - firstColumn;
-    button.style.gridRow = cell.slice(1);
-    button.setAttribute('aria-pressed', String(cell === activeCell));
-    button.setAttribute('aria-label', cell + '，' + finished + ' / ' + items.length + ' 已评');
-    button.onclick = () => { activeCell = cell; activeCode = null; renderJudge(); };
-  }
-
-  byId('cell-title').textContent = activeCell ? activeCell + ' · 设计作品' : (locations.length ? '选择亮起的格位' : '暂无已开放的作品');
+  byId('judge-next-todo').disabled = !current.some(entry => !entry.decision && canGrade(entry));
+  byId('cell-title').textContent = current.length ? '匿名作品' : '暂无已开放的作品';
   byId('queue').replaceChildren();
   byId('work').replaceChildren();
-  const list = current.filter(entry => entry.cell === activeCell);
+  const list = current;
   const active = list.find(entry => entry.code === activeCode) || list[0];
   activeCode = active?.code;
   byId('score').hidden = !active;
+  byId('judge-score-fields').disabled = !canGrade(active);
   const badge = byId('work-badge');
   badge.hidden = !active;
 
@@ -157,10 +127,11 @@ function renderJudge() {
   }
   if (!active) return;
 
-  badge.textContent = active.decision ? (active.decision === 'qualified' ? '已评 · 合格' : '已评 · 不合格') : '待评分';
-  badge.dataset.tone = active.decision ? (active.decision === 'qualified' ? 'ok' : 'danger') : 'warn';
+  badge.textContent = active.decision ? '已评' : canGrade(active) ? '待评分' : '评分已关闭';
+  badge.dataset.tone = active.decision ? 'ok' : 'warn';
 
   for (const [name, label] of fields) {
+    if (!active[name]) continue;
     const section = document.createElement('section');
     section.className = 'work';
     appendText(section, 'h3', label);
@@ -168,12 +139,9 @@ function renderJudge() {
     byId('work').append(section);
   }
   const form = byId('score');
-  const decision = active.decision || 'qualified';
-  form.querySelectorAll('input[name="decision"]').forEach(r => { r.checked = r.value === decision; });
   form.elements.base.value = active.base ?? '';
   form.elements.spirit.value = active.spirit ?? 0;
   form.elements.comment.value = active.comment ?? '';
-  syncDecision();
 }
 
 async function loadJudge() {
@@ -186,7 +154,7 @@ async function loadJudge() {
 
 async function saveJudgeScore(advance) {
   const form = byId('score');
-  if (!form.reportValidity()) return;
+  if (!canGrade(entries.find(entry => entry.code === activeCode)) || !form.reportValidity()) return;
   const data = formData(form);
   const btn = advance ? byId('score-save-next') : byId('score-submit');
   btn.disabled = true;
@@ -194,7 +162,7 @@ async function saveJudgeScore(advance) {
   try {
     await api('score', {
       code: activeCode,
-      decision: getScoreDecision(),
+      decision: 'qualified',
       base: form.elements.base.valueAsNumber,
       spirit: form.elements.spirit.valueAsNumber,
       comment: data.comment,
@@ -213,13 +181,12 @@ async function saveJudgeScore(advance) {
   }
 }
 
-action('round', 'change', () => { activeCell = null; activeCode = null; renderJudge(); });
+action('round', 'change', () => { activeCode = null; renderJudge(); });
 action('reload', 'click', async () => { await loadJudge(); status('已刷新作品列表。', 'success'); });
 action('judge-next-todo', 'click', () => {
   const round = Number(byId('round').value);
   if (!pickNextUnscored(entries.filter(e => e.round === round))) status('本轮所有作品均已评完。', 'success');
 });
-byId('score').querySelectorAll('input[name="decision"]').forEach(r => r.addEventListener('change', syncDecision));
 action('score', 'submit', () => saveJudgeScore(false));
 action('score-save-next', 'click', () => saveJudgeScore(true));
 
@@ -227,7 +194,7 @@ action('score-save-next', 'click', () => saveJudgeScore(true));
 function updateSubmitCounts() {
   const form = byId('submit');
   if (!form) return;
-  for (const name of ['skill', 'explanation', 'example']) {
+  for (const name of ['skill', 'faq', 'designIdea']) {
     const counter = form.querySelector(`[data-count-for="${name}"]`);
     if (counter) counter.textContent = form.elements[name].value.length + ' 字';
   }
@@ -650,22 +617,27 @@ async function renderGamePlayer(next, loadForm) {
   form.hidden = !question;
   if (!question) return;
 
-  const canSubmit=next.phase==='submission'||next.moveLocked;
+  if (loadForm) assignments = (await api('player')).assignments;
+  const current = assignments.find(item => item.round === next.round && item.kind === question.kind);
+  const canSubmit = (next.phase === 'submission' || (next.phase === 'move' && next.moveLocked))
+    && !current?.locked && (!current?.confirmed || current.extraEdits > 0);
   if (loadForm) {
-    assignments = (await api('player')).assignments;
-    const current = assignments.find(item => item.round === next.round && item.kind === question.kind);
     const draft = taskDrafts.get(next.round + ':' + question.kind + ':' + question.prompt);
-    for (const [name] of fields.slice(1)) {
+    for (const name of submissionFields) {
       form.elements[name].value = (canSubmit ? draft?.[name] : undefined) ?? current?.[name] ?? '';
     }
-    byId('submit-btn').textContent = current?.skill ? '更新作品' : '提交作品';
+    byId('submit-btn').textContent = current?.confirmed ? '修改并重新提交' : '确认提交';
     updateSubmitCounts();
   }
-  for (const [name] of fields.slice(1)) form.elements[name].readOnly = !canSubmit;
-  byId('submit-btn').disabled = !canSubmit;
+  for (const name of submissionFields) form.elements[name].readOnly = !canSubmit;
+  for (const field of form.querySelectorAll('[data-extra-submission]')) {
+    field.hidden = !next.extraFields;
+    field.querySelector('textarea').disabled = !next.extraFields;
+  }
+  byId('submit-btn').disabled = !canSubmit || byId('submit-btn').hasAttribute('aria-busy');
   byId('draft-hint').textContent = canSubmit
-    ? '草稿已自动暂存在本地，锁稿前可随时修改。'
-    : '本轮已锁稿，当前仅供查看。';
+    ? '确认后将交给评委评分。'
+    : '稿件当前仅供查看。';
 }
 
 action('submit', 'input', event => {
@@ -678,20 +650,25 @@ action('task-picker', 'change', () => {
   return renderGamePlayer(gameState, true);
 });
 action('submit', 'submit', async e => {
-  if (!e.target.reportValidity()) return;
   const btn = byId('submit-btn');
+  const state = gameState;
+  const question = state?.questions.find(q => q.kind === byId('task-picker').value);
+  if (btn.disabled || !question || !e.target.reportValidity()) return;
+  const draft = formData(e.target);
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   try {
-    const question=gameState.questions.find(q=>q.kind===byId('task-picker').value);
-    if(!question)return;
-    await api('submit', { ...formData(e.target), round: gameState.round, kind: question.kind, prompt: question.prompt });
-    btn.textContent = '更新作品';
+    if (!await window.SJD.confirmAction({ title: '确认投稿', message: '提交后将直接交给评委评分。', okText: '确认提交' })) return;
+    if (gameState?.round !== state.round || !gameState.questions.some(q => q.kind === question.kind && q.prompt === question.prompt)) {
+      throw Error('题目已更新，请重新核对后提交。');
+    }
+    await api('submit', { ...draft, round: state.round, kind: question.kind, prompt: question.prompt });
+    taskDrafts.delete(state.round + ':' + question.kind + ':' + question.prompt);
     await loadGame(true);
-    status('作品已提交，锁稿前可随时修改。', 'success');
+    status('作品已确认提交。', 'success');
   } finally {
-    btn.disabled = false;
     btn.removeAttribute('aria-busy');
+    if (gameState?.questions.length) await renderGamePlayer(gameState, false);
   }
 });
 action('pull-switch', 'click', async () => {
@@ -986,14 +963,13 @@ async function openScoreEditor(code) {
     const group = document.createElement('fieldset');
     group.disabled = !editable;
     appendText(group, 'legend', judge.name);
-    const values = { decision: judge.decision ?? 'qualified', base: judge.base ?? '', spirit: judge.spirit ?? 0, comment: judge.comment ?? '' };
+    const values = { base: judge.base ?? '', spirit: judge.spirit ?? 0, comment: judge.comment ?? '' };
     const inputs = {};
-    for (const [key, label] of [['decision', '判定'], ['base', '基础分（0–10）'], ['spirit', '豪意值（−2 至 +2）'], ['comment', '评语']]) {
+    for (const [key, label] of [['base', '基础分（0–10）'], ['spirit', '豪意值（−2 至 +2）'], ['comment', '评语']]) {
       const field = document.createElement('label');
       field.className = 'field';
       appendText(field, 'span', label);
-      const input = document.createElement(key === 'decision' ? 'select' : key === 'comment' ? 'textarea' : 'input');
-      if (key === 'decision') input.append(new Option('合格', 'qualified'), new Option('不合格', 'disqualified'));
+      const input = document.createElement(key === 'comment' ? 'textarea' : 'input');
       if (key === 'base' || key === 'spirit') {
         input.type = 'number'; input.step = '0.1';
         input.min = key === 'base' ? '0' : '-2'; input.max = key === 'base' ? '10' : '2';
@@ -1004,14 +980,11 @@ async function openScoreEditor(code) {
       field.append(input);
       group.append(field);
     }
-    const sync = () => { inputs.base.disabled = inputs.spirit.disabled = inputs.decision.value === 'disqualified'; };
-    inputs.decision.addEventListener('change', sync);
-    sync();
     group.scoreInput = () => {
       if (!Object.entries(inputs).some(([key, input]) => input.value !== String(values[key]))) return null;
-      const decision = inputs.decision.value;
-      if (decision === 'qualified' && !inputs.base.value.trim()) throw Error('请填写 ' + judge.name + ' 的基础分。');
-      return { judge: judge.name, decision, base: inputs.base.valueAsNumber, spirit: inputs.spirit.valueAsNumber, comment: inputs.comment.value };
+      if (!inputs.base.value.trim() || !inputs.base.reportValidity()) throw Error('请填写 ' + judge.name + ' 的有效基础分。');
+      if (!inputs.spirit.value.trim() || !inputs.spirit.reportValidity()) throw Error('请填写 ' + judge.name + ' 的有效豪意值。');
+      return { judge: judge.name, decision: 'qualified', base: inputs.base.valueAsNumber, spirit: inputs.spirit.valueAsNumber, comment: inputs.comment.value };
     };
     list.append(group);
   }
@@ -1148,9 +1121,16 @@ action('results', 'click', async () => {
 
 // ---------- 轮询游戏状态 ----------
 async function loadGame(reloadForm = false) {
-  if (gamePending || !['admin', 'player'].includes(gameRole)) return;
-  gamePending = true;
-  try {
+  if (!['admin', 'player'].includes(gameRole) || (gamePending && !reloadForm)) return;
+  while (gamePending) {
+    // 显式刷新应等待旧轮询结束，再获取操作后的状态。
+    await gamePending.catch(() => {});
+  }
+  gamePending = refreshGame(reloadForm).finally(() => { gamePending = null; });
+  await gamePending;
+}
+
+async function refreshGame(reloadForm) {
     const picker = byId('game-match');
     const next = await api('gameStatus' + (gameRole === 'admin' ? '?match=' + (picker.value || 1) : ''));
     timeOffset = next.now - Date.now();
@@ -1238,9 +1218,6 @@ async function loadGame(reloadForm = false) {
       await renderGamePlayer(next, reloadForm || previous?.round !== round || previous?.phase !== phase || JSON.stringify(previous?.questions) !== JSON.stringify(next.questions));
       renderKey = key;
     }
-  } finally {
-    gamePending = false;
-  }
 }
 
 for (const [control, route, title, confirmText, message] of [

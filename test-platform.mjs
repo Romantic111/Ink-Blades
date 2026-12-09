@@ -288,11 +288,12 @@ const token=name=>db.prepare('SELECT id FROM platform_user WHERE nickname=?').ge
 db.prepare("INSERT INTO game_move VALUES(1,?,'G7')").run(token('w'));
 const status=name=>request(review+'gameStatus',{cookie:accounts[name]}).then(r=>r.json);
 const adminAction=(route,round)=>request(review+route,{cookie:organizer,data:{round,match:1}});
+const designFields={generalName:'测试武将',hp:'4',skill:'技能'};
 async function settle(round,entries,heart=[]){
   for(const [name,base,spirit] of entries){
     const current=await status(name);
     assert(current.questions.some(question=>question.kind==='normal'), name+' needs submission');
-    await request(review+'submit',{cookie:accounts[name],data:{round,kind:'normal',skill:'技能',explanation:'说明',example:'思路'}});
+    await request(review+'submit',{cookie:accounts[name],data:{...designFields,round,kind:'normal',prompt:current.questions.find(question=>question.kind==='normal').prompt}});
     assert(db.prepare('SELECT code FROM assignment WHERE round=? AND player=?').get(round,token(name)));
   }
   await adminAction('lock',round);
@@ -350,7 +351,7 @@ assert.notEqual(e5[0].prompt,e5[1].prompt);
 assert(!(await status('down')).questions.some(q=>q.kind==='switch'));
 for(const name of ['helper','w']){
   for(const task of (await status(name)).questions){
-    await request(review+'submit',{cookie:accounts[name],data:{round:3,kind:task.kind,skill:'技能',explanation:'说明',example:'思路'}});
+    await request(review+'submit',{cookie:accounts[name],data:{...designFields,round:3,kind:task.kind,prompt:task.prompt}});
   }
 }
 await adminAction('lock',3);

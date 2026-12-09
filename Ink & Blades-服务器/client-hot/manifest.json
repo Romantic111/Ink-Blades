@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.38",
+  "uiVersion": "1.0.39",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "182be755ce01b9cd",
-  "notes": "彻底移除主办后台评委评分弹窗中的合格/不合格判定，仅保留评分与可选评语",
-  "publishedAt": 1796830226456
+  "hash": "0b80aeb56c9bad02",
+  "notes": "修复旧版匿名阅卷、投稿字段和评分刷新。",
+  "publishedAt": 1796830797205
 }

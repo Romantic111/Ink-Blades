@@ -435,7 +435,7 @@ async function openScoreEditor(code: string): Promise<void> {
 }
 
 async function handleToggleHeart(): Promise<void> {
-  if (!editorDetail.value) return;
+  if (!editorDetail.value || editorSaving.value) return;
   editorSaving.value = true;
   editorMessage.value = '';
   try {
@@ -456,7 +456,7 @@ async function handleToggleHeart(): Promise<void> {
 }
 
 async function handleSaveManualScores(): Promise<void> {
-  if (!editorDetail.value) return;
+  if (!editorDetail.value || editorSaving.value) return;
   const scores: Array<{ judge: string; decision: string; base: number; spirit: number; comment: string }> = [];
   for (const j of editorDetail.value.judges) {
     const row = judgeEdits[j.name];
@@ -472,7 +472,7 @@ async function handleSaveManualScores(): Promise<void> {
       editorMessage.value = `请填写 ${j.name} 0–10 之间的基础分。`;
       return;
     }
-    if (Number.isNaN(spiritNum) || spiritNum < -2 || spiritNum > 2) {
+    if (!row.spirit.trim() || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2) {
       editorMessage.value = `${j.name} 的豪意值须在 -2 至 +2 之间。`;
       return;
     }

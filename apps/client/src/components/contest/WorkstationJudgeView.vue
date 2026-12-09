@@ -19,7 +19,7 @@ const activeCode = ref<string | null>(null);
 const statusMessage = ref('');
 const errorText = ref('');
 let pollTimer: ReturnType<typeof setInterval> | null = null;
-let pollPending = false;
+let pendingLoad: Promise<void> | null = null;
 
 const scoreForm = reactive<{
   base: string;
@@ -96,8 +96,13 @@ watch(
 );
 
 async function loadJudge(silent = false): Promise<void> {
-  if (pollPending) return;
-  pollPending = true;
+  if (silent && pendingLoad) return;
+  while (pendingLoad) await pendingLoad;
+  pendingLoad = refreshJudge(silent).finally(() => { pendingLoad = null; });
+  await pendingLoad;
+}
+
+async function refreshJudge(silent: boolean): Promise<void> {
   if (!silent) {
     loading.value = true;
     errorText.value = '';
@@ -112,7 +117,6 @@ async function loadJudge(silent = false): Promise<void> {
     }
   } finally {
     if (!silent) loading.value = false;
-    pollPending = false;
   }
 }
 
@@ -139,7 +143,8 @@ function pickNextUnscored(): boolean {
 }
 
 async function saveScore(advance: boolean): Promise<void> {
-  if (!activeEntry.value || !canGradeActive.value) return;
+  if (saving.value || !activeEntry.value || !canGradeActive.value) return;
+  const code = activeEntry.value.code;
   errorText.value = '';
   statusMessage.value = '';
 
@@ -149,7 +154,7 @@ async function saveScore(advance: boolean): Promise<void> {
     errorText.value = '请填写 0–10 之间的基础分。';
     return;
   }
-  if (Number.isNaN(spiritNum) || spiritNum < -2 || spiritNum > 2) {
+  if (!scoreForm.spirit.trim() || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2) {
     errorText.value = '豪意值须在 -2 至 +2 之间。';
     return;
   }
@@ -157,14 +162,16 @@ async function saveScore(advance: boolean): Promise<void> {
   saving.value = true;
   try {
     await platformApi.submitJudgeScore({
-      code: activeEntry.value.code,
+      code,
       decision: 'qualified',
       base: baseNum,
       spirit: spiritNum,
       comment: scoreForm.comment,
     });
     await loadJudge();
-    if (advance) {
+    if (activeCode.value !== code) {
+      statusMessage.value = '评分已保存。';
+    } else if (advance) {
       const moved = pickNextUnscored();
       applyEntryToScoreForm(activeEntry.value);
       statusMessage.value = moved
@@ -184,7 +191,7 @@ async function saveScore(advance: boolean): Promise<void> {
 onMounted(() => {
   void loadJudge();
   pollTimer = setInterval(() => {
-    if (typeof document !== 'undefined' && !document.hidden) {
+    if (typeof document !== 'undefined' && !document.hidden && !saving.value) {
       void loadJudge(true);
     }
   }, 5000);

@@ -98,31 +98,17 @@
       </div>
     </div>
 
-    <div class="review-split">
-      <div class="panel map-card">
-        <div class="map">
-          <img src="/match-map.png" alt="航天基地 A1 至 K9 比赛地图" width="1382" height="1640">
-          <div id="cells" aria-label="可评分格位"></div>
-        </div>
-        <p class="map-caption">亮格为本轮有待评作品的格位，绿框为该格已全部评完。</p>
-      </div>
-
+    <div>
       <section class="panel panel-pad review-pane">
         <div class="section-title">
-          <h2 id="cell-title">选择亮起的格位</h2>
+          <h2 id="cell-title">匿名作品</h2>
           <span class="badge" id="work-badge" hidden></span>
         </div>
         <div id="queue" class="queue"></div>
         <div id="work" class="work-stack"></div>
 
         <form id="score" class="score-form" hidden novalidate>
-          <fieldset>
-            <legend>稿件判定</legend>
-            <div class="segmented">
-              <label><input type="radio" name="decision" value="qualified" checked><span>合格</span></label>
-              <label><input type="radio" name="decision" value="disqualified"><span>不合格（弃权）</span></label>
-            </div>
-          </fieldset>
+          <fieldset id="judge-score-fields" class="score-form">
 
           <div class="form-grid" id="score-numbers">
             <label class="field">
@@ -137,13 +123,14 @@
 
           <label class="field">
             <span id="comment-label">评语（可选）</span>
-            <textarea name="comment" rows="3" maxlength="2000" placeholder="填写给分理由或改进建议；判定不合格时必填"></textarea>
+            <textarea name="comment" rows="3" maxlength="2000" placeholder="填写给分理由或改进建议"></textarea>
           </label>
 
           <div class="btn-row">
             <button class="btn-primary" type="submit" id="score-submit">保存评分</button>
             <button class="btn" type="button" id="score-save-next">保存并评下一份</button>
           </div>
+          </fieldset>
         </form>
       </section>
     </div>
@@ -233,17 +220,22 @@
         </details>
 
         <form id="submit" class="submit-form" hidden novalidate>
+          <div class="form-grid">
+            <label class="field"><span>武将名</span><input name="generalName" maxlength="60" required></label>
+            <label class="field"><span>血量</span><input name="hp" maxlength="30" required></label>
+            <label class="field"><span>称号（可选）</span><input name="title" maxlength="60"></label>
+          </div>
           <label class="field">
             <span class="label-row"><span>技能文本</span><small class="mono dim" data-count-for="skill">0 字</small></span>
             <textarea name="skill" required maxlength="20000" rows="5" placeholder="填写武将技能描述…"></textarea>
           </label>
-          <label class="field">
-            <span class="label-row"><span>设计说明</span><small class="mono dim" data-count-for="explanation">0 字</small></span>
-            <textarea name="explanation" required maxlength="20000" rows="4" placeholder="解释结算细节、边界情况与配合…"></textarea>
+          <label class="field" data-extra-submission hidden>
+            <span class="label-row"><span>FAQ（可选）</span><small class="mono dim" data-count-for="faq">0 字</small></span>
+            <textarea name="faq" maxlength="20000" rows="4" disabled></textarea>
           </label>
-          <label class="field">
-            <span class="label-row"><span>设计思路</span><small class="mono dim" data-count-for="example">0 字</small></span>
-            <textarea name="example" required maxlength="20000" rows="4" placeholder="阐述契合题意的思路与强度预期…"></textarea>
+          <label class="field" data-extra-submission hidden>
+            <span class="label-row"><span>设计思路（可选）</span><small class="mono dim" data-count-for="designIdea">0 字</small></span>
+            <textarea name="designIdea" maxlength="20000" rows="4" disabled></textarea>
           </label>
           <div class="btn-row">
             <button class="btn-primary" type="submit" id="submit-btn">提交作品</button>

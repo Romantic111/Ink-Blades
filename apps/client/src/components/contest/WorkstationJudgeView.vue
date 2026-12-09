@@ -22,12 +22,10 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollPending = false;
 
 const scoreForm = reactive<{
-  decision: 'qualified' | 'disqualified';
   base: string;
   spirit: string;
   comment: string;
 }>({
-  decision: 'qualified',
   base: '',
   spirit: '0',
   comment: '',
@@ -66,7 +64,6 @@ const canGradeActive = computed(() => {
 
 function applyEntryToScoreForm(entry: JudgeEntry | null): void {
   if (!entry) return;
-  scoreForm.decision = entry.decision === 'disqualified' ? 'disqualified' : 'qualified';
   scoreForm.base = entry.base !== null && entry.base !== undefined ? String(entry.base) : '';
   scoreForm.spirit = entry.spirit !== null && entry.spirit !== undefined ? String(entry.spirit) : '0';
   scoreForm.comment = entry.comment ?? '';
@@ -146,20 +143,14 @@ async function saveScore(advance: boolean): Promise<void> {
   errorText.value = '';
   statusMessage.value = '';
 
-  const qualified = scoreForm.decision === 'qualified';
-  if (qualified) {
-    const baseNum = Number(scoreForm.base);
-    const spiritNum = Number(scoreForm.spirit);
-    if (!scoreForm.base.trim() || Number.isNaN(baseNum) || baseNum < 0 || baseNum > 10) {
-      errorText.value = '请填写 0–10 之间的基础分。';
-      return;
-    }
-    if (Number.isNaN(spiritNum) || spiritNum < -2 || spiritNum > 2) {
-      errorText.value = '豪意值须在 -2 至 +2 之间。';
-      return;
-    }
-  } else if (!scoreForm.comment.trim()) {
-    errorText.value = '判定不合格（弃权）时必须填写原因。';
+  const baseNum = Number(scoreForm.base);
+  const spiritNum = Number(scoreForm.spirit);
+  if (!scoreForm.base.trim() || Number.isNaN(baseNum) || baseNum < 0 || baseNum > 10) {
+    errorText.value = '请填写 0–10 之间的基础分。';
+    return;
+  }
+  if (Number.isNaN(spiritNum) || spiritNum < -2 || spiritNum > 2) {
+    errorText.value = '豪意值须在 -2 至 +2 之间。';
     return;
   }
 
@@ -167,9 +158,9 @@ async function saveScore(advance: boolean): Promise<void> {
   try {
     await platformApi.submitJudgeScore({
       code: activeEntry.value.code,
-      decision: scoreForm.decision,
-      base: qualified ? Number(scoreForm.base) : 0,
-      spirit: qualified ? Number(scoreForm.spirit) : 0,
+      decision: 'qualified',
+      base: baseNum,
+      spirit: spiritNum,
       comment: scoreForm.comment,
     });
     await loadJudge();
@@ -322,13 +313,7 @@ onUnmounted(() => {
               <CheckCircle2 v-if="item.decision" class="size-3.5 text-accent" aria-hidden="true" />
               <AppBadge
                 :variant="item.decision ? 'accent' : 'neutral'"
-                :label="
-                  item.decision
-                    ? item.decision === 'qualified'
-                      ? '已评 · 合格'
-                      : '已评 · 不合格'
-                    : '待评'
-                "
+                :label="item.decision ? '已评' : '待评'"
               />
             </div>
           </button>
@@ -348,13 +333,7 @@ onUnmounted(() => {
           <AppBadge
             v-if="activeEntry"
             :variant="activeEntry.decision ? 'accent' : 'neutral'"
-            :label="
-              activeEntry.decision
-                ? activeEntry.decision === 'qualified'
-                  ? '已评 · 合格'
-                  : '已评 · 不合格'
-                : '待评分'
-            "
+            :label="activeEntry.decision ? '已评' : '待评分'"
           />
         </div>
 
@@ -445,37 +424,7 @@ onUnmounted(() => {
           <!-- 评分表单 -->
           <form class="space-y-[var(--space-2)] border-t border-line pt-[var(--space-2)]" @submit.prevent="saveScore(false)">
             <fieldset :disabled="!canGradeActive || saving" class="space-y-[var(--space-2)] border-0 p-0 m-0">
-              <div class="space-y-1">
-                <span class="block text-[length:var(--text-xs)] font-semibold text-ink-2">稿件判定</span>
-                <div class="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    class="rounded-[var(--radius-sm)] border py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
-                    :class="
-                      scoreForm.decision === 'qualified'
-                        ? 'border-accent bg-accent-soft text-accent'
-                        : 'border-line bg-canvas text-ink-2'
-                    "
-                    @click="scoreForm.decision = 'qualified'"
-                  >
-                    合格
-                  </button>
-                  <button
-                    type="button"
-                    class="rounded-[var(--radius-sm)] border py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
-                    :class="
-                      scoreForm.decision === 'disqualified'
-                        ? 'border-accent bg-accent-soft text-accent'
-                        : 'border-line bg-canvas text-ink-2'
-                    "
-                    @click="scoreForm.decision = 'disqualified'"
-                  >
-                    不合格（弃权）
-                  </button>
-                </div>
-              </div>
-
-              <div v-if="scoreForm.decision === 'qualified'" class="grid gap-[var(--space-1)] sm:grid-cols-2">
+              <div class="grid gap-[var(--space-1)] sm:grid-cols-2">
                 <label class="space-y-1">
                   <span class="block text-[length:var(--text-xs)] font-medium text-ink-2">基础分（0–10）</span>
                   <input
@@ -502,14 +451,12 @@ onUnmounted(() => {
               </div>
 
               <label class="block space-y-1">
-                <span class="block text-[length:var(--text-xs)] font-medium text-ink-2">
-                  {{ scoreForm.decision === 'qualified' ? '评语（可选）' : '不合格原因（必填）' }}
-                </span>
+                <span class="block text-[length:var(--text-xs)] font-medium text-ink-2">评语（可选）</span>
                 <textarea
                   v-model="scoreForm.comment"
                   rows="3"
                   maxlength="2000"
-                  placeholder="填写给分理由或改进建议；判定不合格时必填"
+                  placeholder="填写给分理由或改进建议（可选）"
                   class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
                 />
               </label>

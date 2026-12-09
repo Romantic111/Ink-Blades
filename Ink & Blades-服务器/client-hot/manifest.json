@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.36",
+  "uiVersion": "1.0.37",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "f24ffc6e569f620e",
-  "notes": "支持额外修改机会并为UID 9417与9145追加一次修改机会",
-  "publishedAt": 1796829524225
+  "hash": "92cb5a519fdccd55",
+  "notes": "评委打分页面移除合格/不合格判定，仅保留评分与可选评语",
+  "publishedAt": 1796829783978
 }

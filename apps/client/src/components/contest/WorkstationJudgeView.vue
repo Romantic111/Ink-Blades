@@ -22,8 +22,8 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pendingLoad: Promise<void> | null = null;
 
 const scoreForm = reactive<{
-  base: string;
-  spirit: string;
+  base: number | string;
+  spirit: number | string;
   comment: string;
 }>({
   base: '',
@@ -150,11 +150,11 @@ async function saveScore(advance: boolean): Promise<void> {
 
   const baseNum = Number(scoreForm.base);
   const spiritNum = Number(scoreForm.spirit);
-  if (!scoreForm.base.trim() || Number.isNaN(baseNum) || baseNum < 0 || baseNum > 10) {
+  if (scoreForm.base === '' || !Number.isFinite(baseNum) || baseNum < 0 || baseNum > 10) {
     errorText.value = '请填写 0–10 之间的基础分。';
     return;
   }
-  if (!scoreForm.spirit.trim() || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2) {
+  if (scoreForm.spirit === '' || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2) {
     errorText.value = '豪意值须在 -2 至 +2 之间。';
     return;
   }

@@ -149,12 +149,13 @@ async function saveScore(advance: boolean): Promise<void> {
   statusMessage.value = '';
 
   const baseNum = Number(scoreForm.base);
-  const spiritNum = Number(scoreForm.spirit);
+  const canScoreSpirit = activeEntry.value.canScoreSpirit;
+  const spiritNum = canScoreSpirit ? Number(scoreForm.spirit) : 0;
   if (scoreForm.base === '' || !Number.isFinite(baseNum) || baseNum < 0 || baseNum > 10) {
     errorText.value = '请填写 0–10 之间的基础分。';
     return;
   }
-  if (scoreForm.spirit === '' || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2) {
+  if (canScoreSpirit && (scoreForm.spirit === '' || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2)) {
     errorText.value = '豪意值须在 -2 至 +2 之间。';
     return;
   }
@@ -444,7 +445,7 @@ onUnmounted(() => {
                     class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
                   />
                 </label>
-                <label class="space-y-1">
+                <label v-if="activeEntry.canScoreSpirit" class="space-y-1">
                   <span class="block text-[length:var(--text-xs)] font-medium text-ink-2">豪意值（−2 至 +2）</span>
                   <input
                     v-model="scoreForm.spirit"

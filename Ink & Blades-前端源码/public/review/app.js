@@ -140,6 +140,8 @@ function renderJudge() {
   }
   const form = byId('score');
   form.elements.base.value = active.base ?? '';
+  byId('judge-spirit-field').hidden = !active.canScoreSpirit;
+  form.elements.spirit.disabled = !active.canScoreSpirit;
   form.elements.spirit.value = active.spirit ?? 0;
   form.elements.comment.value = active.comment ?? '';
 }
@@ -164,7 +166,7 @@ async function saveJudgeScore(advance) {
       code: activeCode,
       decision: 'qualified',
       base: form.elements.base.valueAsNumber,
-      spirit: form.elements.spirit.valueAsNumber,
+      spirit: form.elements.spirit.disabled ? 0 : form.elements.spirit.valueAsNumber,
       comment: data.comment,
     });
     await loadJudge();

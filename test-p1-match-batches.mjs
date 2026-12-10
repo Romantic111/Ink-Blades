@@ -137,6 +137,8 @@ assert.equal(captainJudgeItem.hp,'4');
 assert.equal(captainJudgeItem.title,'智勇');
 assert.equal(captainJudgeItem.faq,'');
 assert.equal(captainJudgeItem.designIdea,'');
+assert.equal(captainJudgeItem.canScoreSpirit,1);
+assert.equal('operator' in captainJudgeItem,false);
 assert.equal('cell' in captainJudgeItem,false,'评委后台不应暴露格位');
 assert.equal(judgeBeforeLock.some(entry=>entry.code===other.code),false,'未确认旧稿不应出现在评委后台');
 {
@@ -155,12 +157,12 @@ assert.equal(judgeBeforeLock.some(entry=>entry.code===other.code),false,'未确�
   });
   const nodes = Object.fromEntries([
     'round', 'judge-progress-text', 'judge-progress-bar', 'judge-next-todo',
-    'cell-title', 'queue', 'work', 'score', 'judge-score-fields', 'work-badge',
+    'cell-title', 'queue', 'work', 'score', 'judge-score-fields', 'judge-spirit-field', 'work-badge',
   ].map(id => [id, element()]));
   nodes.round.value = String(first.round);
   nodes.score.elements = { base: {}, spirit: {}, comment: {} };
   runInNewContext(legacyScript.slice(0, judgeScriptEnd) + '\nentries = judgeEntries; renderJudge();', {
-    judgeEntries: [captainJudgeItem],
+    judgeEntries: [captainJudgeItem, {...captainJudgeItem,code:other.code,canScoreSpirit:0}],
     document: {
       createElement: element,
       getElementById(id) { assert.ok(nodes[id], `阅卷台访问了不存在的元素 ${id}`); return nodes[id]; },
@@ -168,6 +170,11 @@ assert.equal(judgeBeforeLock.some(entry=>entry.code===other.code),false,'未确�
   });
   assert.equal(nodes.queue.children[0].textContent, captainJudgeItem.code + ' · 待评');
   assert.equal(nodes['judge-score-fields'].disabled, false);
+  assert.equal(nodes['judge-spirit-field'].hidden, false);
+  assert.equal(nodes.score.elements.spirit.disabled, false);
+  nodes.queue.children[1].onclick();
+  assert.equal(nodes['judge-spirit-field'].hidden, true);
+  assert.equal(nodes.score.elements.spirit.disabled, true);
 }
 // 主办后台列表包含题目与投稿设计详情
 const adminList=(await request('/review/api/admin',{cookie:organizer})).json.assignments;
@@ -215,6 +222,9 @@ const review=await playerState();
 assert.equal(review.phase,'review');
 await request('/review/api/submit',{cookie:player,data:design,status:409});
 db.prepare("UPDATE assignment SET confirmed=1 WHERE code=?").run(other.code);
+db.prepare("UPDATE registration SET operator='骇爪' WHERE token=?").run(second);
+const otherJudgeItem=(await request('/review/api/review',{cookie:judgeCookie})).json.entries.find(entry=>entry.code===other.code);
+assert.equal(otherJudgeItem.canScoreSpirit,0);
 await request('/review/api/score',{cookie:judgeCookie,data:{code:other.code,decision:'disqualified',base:0,spirit:0,comment:'测试未通过'}});
 assert.equal((await playerState()).phase,'review');
 db.prepare('UPDATE game_round_automation SET ready_at=? WHERE round=?').run(Date.now()-301_000,first.round);

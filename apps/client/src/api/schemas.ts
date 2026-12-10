@@ -734,6 +734,7 @@ export const reviewMeSchema = z.object({
 export type ReviewMe = z.infer<typeof reviewMeSchema>;
 
 export const judgeEntrySchema = z.object({
+  canScoreSpirit: z.union([z.boolean(), z.literal(0), z.literal(1)]).default(false).transform(Boolean),
   round: z.number(),
   cell: z.string().optional(),
   prompt: z.string(),

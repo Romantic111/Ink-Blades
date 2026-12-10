@@ -115,10 +115,12 @@
               <span>基础分（0–10）</span>
               <input name="base" type="number" min="0" max="10" step=".1" placeholder="例如 7.5" required>
             </label>
-            <label class="field">
-              <span>豪意值（−2 至 +2）</span>
-              <input name="spirit" type="number" min="-2" max="2" step=".1" value="0" required>
-            </label>
+            <div id="judge-spirit-field" hidden>
+              <label class="field">
+                <span>豪意值（−2 至 +2）</span>
+                <input name="spirit" type="number" min="-2" max="2" step=".1" value="0" required disabled>
+              </label>
+            </div>
           </div>
 
           <label class="field">

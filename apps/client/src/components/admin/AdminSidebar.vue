@@ -37,7 +37,7 @@ const items = computed(() => allItems.filter((it) => !it.ownerOnly || props.isOw
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-surface">
-    <div class="flex items-center gap-2 border-b border-line px-[var(--space-2)] py-3">
+    <div class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-[var(--space-2)]">
       <Shield class="size-4 text-accent" />
       <h1 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">站内管理后台</h1>
     </div>

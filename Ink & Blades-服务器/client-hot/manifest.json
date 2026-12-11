@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.40",
+  "uiVersion": "1.0.41",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "c6c859bc208512db",
-  "notes": "AI 机器人设置统一归入站内管理后台。",
-  "publishedAt": 1796985897824
+  "hash": "cc12c16a3a783718",
+  "notes": "客户端热更新包",
+  "publishedAt": 1796986154650
 }

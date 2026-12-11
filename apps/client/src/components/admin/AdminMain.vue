@@ -52,6 +52,16 @@ const auth = useAuthStore();
 const isOwner = computed(() => auth.user?.role === 'admin');
 const botSettingsPanel = ref<InstanceType<typeof AdminBotSettings> | null>(null);
 
+const SECTION_TITLES: Record<AdminSection, string> = {
+  reports: '举报工单',
+  posts: '帖子管控',
+  users: '用户与管理员',
+  announcements: '全站公告',
+  seasons: '多届赛事管理',
+  bot: 'AI 机器人',
+};
+const sectionTitle = computed(() => SECTION_TITLES[props.section] ?? '站内管理后台');
+
 const overview = ref<AdminOverview | null>(null);
 const reports = ref<AdminReportItem[]>([]);
 const reportStatus = ref<'pending' | 'reviewed' | 'dismissed' | 'all'>('pending');
@@ -494,8 +504,11 @@ onMounted(() => {
     <!-- 顶部栏与状态总览 -->
     <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
       <div class="flex items-center gap-2">
-        <ShieldAlert class="size-4 text-accent" />
-        <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">站内管理后台</h2>
+        <ShieldAlert class="size-4 text-accent md:hidden" />
+        <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">
+          <span class="md:hidden">站内管理后台</span>
+          <span class="hidden md:inline">{{ sectionTitle }}</span>
+        </h2>
         <AppBadge :variant="isOwner ? 'accent' : 'neutral'" :label="isOwner ? '版主权限' : '管理员权限'" />
       </div>
       <AppButton variant="ghost" size="sm" :loading="loading" @click="section === 'bot' ? botSettingsPanel?.load() : loadCurrentTab()">
@@ -518,8 +531,8 @@ onMounted(() => {
       </button>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
-      <div class="mx-auto max-w-4xl space-y-[var(--space-3)]">
+    <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
+      <div class="w-full max-w-5xl space-y-[var(--space-3)]">
         <!-- 总览条 -->
         <div v-if="overview" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 text-center">

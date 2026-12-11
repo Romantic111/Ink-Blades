@@ -104,15 +104,16 @@ async function handleDeletePost(): Promise<void> {
     :data-testid="`plaza-post-card-${post.id}`"
   >
     <!-- 顶部作者信息与关注/删除/举报 -->
-    <div class="flex items-start justify-between gap-[var(--space-1)] sm:gap-[var(--space-2)]">
-      <div class="flex min-w-0 items-center gap-[var(--space-1)]">
+    <div class="flex flex-wrap items-center justify-between gap-x-[var(--space-2)] gap-y-[var(--space-1)]">
+      <div class="flex min-w-[160px] flex-1 items-center gap-[var(--space-1)]">
         <AppAvatar
           size="md"
+          class="shrink-0"
           :src="post.hasAvatar ? `/api/platform/avatar/${post.uid}` : null"
           :has-image="post.hasAvatar"
           :name="post.nickname"
         />
-        <div class="min-w-0">
+        <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
             <span class="truncate text-[length:var(--text-base)] font-semibold text-ink-1">
               {{ post.nickname }}
@@ -132,17 +133,18 @@ async function handleDeletePost(): Promise<void> {
               精选
             </span>
           </div>
-          <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)] tabular-nums">
+          <div class="flex items-center gap-1.5 whitespace-nowrap text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)] tabular-nums">
             <time>{{ formatPosted(post.posted) }}</time>
           </div>
         </div>
       </div>
 
-      <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-1">
         <AppButton
           v-if="!post.mine"
           :variant="post.following ? 'secondary' : 'ghost'"
           size="sm"
+          class="h-7 gap-1 px-2 text-[length:var(--text-xs)] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-[length:var(--text-sm)]"
           @click="store.toggleFollow(post.uid, post.following)"
         >
           <UserCheck v-if="post.following" class="size-3.5 text-accent" />
@@ -155,6 +157,7 @@ async function handleDeletePost(): Promise<void> {
             v-if="confirmDelete"
             variant="secondary"
             size="sm"
+            class="h-7 gap-1 px-2 text-[length:var(--text-xs)] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-[length:var(--text-sm)]"
             @click="confirmDelete = false"
           >
             取消
@@ -162,6 +165,7 @@ async function handleDeletePost(): Promise<void> {
           <AppButton
             :variant="confirmDelete ? 'danger' : 'ghost'"
             size="sm"
+            class="h-7 gap-1 px-2 text-[length:var(--text-xs)] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-[length:var(--text-sm)]"
             :loading="busy"
             @click="handleDeletePost"
           >
@@ -174,6 +178,7 @@ async function handleDeletePost(): Promise<void> {
           v-if="canModerate && post.scope === 'blog'"
           :variant="pinned ? 'secondary' : 'ghost'"
           size="sm"
+          class="h-7 gap-1 px-2 text-[length:var(--text-xs)] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-[length:var(--text-sm)]"
           :data-testid="`plaza-pin-post-btn-${post.id}`"
           @click="emit('togglePin', post)"
         >
@@ -186,6 +191,7 @@ async function handleDeletePost(): Promise<void> {
             v-if="confirmModDelete"
             variant="secondary"
             size="sm"
+            class="h-7 gap-1 px-2 text-[length:var(--text-xs)] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-[length:var(--text-sm)]"
             @click="confirmModDelete = false"
           >
             取消
@@ -193,6 +199,7 @@ async function handleDeletePost(): Promise<void> {
           <AppButton
             :variant="confirmModDelete ? 'danger' : 'ghost'"
             size="sm"
+            class="h-7 gap-1 px-2 text-[length:var(--text-xs)] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-[length:var(--text-sm)]"
             :data-testid="`plaza-mod-delete-btn-${post.id}`"
             @click="
               confirmModDelete
@@ -209,6 +216,7 @@ async function handleDeletePost(): Promise<void> {
           v-else-if="!post.mine"
           variant="ghost"
           size="sm"
+          class="h-7 gap-1 px-2 text-[length:var(--text-xs)] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-[length:var(--text-sm)]"
           :disabled="reported"
           :data-testid="`report-post-btn-${post.id}`"
           @click="emit('report', { targetType: 'post', targetId: post.id, preview: post.body })"

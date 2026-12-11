@@ -222,30 +222,20 @@ defineExpose({ openComposer });
 
     <!-- 移动端 Slate Marquee 4 段胶囊频道、搜索与热门话题条（< 768px 显示） -->
     <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="flex items-center gap-[var(--space-1)]">
-        <div class="grid flex-1 grid-cols-4 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
-          <button
-            v-for="ch in mobileChannels"
-            :key="ch.key"
-            type="button"
-            class="min-h-[32px] rounded-[var(--radius-sm)] px-1.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
-            :class="
-              store.channel === ch.key && !store.activeTopic
-                ? 'bg-surface text-accent font-semibold shadow-sm'
-                : 'text-ink-2 hover:text-ink-1'
-            "
-            @click="store.selectChannel(ch.key)"
-          >
-            {{ ch.label }}
-          </button>
-        </div>
+      <div class="grid w-full grid-cols-4 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
         <button
-          v-if="store.channel !== 'columns'"
+          v-for="ch in mobileChannels"
+          :key="ch.key"
           type="button"
-          class="shrink-0 rounded-[var(--radius-sm)] border border-hairline bg-well px-2.5 py-1.5 text-[length:var(--text-xs)] font-medium text-ink-2 hover:text-ink-1 cursor-pointer"
-          @click="store.setSort(store.sort === 'latest' ? 'hot' : 'latest')"
+          class="min-h-[32px] rounded-[var(--radius-sm)] px-1.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
+          :class="
+            store.channel === ch.key && !store.activeTopic
+              ? 'bg-surface text-accent font-semibold shadow-sm'
+              : 'text-ink-2 hover:text-ink-1'
+          "
+          @click="store.selectChannel(ch.key)"
         >
-          {{ store.sort === 'latest' ? '最新' : '热门' }}
+          {{ ch.label }}
         </button>
       </div>
       <form class="sm:hidden relative" @submit.prevent="handleSearch">
@@ -291,7 +281,7 @@ defineExpose({ openComposer });
           <!-- 排序条 -->
           <div
             v-if="store.channel !== 'columns'"
-            class="flex items-center justify-between rounded-[var(--radius-md)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-1)]"
+            class="flex items-center justify-between rounded-[var(--radius-md)] border border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]"
           >
             <div class="flex items-center gap-1">
               <button

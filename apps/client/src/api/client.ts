@@ -793,14 +793,6 @@ export const platformApi = {
     });
   },
 
-  getBotSettings() {
-    return apiRequest('/review/api/botSettings', { schema: botSettingsResponseSchema });
-  },
-
-  saveBotSettings(body: BotSettings) {
-    return apiRequest('/review/api/saveBotSettings', { method: 'POST', body, schema: botSettingsResponseSchema });
-  },
-
   /** 评委获取阅卷作品列表 */
   getReviewJudge() {
     return apiRequest('/review/api/review', {
@@ -1100,6 +1092,14 @@ export const platformApi = {
   },
 
   /** 管理员：数据概览 */
+  getBotSettings() {
+    return apiRequest('/api/admin/bot/settings', { schema: botSettingsResponseSchema });
+  },
+
+  saveBotSettings(body: BotSettings) {
+    return apiRequest('/api/admin/bot/settings', { method: 'POST', body, schema: botSettingsResponseSchema });
+  },
+
   getAdminOverview() {
     return apiRequest('/api/admin/overview', {
       method: 'GET',

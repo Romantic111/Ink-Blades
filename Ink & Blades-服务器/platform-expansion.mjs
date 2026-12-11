@@ -2,6 +2,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { hashPlatformPassword, isPlatformPassword, isQQ, platformIdentity } from './platform.mjs';
+import { botSettings, validateBotSettings } from './ai-bot.mjs';
 
 const derive = promisify(scrypt);
 const digestHex = (value) => createHash('sha256').update(value).digest('hex');
@@ -1337,6 +1338,11 @@ export async function platformExpansionApi(db, request, env, url) {
     if (request.method === 'GET' && pathname.startsWith('/api/admin/')) {
       if (!canModerate(user)) fail(403, '仅版主或管理员可访问管理后台。', 'ADMIN_REQUIRED');
 
+      if (pathname === '/api/admin/bot/settings') {
+        if (!isOwner(user)) fail(403, '仅版主可管理 AI 机器人。', 'OWNER_REQUIRED');
+        return jsonResponse(botSettings(first(db, 'SELECT settings FROM ai_bot_settings WHERE id=1')?.settings));
+      }
+
       if (pathname === '/api/admin/overview') {
         const now = Date.now();
         return jsonResponse({
@@ -1711,6 +1717,16 @@ export async function platformExpansionApi(db, request, env, url) {
     if (pathname.startsWith('/api/admin/')) {
       if (!canModerate(user)) fail(403, '仅版主或管理员可执行此操作。', 'ADMIN_REQUIRED');
       const now = Date.now();
+
+      if (pathname === '/api/admin/bot/settings') {
+        if (!isOwner(user)) fail(403, '仅版主可管理 AI 机器人。', 'OWNER_REQUIRED');
+        const settings = validateBotSettings(body);
+        if (!settings) fail(400, '请检查人设、发言模式和时间范围。时间需为 1–1440 的整数，且下限不能大于上限。', 'INVALID_BOT_SETTINGS');
+        const stored = JSON.stringify(settings);
+        run(db, `INSERT INTO ai_bot_settings(id,settings) VALUES(1,?)
+          ON CONFLICT(id) DO UPDATE SET settings=excluded.settings`, stored);
+        return jsonResponse(botSettings(stored));
+      }
 
       if (pathname === '/api/admin/reports/resolve') {
         const reportId = parsePositiveInt(body.id, '举报编号');

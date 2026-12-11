@@ -419,7 +419,9 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
 await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'评分',body:'已结束。'},status:409});
 
 {
-  const path=review+'botSettings', save=review+'saveBotSettings';
+  const path='/api/admin/bot/settings', save=path;
+  await request(review+'botSettings',{cookie:organizer,status:404});
+  await request(review+'saveBotSettings',{cookie:organizer,data:{},status:404});
   await request(path,{status:401});
   await request(path,{cookie:b,status:403});
   const state=(await request(path,{cookie:organizer})).json;
@@ -462,7 +464,9 @@ await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'�
   }
   const legacyScript=await (await fetch('http://127.0.0.1:18769/review/app.js')).text();
   assert.doesNotThrow(()=>new Script(legacyScript));
-  console.log('PASS 主办机器人人设、权限与发言模式即时生效。');
+  const legacyReview=await (await fetch('http://127.0.0.1:18769/review/')).text();
+  assert.doesNotMatch(legacyReview,/data-tab="bot"|id="bot-settings"/);
+  console.log('PASS 平台版主机器人人设、权限与发言模式即时生效。');
 }
 
 console.log('PASS profile, avatar, UID, XP, lookout, rescue, all operators, independent E5 switch task, withdrawal +3 rounds, drop, cross-match Heart, repeat protection, appeals and publication.');

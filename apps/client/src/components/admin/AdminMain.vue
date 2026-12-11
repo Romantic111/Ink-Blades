@@ -34,7 +34,7 @@ import type {
 } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
-import WorkstationBotSettings from '@/components/contest/WorkstationBotSettings.vue';
+import AdminBotSettings from './AdminBotSettings.vue';
 import { useAuthStore } from '@/stores/auth';
 import type { AdminSection } from './AdminSidebar.vue';
 
@@ -50,7 +50,7 @@ const emit = defineEmits<{
 
 const auth = useAuthStore();
 const isOwner = computed(() => auth.user?.role === 'admin');
-const botSettingsPanel = ref<InstanceType<typeof WorkstationBotSettings> | null>(null);
+const botSettingsPanel = ref<InstanceType<typeof AdminBotSettings> | null>(null);
 
 const overview = ref<AdminOverview | null>(null);
 const reports = ref<AdminReportItem[]>([]);
@@ -853,7 +853,7 @@ onMounted(() => {
         </section>
 
         <!-- 5. 多届赛事与档案馆维护 -->
-        <WorkstationBotSettings v-else-if="section === 'bot' && isOwner" ref="botSettingsPanel" />
+        <AdminBotSettings v-else-if="section === 'bot' && isOwner" ref="botSettingsPanel" />
 
         <section v-else-if="section === 'seasons'" class="space-y-3" data-testid="admin-seasons-section">
           <form

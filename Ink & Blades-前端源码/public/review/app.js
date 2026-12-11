@@ -709,60 +709,7 @@ document.querySelectorAll('.admin-tabs [role="tab"]').forEach(tab => {
     const key = tab.dataset.tab;
     document.querySelectorAll('.admin-tabs [role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
     document.querySelectorAll('.admin-pane').forEach(p => { p.hidden = p.dataset.pane !== key; });
-    if (key === 'bot' && byId('bot-settings').hidden) loadBotSettings().catch(error => status(error.message, 'error'));
   });
-});
-
-const botNumberFields = ['chatMin', 'chatMax', 'postMin', 'postMax', 'mentionCooldown'];
-let botLoading = false;
-async function loadBotSettings() {
-  if (botLoading) return;
-  botLoading = true;
-  try {
-    const result = await api('botSettings');
-    const form = byId('bot-settings');
-    const list = byId('bot-channels');
-    list.replaceChildren();
-    for (const [prefix, title] of [['chat', '公共聊天室'], ['post', '公开广场']]) {
-      const group = appendText(list, 'fieldset', '');
-      appendText(group, 'legend', title);
-      const modeLabel = appendText(group, 'label', '发言模式');
-      modeLabel.className = 'field';
-      const mode = appendText(modeLabel, 'select', '');
-      mode.name = prefix + 'Mode';
-      options(mode, [['off', '关闭发言'], ['mentions', '仅回复 @貂蝉'], ['active', '允许主动发言并回复提及']]);
-      const interval = appendText(group, 'div', '');
-      interval.className = 'form-grid';
-      for (const [suffix, title] of [['Min', '最短间隔（分钟）'], ['Max', '最长间隔（分钟）']]) {
-        const label = appendText(interval, 'label', title);
-        label.className = 'field';
-        const input = appendText(label, 'input', '');
-        Object.assign(input, { name: prefix + suffix, type: 'number', min: '1', max: '1440', required: true });
-      }
-      mode.addEventListener('change', () => { interval.hidden = mode.value !== 'active'; });
-      mode.value = result.settings[mode.name];
-      interval.hidden = mode.value !== 'active';
-    }
-    for (const [name, value] of Object.entries(result.settings)) form.elements[name].value = value;
-    byId('bot-connection').textContent = result.providerReady ? '已配置模型 ' + result.model : '服务器模型尚未启用。可以先保存设置。';
-    form.hidden = false;
-  } finally {
-    botLoading = false;
-  }
-}
-
-action('bot-settings', 'submit', async () => {
-  const fields = byId('bot-fields');
-  if (fields.disabled) return;
-  const values = formData(byId('bot-settings'));
-  for (const name of botNumberFields) values[name] = Number(values[name]);
-  fields.disabled = true;
-  try {
-    await api('saveBotSettings', values);
-    status('已保存，新设置将在下一次检查时生效。', 'success');
-  } finally {
-    fields.disabled = false;
-  }
 });
 
 function renderRegistrations() {

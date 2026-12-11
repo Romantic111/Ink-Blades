@@ -33,12 +33,24 @@ defineEmits<{
 
 <template>
   <div
-    class="group relative flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] transition-colors"
+    class="group relative flex w-full items-center gap-[var(--space-1)] rounded-none md:rounded-[var(--radius-sm)] transition-colors"
     :class="active ? 'bg-accent-soft text-ink-1' : 'bg-transparent text-ink-1 hover:bg-subtle'"
   >
+    <!-- Oat Margin 极简朱砂状态色标 -->
+    <span
+      aria-hidden="true"
+      class="absolute left-0.5 top-2.5 bottom-2.5 w-[3px] rounded-[var(--radius-full)] transition-colors"
+      :class="
+        active
+          ? 'bg-accent'
+          : unread > 0 || mentionCount > 0
+            ? 'bg-accent/55'
+            : 'bg-transparent'
+      "
+    />
     <button
       type="button"
-      class="flex min-h-[56px] min-w-0 flex-1 items-center gap-[var(--space-2)] px-[var(--space-2)] py-[var(--space-1)] text-left cursor-pointer"
+      class="flex min-h-[60px] min-w-0 flex-1 items-center gap-[var(--space-2)] pl-3 pr-[var(--space-2)] py-[var(--space-1)] text-left cursor-pointer"
       @click="$emit('select')"
     >
       <slot name="leading" />
@@ -52,7 +64,10 @@ defineEmits<{
             <Pin v-if="pinned" class="size-3.5 shrink-0 text-accent" aria-label="置顶" />
             <BellOff v-if="muted" class="size-3.5 shrink-0 text-ink-3" aria-label="免打扰" />
           </div>
-          <span v-if="time" class="shrink-0 text-[length:var(--text-xs)] leading-[var(--leading-xs)] text-ink-3">
+          <span
+            v-if="time"
+            class="shrink-0 text-[length:var(--text-xs)] leading-[var(--leading-xs)] text-ink-3 font-[family-name:var(--font-mono)] tabular-nums"
+          >
             {{ time }}
           </span>
         </div>

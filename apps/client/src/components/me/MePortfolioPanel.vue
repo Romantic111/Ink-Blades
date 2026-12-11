@@ -299,21 +299,23 @@ onMounted(() => {
           <article
             v-for="card in data.cards"
             :key="card.id"
-            class="flex flex-col justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm"
+            class="flex flex-col justify-between gap-2 rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-2)] shadow-sm"
             :data-testid="`portfolio-card-${card.id}`"
           >
             <div class="space-y-2">
-              <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start justify-between gap-2 border-b border-hairline pb-2">
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <AppBadge variant="accent" :label="card.faction" />
-                    <span class="truncate text-[length:var(--text-md)] font-bold text-ink-1">
+                    <span class="truncate text-[length:var(--text-md)] font-bold text-ink-1 font-[family-name:var(--font-serif)]">
                       {{ card.title }} · {{ card.generalName }}
                     </span>
                   </div>
                   <div class="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
-                    <span>体力 {{ card.hp }}</span>
-                    <span v-if="card.seasonLabel">· {{ card.seasonLabel }}</span>
+                    <span class="rounded-[var(--radius-sm)] bg-well px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-ink-2">
+                      HP {{ card.hp }}
+                    </span>
+                    <span v-if="card.seasonLabel">{{ card.seasonLabel }}</span>
                     <span v-if="card.tags">· {{ card.tags }}</span>
                   </div>
                 </div>
@@ -328,7 +330,7 @@ onMounted(() => {
                   </button>
                   <button
                     type="button"
-                    class="inline-flex size-6 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-ink-3 hover:bg-accent-soft hover:text-accent"
+                    class="inline-flex size-7 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-ink-3 hover:bg-accent-soft hover:text-accent"
                     aria-label="删除作品卡"
                     @click="handleDeleteCard(card.id)"
                   >
@@ -340,21 +342,21 @@ onMounted(() => {
               <button
                 v-if="card.imageUrl"
                 type="button"
-                class="block w-full cursor-pointer overflow-hidden rounded-[var(--radius-sm)] border border-line bg-canvas"
+                class="block w-full cursor-pointer overflow-hidden rounded-[var(--radius-sm)] border border-hairline bg-well"
                 :data-testid="`portfolio-card-img-btn-${card.id}`"
                 @click="previewCardImage(card)"
               >
                 <AppMediaImage
                   :src="card.imageUrl"
                   :alt="card.generalName"
-                  img-class="max-h-48 w-full object-cover"
+                  img-class="max-h-52 w-full object-cover"
                 />
               </button>
 
-              <p class="m-0 whitespace-pre-wrap rounded-[var(--radius-sm)] bg-canvas p-2 text-[length:var(--text-xs)] leading-relaxed text-ink-1">
+              <p class="m-0 whitespace-pre-wrap rounded-[var(--radius-sm)] border border-hairline bg-well p-2.5 text-[length:var(--text-xs)] leading-relaxed text-ink-1">
                 {{ card.skills }}
               </p>
-              <p v-if="card.notes" class="m-0 text-[length:var(--text-xs)] text-ink-3">
+              <p v-if="card.notes" class="m-0 border-l-2 border-l-accent pl-2 text-[length:var(--text-xs)] text-ink-3">
                 设计思路：{{ card.notes }}
               </p>
             </div>

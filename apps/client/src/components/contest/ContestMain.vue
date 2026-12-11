@@ -96,9 +96,12 @@ function navigateSection(target: ContestNavTarget): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 移动端历届档案快捷入口（位于 5 项切换栏上方，保持 5 项栏目结构完整） -->
-    <div class="flex md:hidden shrink-0 items-center justify-between border-b border-line bg-canvas px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)]">
-      <span class="font-medium text-ink-2">当前赛区：三角D行动</span>
+    <!-- 移动端历届档案快捷入口（Vermilion Trace 朱砂活点指示 + 细线分割） -->
+    <div class="flex md:hidden shrink-0 items-center justify-between border-b border-hairline bg-canvas px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)]">
+      <span class="inline-flex items-center gap-1.5 font-medium text-ink-2">
+        <span class="size-1.5 rounded-[var(--radius-full)] bg-accent" aria-hidden="true" />
+        <span>当前赛区：三角D行动</span>
+      </span>
       <button
         type="button"
         class="cursor-pointer font-semibold text-accent hover:underline"
@@ -109,25 +112,27 @@ function navigateSection(target: ContestNavTarget): void {
       </button>
     </div>
 
-    <!-- 移动端快捷子栏目切换（与桌面端 5 项顺序一致，< 768px 展示） -->
-    <div
-      class="flex md:hidden shrink-0 items-center justify-between gap-1 border-b border-line bg-surface px-[var(--space-2)] py-2"
-      data-testid="contest-mobile-tabs"
-    >
-      <button
-        v-for="tab in mobileTabs"
-        :key="tab.key"
-        type="button"
-        :data-testid="`contest-mobile-tab-${tab.key}`"
-        class="flex-1 rounded-[var(--radius-sm)] px-2 py-1.5 text-center text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
-        :class="section === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
-        @click="navigateSection(tab.key)"
+    <!-- 移动端快捷子栏目切换（Scarlet Dock 凹陷分段轨，< 768px 展示） -->
+    <div class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-[var(--space-2)] py-2">
+      <div
+        class="grid w-full grid-cols-5 items-center gap-1 rounded-[var(--radius-md)] bg-well p-1"
+        data-testid="contest-mobile-tabs"
       >
-        {{ tab.label }}
-      </button>
+        <button
+          v-for="tab in mobileTabs"
+          :key="tab.key"
+          type="button"
+          :data-testid="`contest-mobile-tab-${tab.key}`"
+          class="min-h-[34px] rounded-[var(--radius-sm)] px-1.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
+          :class="section === tab.key ? 'bg-surface text-accent font-semibold shadow-sm' : 'text-ink-2 hover:text-ink-1'"
+          @click="navigateSection(tab.key)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
+    <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
       <div class="mx-auto max-w-5xl space-y-[var(--space-2)]">
         <!-- 1. 赛事概览（公告日程 + 主办评委名片） -->
         <div v-if="section === 'overview'" class="space-y-[var(--space-2)]">

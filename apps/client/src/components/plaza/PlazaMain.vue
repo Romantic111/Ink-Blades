@@ -189,7 +189,7 @@ defineExpose({ openComposer });
         </button>
       </div>
 
-      <!-- 居中圆角搜索框（桌面端显示） -->
+      <!-- 居中圆角搜索框（桌面端与平板显示） -->
       <form class="hidden sm:block relative w-full max-w-md" @submit.prevent="handleSearch">
         <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
         <input
@@ -197,7 +197,7 @@ defineExpose({ openComposer });
           type="search"
           placeholder="搜索话题、帖子或作者..."
           data-testid="plaza-top-search-input"
-          class="h-9 w-full rounded-[var(--radius-full)] border border-line bg-canvas pl-9 pr-4 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+          class="h-9 w-full rounded-[var(--radius-full)] border border-hairline bg-well pl-9 pr-4 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
           @search="handleSearch"
         />
       </form>
@@ -220,19 +220,19 @@ defineExpose({ openComposer });
       </div>
     </div>
 
-    <!-- 移动端频道与热门话题快捷条（< 768px 显示） -->
-    <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-line bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="flex items-center justify-between gap-[var(--space-1)]">
-        <div class="flex items-center gap-1">
+    <!-- 移动端 Slate Marquee 4 段胶囊频道、搜索与热门话题条（< 768px 显示） -->
+    <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
+      <div class="flex items-center gap-[var(--space-1)]">
+        <div class="grid flex-1 grid-cols-4 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
           <button
             v-for="ch in mobileChannels"
             :key="ch.key"
             type="button"
-            class="rounded-[var(--radius-sm)] px-[var(--space-1)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
+            class="min-h-[32px] rounded-[var(--radius-sm)] px-1.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
             :class="
               store.channel === ch.key && !store.activeTopic
-                ? 'bg-accent-soft text-accent'
-                : 'text-ink-2'
+                ? 'bg-surface text-accent font-semibold shadow-sm'
+                : 'text-ink-2 hover:text-ink-1'
             "
             @click="store.selectChannel(ch.key)"
           >
@@ -242,22 +242,32 @@ defineExpose({ openComposer });
         <button
           v-if="store.channel !== 'columns'"
           type="button"
-          class="text-[length:var(--text-xs)] text-ink-2 cursor-pointer"
+          class="shrink-0 rounded-[var(--radius-sm)] border border-hairline bg-well px-2.5 py-1.5 text-[length:var(--text-xs)] font-medium text-ink-2 hover:text-ink-1 cursor-pointer"
           @click="store.setSort(store.sort === 'latest' ? 'hot' : 'latest')"
         >
-          {{ store.sort === 'latest' ? '按最新' : '按热门' }}
+          {{ store.sort === 'latest' ? '最新' : '热门' }}
         </button>
       </div>
+      <form class="sm:hidden relative" @submit.prevent="handleSearch">
+        <Search class="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
+        <input
+          v-model="store.searchQuery"
+          type="search"
+          placeholder="搜索话题、帖子或作者..."
+          class="h-9 w-full rounded-[var(--radius-full)] border border-hairline bg-well pl-8 pr-3 text-[length:var(--text-xs)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+          @search="handleSearch"
+        />
+      </form>
       <div v-if="store.topics.length && store.channel !== 'columns'" class="flex items-center gap-1 overflow-x-auto pb-0.5">
         <button
           v-for="t in store.topics.slice(0, 6)"
           :key="t.id"
           type="button"
-          class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-sm)] border px-2 py-0.5 text-[length:var(--text-xs)] cursor-pointer"
+          class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-full)] border px-2.5 py-0.5 text-[length:var(--text-xs)] cursor-pointer"
           :class="
             store.activeTopic === t.name
-              ? 'border-accent bg-accent-soft text-accent'
-              : 'border-line bg-canvas text-ink-2'
+              ? 'border-accent bg-accent-soft text-accent font-medium'
+              : 'border-hairline bg-well text-ink-2'
           "
           @click="store.selectTopic(t.name)"
         >
@@ -273,7 +283,7 @@ defineExpose({ openComposer });
       :threshold="70"
       :disabled="store.channel === 'columns'"
       :on-refresh="handlePullRefresh"
-      content-class="p-[var(--space-2)] md:p-[var(--space-3)]"
+      content-class="mobile-dock-scroll p-[var(--space-2)] md:p-[var(--space-3)]"
     >
       <div class="mx-auto flex max-w-6xl items-start gap-[var(--space-3)]">
         <!-- 中间信息流 -->

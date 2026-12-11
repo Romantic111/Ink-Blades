@@ -10,6 +10,8 @@
   --color-canvas: var(--neutral-1);
   --color-subtle: var(--neutral-2);
   --color-line: var(--neutral-3);
+  --color-well: var(--well);
+  --color-hairline: var(--hairline);
   --color-surface: var(--surface);
 
   --color-ink-1: var(--ink-1);
@@ -50,4 +52,19 @@
     border-color: var(--neutral-3);
     -webkit-tap-highlight-color: transparent;
   }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+/* 移动端悬浮底栏安全区内的聚焦滚动留白 */
+.mobile-dock-scroll {
+  scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 }

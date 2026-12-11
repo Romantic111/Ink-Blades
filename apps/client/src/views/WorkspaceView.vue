@@ -575,7 +575,7 @@ onUnmounted(() => {
           <button
             v-if="auth.user"
             type="button"
-            class="flex min-w-0 max-w-full cursor-pointer items-center gap-[var(--space-1)] overflow-hidden rounded-[var(--radius-sm)] bg-subtle px-[var(--space-1)] py-[var(--space-half)] text-left transition-colors hover:bg-canvas"
+            class="flex min-w-0 max-w-full cursor-pointer items-center gap-[var(--space-1)] overflow-hidden rounded-[var(--radius-sm)] bg-well px-[var(--space-1)] py-[var(--space-half)] text-left transition-colors hover:bg-canvas"
             aria-label="进入个人中心"
             @click="switchTab('me')"
           >
@@ -606,7 +606,7 @@ onUnmounted(() => {
           <AppButton
             variant="ghost"
             size="sm"
-            class="size-9 px-0 sm:h-8 sm:w-auto sm:px-3"
+            class="size-10 px-0 sm:h-8 sm:w-auto sm:px-3"
             title="全站搜索 (Ctrl+K)"
             aria-label="全站搜索"
             data-testid="top-global-search-btn"
@@ -618,7 +618,7 @@ onUnmounted(() => {
 
           <button
             type="button"
-            class="relative inline-flex size-9 sm:h-8 sm:w-auto cursor-pointer items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas sm:px-2 text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle"
+            class="relative inline-flex size-10 sm:h-8 sm:w-auto cursor-pointer items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas sm:px-2 text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle"
             title="互动通知中心"
             aria-label="互动通知中心"
             data-testid="top-notifications-btn"
@@ -639,7 +639,7 @@ onUnmounted(() => {
             v-if="auth.user?.role === 'admin' || auth.user?.isModerator"
             :variant="activeTab === 'admin' ? 'primary' : 'secondary'"
             size="sm"
-            class="size-9 px-0 sm:h-8 sm:w-auto sm:px-3"
+            class="size-10 px-0 sm:h-8 sm:w-auto sm:px-3"
             title="站内管理后台"
             aria-label="站内管理后台"
             data-testid="top-admin-btn"
@@ -653,7 +653,7 @@ onUnmounted(() => {
             v-if="isWebBrowser"
             variant="secondary"
             size="sm"
-            class="size-9 px-0 sm:h-8 sm:w-auto sm:px-3"
+            class="size-10 px-0 sm:h-8 sm:w-auto sm:px-3"
             title="下载客户端"
             aria-label="下载客户端"
             data-testid="web-download-client-btn"
@@ -762,13 +762,13 @@ onUnmounted(() => {
                 v-model="searchQuery"
                 type="search"
                 placeholder="搜索会话、群聊、好友..."
-                class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas pl-9 pr-3 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                class="h-10 sm:h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-well pl-9 pr-3 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
             <AppButton
               variant="secondary"
               size="sm"
-              class="size-9 shrink-0 px-0"
+              class="size-10 sm:size-9 shrink-0 px-0"
               aria-label="发起群聊"
               title="发起群聊"
               data-testid="open-create-group-btn"
@@ -779,7 +779,7 @@ onUnmounted(() => {
             <AppButton
               variant="ghost"
               size="sm"
-              class="size-9 shrink-0 px-0"
+              class="size-10 sm:size-9 shrink-0 px-0"
               aria-label="刷新会话"
               :loading="store.loadingList"
               @click="store.loadConversations()"
@@ -788,8 +788,8 @@ onUnmounted(() => {
             </AppButton>
           </div>
 
-          <!-- 消息 Tab 真实会话列表与群邀请提示 -->
-          <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-1)] pb-[var(--space-2)] space-y-[var(--space-half)]">
+          <!-- 消息 Tab 真实会话列表与群邀请提示（移动端采用 Oat Margin 去嵌套细线排版） -->
+          <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-0 md:p-[var(--space-1)] pb-[var(--space-2)] divide-y divide-hairline md:divide-y-0 md:space-y-[var(--space-half)]">
           <!-- 待处理入群邀请卡片 -->
           <div
             v-for="inv in store.invitations"

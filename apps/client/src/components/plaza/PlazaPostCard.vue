@@ -100,11 +100,11 @@ async function handleDeletePost(): Promise<void> {
 
 <template>
   <article
-    class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-2)]"
+    class="rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-2)]"
     :data-testid="`plaza-post-card-${post.id}`"
   >
     <!-- 顶部作者信息与关注/删除/举报 -->
-    <div class="flex items-start justify-between gap-[var(--space-2)]">
+    <div class="flex items-start justify-between gap-[var(--space-1)] sm:gap-[var(--space-2)]">
       <div class="flex min-w-0 items-center gap-[var(--space-1)]">
         <AppAvatar
           size="md"
@@ -132,13 +132,13 @@ async function handleDeletePost(): Promise<void> {
               精选
             </span>
           </div>
-          <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-3">
+          <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)] tabular-nums">
             <time>{{ formatPosted(post.posted) }}</time>
           </div>
         </div>
       </div>
 
-      <div class="flex shrink-0 items-center gap-[var(--space-1)]">
+      <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
         <AppButton
           v-if="!post.mine"
           :variant="post.following ? 'secondary' : 'ghost'"
@@ -315,47 +315,47 @@ async function handleDeletePost(): Promise<void> {
     </div>
 
     <!-- 底部互动栏：转发 / 评论 / 点赞 / 收藏 -->
-    <div class="flex items-center justify-between border-t border-line pt-[var(--space-1)]">
+    <div class="flex items-center justify-between border-t border-hairline pt-[var(--space-1)] tabular-nums">
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+        class="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
         :data-testid="`repost-btn-${post.id}`"
         @click="emit('repost', post)"
       >
-        <Repeat2 class="size-4" />
+        <Repeat2 class="size-4" aria-hidden="true" />
         <span>{{ repostCount && repostCount > 0 ? repostCount : '转发' }}</span>
       </button>
 
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
+        class="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
         :class="commentsOpen ? 'text-accent bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
         :data-testid="`comments-toggle-btn-${post.id}`"
         @click="handleToggleComments"
       >
-        <MessageCircle class="size-4" />
+        <MessageCircle class="size-4" aria-hidden="true" />
         <span>{{ post.comments > 0 ? post.comments : '评论' }}</span>
       </button>
 
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
+        class="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
         :class="post.liked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
         :data-testid="`like-post-btn-${post.id}`"
         @click="store.toggleLike(post)"
       >
-        <Heart class="size-4" :class="post.liked ? 'fill-current' : ''" />
+        <Heart class="size-4" :class="post.liked ? 'fill-current' : ''" aria-hidden="true" />
         <span>{{ post.likes > 0 ? post.likes : '点赞' }}</span>
       </button>
 
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
+        class="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
         :class="post.bookmarked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
         :data-testid="`bookmark-btn-${post.id}`"
         @click="store.toggleBookmark(post)"
       >
-        <Bookmark class="size-4" :class="post.bookmarked ? 'fill-current' : ''" />
+        <Bookmark class="size-4" :class="post.bookmarked ? 'fill-current' : ''" aria-hidden="true" />
         <span>{{ post.bookmarked ? '已收藏' : '收藏' }}</span>
       </button>
     </div>

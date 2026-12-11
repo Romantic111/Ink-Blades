@@ -85,7 +85,7 @@ function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' 
     <!-- 点击外部关闭六宫格遮罩 -->
     <div
       v-if="menuOpen"
-      class="fixed inset-0 z-20 bg-transparent"
+      class="fixed inset-0 z-20 bg-ink-1/12 backdrop-blur-[2px]"
       aria-hidden="true"
       @click="menuOpen = false"
     />
@@ -101,21 +101,23 @@ function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' 
     >
       <div
         v-if="menuOpen"
-        class="glass-surface absolute right-[var(--space-1)] bottom-full left-[var(--space-1)] z-30 mb-[var(--space-1)] rounded-[var(--radius-md)] border border-line p-[var(--space-1)] shadow-lg"
+        class="glass-surface absolute right-[var(--space-1)] bottom-full left-[var(--space-1)] z-30 mx-auto mb-[var(--space-1)] w-auto max-w-md rounded-[var(--radius-md)] border border-line p-[var(--space-1)] shadow-lg"
         role="menu"
         aria-label="扩展功能菜单"
         data-testid="mobile-glass-menu"
       >
+        <div class="mx-auto mb-1 h-1 w-8 rounded-[var(--radius-full)] bg-line" aria-hidden="true" />
+        <div class="mb-1 px-1.5 text-[11px] font-medium text-ink-3">快捷入口</div>
         <div class="grid grid-cols-3 gap-[var(--space-1)]">
           <button
             type="button"
             role="menuitem"
-            class="relative flex flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
+            class="relative flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
             :class="activeTab === 'moments' ? 'bg-accent-soft text-accent' : 'text-ink-1 hover:bg-subtle'"
             data-testid="mobile-glass-action-moments"
             @click="triggerAction('moments')"
           >
-            <Camera class="size-5" />
+            <Camera class="size-5" aria-hidden="true" />
             <span>朋友圈</span>
             <AppBadge v-if="momentsDot" variant="dot" class="absolute top-1.5 right-4" />
           </button>
@@ -123,12 +125,12 @@ function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' 
           <button
             type="button"
             role="menuitem"
-            class="relative flex flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
+            class="relative flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
             :class="activeTab === 'contacts' ? 'bg-accent-soft text-accent' : 'text-ink-1 hover:bg-subtle'"
             data-testid="mobile-glass-action-contacts"
             @click="triggerAction('contacts')"
           >
-            <Users class="size-5" />
+            <Users class="size-5" aria-hidden="true" />
             <span>通讯录</span>
             <AppBadge v-if="contactsPending > 0" :count="contactsPending" class="absolute top-1 right-2.5" />
             <AppBadge v-else-if="contactsDot" variant="dot" class="absolute top-1.5 right-4" />
@@ -137,46 +139,46 @@ function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' 
           <button
             type="button"
             role="menuitem"
-            class="flex flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:bg-subtle cursor-pointer"
+            class="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:bg-subtle cursor-pointer"
             data-testid="mobile-glass-action-workstation"
             @click="triggerAction('workstation')"
           >
-            <Briefcase class="size-5" />
+            <Briefcase class="size-5" aria-hidden="true" />
             <span>赛事工作台</span>
           </button>
 
           <button
             type="button"
             role="menuitem"
-            class="flex flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:bg-subtle cursor-pointer"
+            class="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:bg-subtle cursor-pointer"
             data-testid="mobile-glass-action-group"
             @click="triggerAction('group')"
           >
-            <MessageSquarePlus class="size-5" />
+            <MessageSquarePlus class="size-5" aria-hidden="true" />
             <span>发起群聊</span>
           </button>
 
           <button
             type="button"
             role="menuitem"
-            class="flex flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:bg-subtle cursor-pointer"
+            class="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:bg-subtle cursor-pointer"
             data-testid="mobile-glass-action-theme"
             @click="triggerAction('theme')"
           >
-            <Sun v-if="isDark" class="size-5" />
-            <Moon v-else class="size-5" />
+            <Sun v-if="isDark" class="size-5" aria-hidden="true" />
+            <Moon v-else class="size-5" aria-hidden="true" />
             <span>{{ isDark ? '切换浅色' : '切换暗色' }}</span>
           </button>
 
           <button
             type="button"
             role="menuitem"
-            class="relative flex flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium transition-colors hover:bg-subtle cursor-pointer"
+            class="relative flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium transition-colors hover:bg-subtle cursor-pointer"
             :class="activeTab === 'settings' ? 'bg-accent-soft text-accent' : 'text-ink-1'"
             data-testid="mobile-glass-action-settings"
             @click="triggerAction('settings')"
           >
-            <Settings class="size-5" />
+            <Settings class="size-5" aria-hidden="true" />
             <span>系统设置</span>
             <AppBadge v-if="hasUpdate" variant="dot" class="absolute top-1.5 right-4" />
           </button>
@@ -184,8 +186,8 @@ function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' 
       </div>
     </Transition>
 
-    <!-- 底部主胶囊 + 圆形扩展钮 -->
-    <div class="relative z-30 flex items-center gap-[var(--space-1)]">
+    <!-- 底部主胶囊 + 圆形扩展钮（Scarlet Dock 比例与锚点） -->
+    <div class="relative z-30 mx-auto flex w-full max-w-md items-center gap-[var(--space-1)]">
       <nav
         class="glass-surface relative grid flex-1 grid-cols-4 items-center rounded-[var(--radius-full)] border border-line p-1 shadow-md"
         aria-label="底部主导航"
@@ -205,16 +207,21 @@ function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' 
           v-for="item in primaryTabs"
           :key="item.key"
           type="button"
-          class="relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-full)] py-1.5 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
-          :class="activeTab === item.key ? 'text-accent' : 'text-ink-2 hover:text-ink-1'"
+          class="relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-full)] py-1 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
+          :class="activeTab === item.key ? 'text-accent font-semibold' : 'text-ink-2 hover:text-ink-1'"
           :data-testid="`mobile-glass-tab-${item.key}`"
           @click="chooseTab(item.key)"
         >
-          <MessageSquare v-if="item.key === 'messages'" class="size-4" />
-          <Trophy v-else-if="item.key === 'contest'" class="size-4" />
-          <Compass v-else-if="item.key === 'plaza'" class="size-4" />
-          <User v-else class="size-4" />
+          <MessageSquare v-if="item.key === 'messages'" class="size-4" aria-hidden="true" />
+          <Trophy v-else-if="item.key === 'contest'" class="size-4" aria-hidden="true" />
+          <Compass v-else-if="item.key === 'plaza'" class="size-4" aria-hidden="true" />
+          <User v-else class="size-4" aria-hidden="true" />
           <span class="leading-none">{{ item.label }}</span>
+          <span
+            aria-hidden="true"
+            class="h-[2px] w-4 rounded-[var(--radius-full)] transition-opacity"
+            :class="activeTab === item.key ? 'bg-accent opacity-100' : 'opacity-0'"
+          />
           <AppBadge v-if="item.count && item.count > 0" class="absolute top-0.5 right-3" :count="item.count" />
           <AppBadge v-else-if="item.dot" variant="dot" class="absolute top-1 right-4" />
         </button>

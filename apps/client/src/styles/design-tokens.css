@@ -24,6 +24,7 @@
   --neutral-1-light: #f6f5f1;
   --neutral-2-light: #eceae3;
   --neutral-3-light: #d8d4ca;
+  --well-light: #f0eee7;
   --surface-light: #ffffff;
   --ink-1-light: #1c1b19;
   --ink-2-light: #5a5751;
@@ -32,6 +33,7 @@
   --neutral-1-dark: #121214;
   --neutral-2-dark: #1c1c20;
   --neutral-3-dark: #2c2c32;
+  --well-dark: #141418;
   --surface-dark: #17171a;
   --ink-1-dark: #f2f0ec;
   --ink-2-dark: #a8a59e;
@@ -40,6 +42,8 @@
   --neutral-1: var(--neutral-1-light);
   --neutral-2: var(--neutral-2-light);
   --neutral-3: var(--neutral-3-light);
+  --well: var(--well-light);
+  --hairline: color-mix(in oklab, var(--neutral-3) 68%, transparent);
   --surface: var(--surface-light);
   --ink-1: var(--ink-1-light);
   --ink-2: var(--ink-2-light);
@@ -87,6 +91,7 @@
 
   /* 字体与原生表单强调色 */
   --font-sans: 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Songti SC', 'Noto Serif SC', 'STSong', Georgia, serif;
   --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
 
   accent-color: var(--accent);
@@ -100,6 +105,7 @@
     --neutral-1: var(--neutral-1-dark);
     --neutral-2: var(--neutral-2-dark);
     --neutral-3: var(--neutral-3-dark);
+    --well: var(--well-dark);
     --surface: var(--surface-dark);
     --ink-1: var(--ink-1-dark);
     --ink-2: var(--ink-2-dark);
@@ -118,6 +124,7 @@
   --neutral-1: var(--neutral-1-dark);
   --neutral-2: var(--neutral-2-dark);
   --neutral-3: var(--neutral-3-dark);
+  --well: var(--well-dark);
   --surface: var(--surface-dark);
   --ink-1: var(--ink-1-dark);
   --ink-2: var(--ink-2-dark);
@@ -135,6 +142,7 @@
   --neutral-1: var(--neutral-1-light);
   --neutral-2: var(--neutral-2-light);
   --neutral-3: var(--neutral-3-light);
+  --well: var(--well-light);
   --surface: var(--surface-light);
   --ink-1: var(--ink-1-light);
   --ink-2: var(--ink-2-light);
@@ -148,6 +156,7 @@
     --neutral-1: light-dark(var(--neutral-1-light), var(--neutral-1-dark));
     --neutral-2: light-dark(var(--neutral-2-light), var(--neutral-2-dark));
     --neutral-3: light-dark(var(--neutral-3-light), var(--neutral-3-dark));
+    --well: light-dark(var(--well-light), var(--well-dark));
     --surface: light-dark(var(--surface-light), var(--surface-dark));
     --ink-1: light-dark(var(--ink-1-light), var(--ink-1-dark));
     --ink-2: light-dark(var(--ink-2-light), var(--ink-2-dark));

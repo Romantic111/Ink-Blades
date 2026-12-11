@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.39",
+  "uiVersion": "1.0.40",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "37b7ccc3f0f40e23",
-  "notes": "主办后台新增 AI 人设、说话风格、发言模式与频率设置。",
-  "publishedAt": 1796984193169
+  "hash": "e27c3cb47e1e27fd",
+  "notes": "客户端热更新包",
+  "publishedAt": 1796985397152
 }

@@ -301,7 +301,7 @@ defineExpose({ insertMention, addExternalFiles });
 </script>
 
 <template>
-  <div class="relative shrink-0 border-t border-line bg-surface px-[var(--space-2)] pt-[var(--space-2)] pb-[calc(var(--space-2)+env(safe-area-inset-bottom))]">
+  <div class="relative shrink-0 border-t border-line bg-surface px-[var(--space-2)] pt-[var(--space-2)] pb-[max(var(--space-2),env(safe-area-inset-bottom))]">
     <!-- @成员自动补全浮层 -->
     <div
       v-if="mentionOpen && filteredCandidates.length > 0"
@@ -415,28 +415,28 @@ defineExpose({ insertMention, addExternalFiles });
           />
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+            class="inline-flex min-h-[34px] items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
             aria-label="插入表情"
             data-testid="chat-emoji-trigger"
             @click="showEmojiPicker = !showEmojiPicker"
           >
-            <Smile class="size-4" />
-            <span>表情</span>
+            <Smile class="size-4" aria-hidden="true" />
+            <span class="hidden min-[380px]:inline">表情</span>
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+            class="inline-flex min-h-[34px] items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
             aria-label="上传图片或文件"
             data-testid="chat-attach-btn"
             @click="fileInputRef?.click()"
           >
-            <Paperclip class="size-4" />
-            <span>图片/文件</span>
+            <Paperclip class="size-4" aria-hidden="true" />
+            <span class="hidden min-[380px]:inline">图片/文件</span>
           </button>
           <button
             v-if="allowMentions && candidates.length > 0"
             type="button"
-            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
+            class="inline-flex min-h-[34px] items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:bg-subtle hover:text-ink-1 cursor-pointer"
             aria-label="提及成员"
             @click="
               draft += '@';
@@ -444,8 +444,8 @@ defineExpose({ insertMention, addExternalFiles });
               updateMentionTrigger();
             "
           >
-            <AtSign class="size-4" />
-            <span>提及</span>
+            <AtSign class="size-4" aria-hidden="true" />
+            <span class="hidden min-[380px]:inline">提及</span>
           </button>
         </div>
 
@@ -468,7 +468,7 @@ defineExpose({ insertMention, addExternalFiles });
           :maxlength="maxlength"
           :placeholder="placeholder"
           data-testid="chat-composer-input"
-          class="max-h-36 min-h-10 flex-1 resize-none rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+          class="max-h-36 min-h-10 flex-1 resize-none rounded-[var(--radius-sm)] border border-hairline bg-well px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
           @input="handleInput"
           @keydown="handleKeydown"
           @paste="handlePaste"

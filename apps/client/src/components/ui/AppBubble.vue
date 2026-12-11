@@ -49,6 +49,8 @@ const emit = defineEmits<{
 
 const showReaders = ref(false);
 const copied = ref(false);
+const expanded = ref(false);
+const mobileActionsOpen = ref(false);
 const imageSrcMap = reactive<Record<number, string>>({});
 const imageFailedMap = reactive<Record<number, boolean>>({});
 const downloadingId = ref<number | null>(null);
@@ -75,6 +77,7 @@ function splitTextMentions(text: string): TextSegment[] {
 const parsedBody = computed<{
   quote: { id: number; sender: string; snippet: string } | null;
   textSegments: TextSegment[];
+  plainText: string;
   attachments: AttachmentSegment[];
 }>(() => {
   const { quote, body: bodyWithoutQuote } = parseQuotePrefix(props.body);
@@ -108,8 +111,21 @@ const parsedBody = computed<{
 
   const cleanText = rawTextChunks.join('').trim();
   const textSegments = cleanText ? splitTextMentions(cleanText) : [];
-  return { quote, textSegments, attachments };
+  return { quote, textSegments, plainText: cleanText, attachments };
 });
+
+/** Graphite Query 长消息折叠判定（避免长武将卡或 FAQ 占据整屏） */
+const isLongText = computed(() => {
+  const text = parsedBody.value.plainText;
+  if (!text) return false;
+  return text.length > 260 || text.split('\n').length > 7;
+});
+
+function handleBubbleTap(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('button, a')) return;
+  mobileActionsOpen.value = !mobileActionsOpen.value;
+}
 
 watch(
   () => parsedBody.value.attachments,
@@ -172,7 +188,7 @@ function handleCopy(): void {
     :class="mine ? 'flex-row-reverse' : 'flex-row'"
   >
     <slot name="avatar" />
-    <div class="flex max-w-[78%] flex-col gap-[var(--space-half)]" :class="mine ? 'items-end' : 'items-start'">
+    <div class="flex max-w-[84%] sm:max-w-[78%] flex-col gap-[var(--space-half)]" :class="mine ? 'items-end' : 'items-start'">
       <div
         v-if="showHeader && !mine"
         class="flex items-center gap-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3"
@@ -184,18 +200,19 @@ function handleCopy(): void {
 
       <div class="flex items-end gap-[var(--space-1)]" :class="mine ? 'flex-row-reverse' : 'flex-row'">
         <div class="flex flex-col gap-[var(--space-1)]" :class="mine ? 'items-end' : 'items-start'">
-          <!-- 引用块 + 纯文本消息气泡 -->
+          <!-- 引用块 + 纯文本消息气泡（Porcelain Deck 材质 + 长消息可折叠） -->
           <div
             v-if="parsedBody.quote || parsedBody.textSegments.length > 0"
             class="rounded-[var(--radius-md)] px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-base)] leading-[var(--leading-base)] whitespace-pre-wrap break-words space-y-1.5 transition-shadow"
             :class="[
               mine
-                ? 'bg-accent text-accent-ink shadow-sm'
+                ? 'rounded-tr-[4px] bg-accent text-accent-ink shadow-sm'
                 : mentionsMe
-                  ? 'bg-surface text-ink-1 border border-accent shadow-sm'
-                  : 'bg-surface text-ink-1 border border-line shadow-sm',
+                  ? 'rounded-tl-[4px] bg-surface text-ink-1 border border-accent shadow-sm'
+                  : 'rounded-tl-[4px] bg-surface text-ink-1 border border-hairline shadow-sm',
               highlighted ? 'ring-2 ring-accent ring-offset-2 ring-offset-canvas' : '',
             ]"
+            @click="handleBubbleTap"
           >
             <button
               v-if="parsedBody.quote"
@@ -204,7 +221,7 @@ function handleCopy(): void {
               :class="
                 mine
                   ? 'border-accent-ink/70 bg-ink-1/15 text-accent-ink/90'
-                  : 'border-accent bg-canvas text-ink-2'
+                  : 'border-accent bg-well text-ink-2'
               "
               data-testid="chat-bubble-quote-block"
               @click="emit('jumpToMessage', parsedBody.quote.id)"
@@ -212,7 +229,10 @@ function handleCopy(): void {
               <div class="font-semibold">{{ parsedBody.quote.sender }}</div>
               <div class="truncate opacity-85">{{ parsedBody.quote.snippet }}</div>
             </button>
-            <div v-if="parsedBody.textSegments.length > 0">
+            <div
+              v-if="parsedBody.textSegments.length > 0"
+              :class="isLongText && !expanded ? 'line-clamp-6' : ''"
+            >
               <template v-for="(seg, idx) in parsedBody.textSegments" :key="idx">
                 <span
                   v-if="seg.isMention"
@@ -225,6 +245,15 @@ function handleCopy(): void {
                 <template v-else>{{ seg.text }}</template>
               </template>
             </div>
+            <button
+              v-if="isLongText"
+              type="button"
+              class="inline-flex items-center gap-1 pt-0.5 text-[length:var(--text-xs)] font-medium cursor-pointer hover:underline"
+              :class="mine ? 'text-accent-ink/90' : 'text-accent'"
+              @click="expanded = !expanded"
+            >
+              {{ expanded ? '收起' : `展开全文（共 ${parsedBody.plainText.length} 字）` }}
+            </button>
           </div>
 
           <!-- 独立图片与文件卡片（不套红色/气泡外框，直接清晰呈现） -->
@@ -284,9 +313,14 @@ function handleCopy(): void {
           </template>
         </div>
 
-        <!-- 快捷操作栏（悬停或键盘聚焦显示） -->
+        <!-- 快捷操作栏（桌面悬停/聚焦显示，移动端点击气泡切换显示） -->
         <div
-          class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+          class="flex shrink-0 items-center gap-0.5 transition-opacity"
+          :class="
+            mobileActionsOpen
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none md:pointer-events-auto md:group-hover:opacity-100 md:focus-within:opacity-100'
+          "
         >
           <button
             type="button"

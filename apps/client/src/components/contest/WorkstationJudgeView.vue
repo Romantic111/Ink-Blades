@@ -190,18 +190,21 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-[var(--space-2)]" data-testid="workstation-judge-view">
-    <!-- 顶部筛选与进度工具栏 -->
-    <div class="flex flex-wrap items-center gap-[var(--space-2)] rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
+    <!-- Onyx Chapters 顶部筛选与进度工具栏 -->
+    <div class="flex flex-col gap-[var(--space-1)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-[var(--space-2)] rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-2)]">
       <div class="flex flex-1 items-center gap-2 min-w-44">
-        <span class="text-[length:var(--text-xs)] text-ink-2 font-[family-name:var(--font-mono)]">
+        <span class="shrink-0 text-[length:var(--text-xs)] text-ink-2 font-[family-name:var(--font-mono)] tabular-nums">
           {{ doneCount }} / {{ entries.length }} 已评
         </span>
-        <div class="h-2 flex-1 overflow-hidden rounded-[var(--radius-full)] bg-subtle">
-          <div class="h-full bg-accent transition-all" :style="{ width: `${progressPct}%` }" />
+        <div class="h-1.5 flex-1 overflow-hidden rounded-[var(--radius-full)] bg-well">
+          <div class="h-full rounded-[var(--radius-full)] bg-accent transition-all" :style="{ width: `${progressPct}%` }" />
         </div>
+        <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)] tabular-nums">
+          {{ progressPct }}%
+        </span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-[var(--space-1)]">
+      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-[var(--space-1)]">
         <AppButton
           variant="secondary"
           size="sm"
@@ -235,14 +238,67 @@ onUnmounted(() => {
       {{ statusMessage }}
     </div>
 
+    <!-- 移动端横向盲审抽卡队列（< 1024px 展示，避免长列表把详情与评分表挤出首屏） -->
+    <div class="lg:hidden space-y-1.5 rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-2)]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[length:var(--text-xs)] font-semibold text-ink-2">
+          盲审队列（{{ filteredEntries.length }}）
+        </span>
+        <div class="flex items-center gap-0.5 rounded-[var(--radius-sm)] bg-well p-0.5">
+          <button
+            v-for="[key, label] in [
+              ['all', '全部'],
+              ['pending', '待评'],
+              ['done', '已评'],
+            ] as const"
+            :key="key"
+            type="button"
+            class="rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] font-medium cursor-pointer transition-colors"
+            :class="statusFilter === key ? 'bg-surface text-accent font-semibold shadow-sm' : 'text-ink-2 hover:text-ink-1'"
+            @click="handleFilterChange(key)"
+          >
+            {{ label }}
+          </button>
+        </div>
+      </div>
+
+      <p v-if="!filteredEntries.length" class="m-0 py-2 text-center text-[length:var(--text-xs)] text-ink-3">
+        {{ entries.length ? '当前筛选下暂无稿件' : '暂无已确认提交的玩家稿件' }}
+      </p>
+
+      <div v-else class="flex gap-1.5 overflow-x-auto pb-1">
+        <button
+          v-for="(item, idx) in filteredEntries"
+          :key="item.code"
+          type="button"
+          class="flex shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-2 text-left transition-colors cursor-pointer"
+          :class="
+            activeEntry?.code === item.code
+              ? 'border-accent bg-accent-soft text-ink-1 shadow-sm'
+              : 'border-hairline bg-well text-ink-1 hover:bg-subtle'
+          "
+          @click="activeCode = item.code"
+        >
+          <span class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)] tabular-nums">
+            #{{ idx + 1 }}
+          </span>
+          <span class="max-w-28 truncate text-[length:var(--text-xs)] font-semibold text-ink-1">
+            {{ item.generalName || '未命名武将' }}
+          </span>
+          <CheckCircle2 v-if="item.decision" class="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+          <span v-else class="size-1.5 shrink-0 rounded-[var(--radius-full)] bg-ink-3" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+
     <div class="grid gap-[var(--space-2)] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)]">
-      <!-- 左侧匿名投稿列表（盲审：不展示地图与坐标） -->
-      <aside class="h-fit rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-[var(--space-2)]">
+      <!-- 桌面端左侧匿名投稿列表（盲审：不展示地图与坐标） -->
+      <aside class="hidden lg:block h-fit rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-2)] space-y-[var(--space-2)]">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">
             盲审投稿队列（{{ filteredEntries.length }}）
           </h3>
-          <div class="flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas p-0.5">
+          <div class="flex items-center gap-1 rounded-[var(--radius-sm)] border border-hairline bg-well p-0.5">
             <button
               v-for="[key, label] in [
                 ['all', '全部'],
@@ -252,7 +308,7 @@ onUnmounted(() => {
               :key="key"
               type="button"
               class="rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] font-medium cursor-pointer transition-colors"
-              :class="statusFilter === key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:text-ink-1'"
+              :class="statusFilter === key ? 'bg-surface text-accent font-semibold shadow-sm' : 'text-ink-2 hover:text-ink-1'"
               @click="handleFilterChange(key)"
             >
               {{ label }}
@@ -273,13 +329,13 @@ onUnmounted(() => {
             :class="
               activeEntry?.code === item.code
                 ? 'border-accent bg-accent-soft text-ink-1'
-                : 'border-line bg-canvas text-ink-1 hover:bg-subtle'
+                : 'border-hairline bg-canvas text-ink-1 hover:bg-subtle'
             "
             @click="activeCode = item.code"
           >
             <div class="min-w-0 flex-1 space-y-0.5">
               <div class="flex items-center gap-1.5">
-                <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)] tabular-nums">
                   #{{ idx + 1 }}
                 </span>
                 <span class="truncate text-[length:var(--text-sm)] font-semibold text-ink-1">
@@ -305,12 +361,20 @@ onUnmounted(() => {
         </p>
       </aside>
 
-      <!-- 右侧投稿详情与评分表 -->
-      <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">
-            {{ activeEntry ? `${activeEntry.generalName || '未命名武将'} · ${activeEntry.code}` : '暂无待阅稿件' }}
-          </h3>
+      <!-- 右侧投稿详情与评分表（Porcelain Deck + Cinnabar Reel 阅卷卡片） -->
+      <section class="rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-2)] sm:p-[var(--space-3)] space-y-[var(--space-2)]">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
+          <div class="min-w-0">
+            <h3 class="m-0 truncate text-[length:var(--text-md)] sm:text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-serif)]">
+              {{ activeEntry ? (activeEntry.generalName || '未命名武将') : '暂无待阅稿件' }}
+            </h3>
+            <div
+              v-if="activeEntry"
+              class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]"
+            >
+              卷号 {{ activeEntry.code }}
+            </div>
+          </div>
           <AppBadge
             v-if="activeEntry"
             :variant="activeEntry.decision ? 'accent' : 'neutral'"
@@ -320,44 +384,44 @@ onUnmounted(() => {
 
         <!-- 稿件详情 -->
         <div v-if="activeEntry" class="space-y-2">
-          <div class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+          <div class="rounded-[var(--radius-sm)] border border-hairline border-l-2 border-l-accent bg-well p-[var(--space-2)]">
             <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-accent">题目</div>
             <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">
               {{ activeEntry.prompt || '—' }}
             </p>
           </div>
 
-          <div class="grid gap-2 sm:grid-cols-3">
-            <div class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
-              <div class="mb-0.5 text-[length:var(--text-xs)] font-semibold text-accent">武将名</div>
-              <div class="break-words text-[length:var(--text-sm)] font-semibold text-ink-1">
+          <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
+            <div class="rounded-[var(--radius-sm)] border border-hairline bg-well p-2 sm:p-[var(--space-2)]">
+              <div class="mb-0.5 text-[11px] sm:text-[length:var(--text-xs)] font-semibold text-accent">武将名</div>
+              <div class="break-words text-[length:var(--text-sm)] font-semibold text-ink-1 font-[family-name:var(--font-serif)]">
                 {{ activeEntry.generalName || '—' }}
               </div>
             </div>
-            <div class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
-              <div class="mb-0.5 text-[length:var(--text-xs)] font-semibold text-accent">血量</div>
-              <div class="break-words text-[length:var(--text-sm)] font-semibold text-ink-1">
+            <div class="rounded-[var(--radius-sm)] border border-hairline bg-well p-2 sm:p-[var(--space-2)]">
+              <div class="mb-0.5 text-[11px] sm:text-[length:var(--text-xs)] font-semibold text-accent">血量</div>
+              <div class="break-words text-[length:var(--text-sm)] font-semibold text-ink-1 font-[family-name:var(--font-mono)]">
                 {{ activeEntry.hp || '—' }}
               </div>
             </div>
-            <div class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
-              <div class="mb-0.5 text-[length:var(--text-xs)] font-semibold text-accent">称号</div>
+            <div class="rounded-[var(--radius-sm)] border border-hairline bg-well p-2 sm:p-[var(--space-2)]">
+              <div class="mb-0.5 text-[11px] sm:text-[length:var(--text-xs)] font-semibold text-accent">称号</div>
               <div class="break-words text-[length:var(--text-sm)] text-ink-1">
                 {{ activeEntry.title || '—' }}
               </div>
             </div>
           </div>
 
-          <div class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
+          <div class="rounded-[var(--radius-sm)] border border-hairline border-l-2 border-l-accent bg-well p-[var(--space-2)]">
             <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-accent">技能描述</div>
-            <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">
+            <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] leading-relaxed text-ink-1">
               {{ activeEntry.skill || '—' }}
             </p>
           </div>
 
           <div
             v-if="activeEntry.faq"
-            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]"
+            class="rounded-[var(--radius-sm)] border border-hairline border-l-2 border-l-accent bg-well p-[var(--space-2)]"
           >
             <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-accent">FAQ</div>
             <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">
@@ -367,7 +431,7 @@ onUnmounted(() => {
 
           <div
             v-if="activeEntry.designIdea"
-            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]"
+            class="rounded-[var(--radius-sm)] border border-hairline border-l-2 border-l-accent bg-well p-[var(--space-2)]"
           >
             <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-accent">设计思路</div>
             <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">
@@ -403,7 +467,7 @@ onUnmounted(() => {
           </p>
 
           <!-- 评分表单 -->
-          <form class="space-y-[var(--space-2)] border-t border-line pt-[var(--space-2)]" @submit.prevent="saveScore(false)">
+          <form class="space-y-[var(--space-2)] border-t border-hairline pt-[var(--space-2)]" @submit.prevent="saveScore(false)">
             <fieldset :disabled="!canGradeActive || saving" class="space-y-[var(--space-2)] border-0 p-0 m-0">
               <div class="grid gap-[var(--space-1)] sm:grid-cols-2">
                 <label class="space-y-1">
@@ -415,7 +479,7 @@ onUnmounted(() => {
                     max="10"
                     step="any"
                     placeholder="例如 7.5"
-                    class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+                    class="h-11 sm:h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-well px-2.5 text-[length:var(--text-sm)] text-ink-1 font-[family-name:var(--font-mono)]"
                   />
                 </label>
                 <label v-if="activeEntry.canScoreSpirit" class="space-y-1">
@@ -426,7 +490,7 @@ onUnmounted(() => {
                     min="-2"
                     max="2"
                     step="any"
-                    class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+                    class="h-11 sm:h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-well px-2.5 text-[length:var(--text-sm)] text-ink-1 font-[family-name:var(--font-mono)]"
                   />
                 </label>
               </div>
@@ -438,15 +502,16 @@ onUnmounted(() => {
                   rows="3"
                   maxlength="2000"
                   placeholder="填写给分理由或改进建议（可选）"
-                  class="w-full rounded-[var(--radius-sm)] border border-line bg-canvas p-2.5 text-[length:var(--text-sm)] text-ink-1"
+                  class="w-full rounded-[var(--radius-sm)] border border-hairline bg-well p-2.5 text-[length:var(--text-sm)] text-ink-1"
                 />
               </label>
 
-              <div v-if="canGradeActive" class="flex flex-wrap gap-[var(--space-1)]">
-                <AppButton type="submit" size="sm" :loading="saving">保存评分</AppButton>
+              <div v-if="canGradeActive" class="grid grid-cols-2 gap-[var(--space-1)] sm:flex sm:flex-wrap">
+                <AppButton type="submit" size="sm" class="min-h-[42px] sm:min-h-0" :loading="saving">保存评分</AppButton>
                 <AppButton
                   variant="secondary"
                   size="sm"
+                  class="min-h-[42px] sm:min-h-0"
                   :disabled="saving"
                   @click="saveScore(true)"
                 >

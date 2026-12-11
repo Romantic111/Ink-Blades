@@ -2,7 +2,7 @@
   "uiVersion": "1.0.40",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "e27c3cb47e1e27fd",
-  "notes": "客户端热更新包",
-  "publishedAt": 1796985397152
+  "hash": "bcc6a6576e4829d0",
+  "notes": "站内管理后台新增 AI 机器人入口。",
+  "publishedAt": 1796985739949
 }

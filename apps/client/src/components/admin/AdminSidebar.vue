@@ -3,9 +3,9 @@
  * 站内管理后台左侧导航栏（仅平台主办/管理员可见）
  */
 import { computed } from 'vue';
-import { Award, Calendar, FileText, Flag, Megaphone, Shield } from 'lucide-vue-next';
+import { Award, Bot, Calendar, FileText, Flag, Megaphone, Shield } from 'lucide-vue-next';
 
-export type AdminSection = 'reports' | 'posts' | 'users' | 'announcements' | 'seasons';
+export type AdminSection = 'reports' | 'posts' | 'users' | 'announcements' | 'seasons' | 'bot';
 
 const props = withDefaults(
   defineProps<{
@@ -29,6 +29,7 @@ const allItems: Array<{ key: AdminSection; label: string; ownerOnly?: boolean }>
   { key: 'users', label: '用户与管理员' },
   { key: 'announcements', label: '全站公告', ownerOnly: true },
   { key: 'seasons', label: '多届赛事管理', ownerOnly: true },
+  { key: 'bot', label: 'AI 机器人', ownerOnly: true },
 ];
 
 const items = computed(() => allItems.filter((it) => !it.ownerOnly || props.isOwner));
@@ -56,6 +57,7 @@ const items = computed(() => allItems.filter((it) => !it.ownerOnly || props.isOw
           <FileText v-else-if="item.key === 'posts'" class="size-4 shrink-0" />
           <Award v-else-if="item.key === 'users'" class="size-4 shrink-0" />
           <Megaphone v-else-if="item.key === 'announcements'" class="size-4 shrink-0" />
+          <Bot v-else-if="item.key === 'bot'" class="size-4 shrink-0" />
           <Calendar v-else class="size-4 shrink-0" />
           <span>{{ item.label }}</span>
         </span>

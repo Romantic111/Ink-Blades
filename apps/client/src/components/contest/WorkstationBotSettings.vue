@@ -16,6 +16,7 @@ const channels = [
 ] as const;
 
 async function load() {
+  if (busy.value) return;
   busy.value = true;
   error.value = '';
   try {
@@ -50,6 +51,7 @@ async function save() {
 }
 
 onMounted(load);
+defineExpose({ load });
 </script>
 
 <template>

@@ -34,6 +34,7 @@ import type {
 } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import WorkstationBotSettings from '@/components/contest/WorkstationBotSettings.vue';
 import { useAuthStore } from '@/stores/auth';
 import type { AdminSection } from './AdminSidebar.vue';
 
@@ -49,6 +50,7 @@ const emit = defineEmits<{
 
 const auth = useAuthStore();
 const isOwner = computed(() => auth.user?.role === 'admin');
+const botSettingsPanel = ref<InstanceType<typeof WorkstationBotSettings> | null>(null);
 
 const overview = ref<AdminOverview | null>(null);
 const reports = ref<AdminReportItem[]>([]);
@@ -122,6 +124,7 @@ const allMobileTabs: Array<{ key: AdminSection; label: string; ownerOnly?: boole
   { key: 'users', label: '用户' },
   { key: 'announcements', label: '公告', ownerOnly: true },
   { key: 'seasons', label: '赛事', ownerOnly: true },
+  { key: 'bot', label: 'AI 机器人', ownerOnly: true },
 ];
 const mobileTabs = computed(() => allMobileTabs.filter((t) => !t.ownerOnly || isOwner.value));
 
@@ -195,7 +198,7 @@ async function loadCurrentTab(): Promise<void> {
   else if (props.section === 'posts') await loadPosts();
   else if (props.section === 'users') await loadUsers();
   else if (props.section === 'announcements') await loadAnnouncements();
-  else await loadSeasons();
+  else if (props.section === 'seasons') await loadSeasons();
 }
 
 async function handleResolveReport(id: number, action: 'dismiss' | 'reviewed' | 'delete_target'): Promise<void> {
@@ -495,7 +498,7 @@ onMounted(() => {
         <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">站内管理后台</h2>
         <AppBadge :variant="isOwner ? 'accent' : 'neutral'" :label="isOwner ? '版主权限' : '管理员权限'" />
       </div>
-      <AppButton variant="ghost" size="sm" :loading="loading" @click="loadCurrentTab">
+      <AppButton variant="ghost" size="sm" :loading="loading" @click="section === 'bot' ? botSettingsPanel?.load() : loadCurrentTab()">
         <RefreshCw class="size-4" />
         <span>刷新</span>
       </AppButton>
@@ -850,7 +853,9 @@ onMounted(() => {
         </section>
 
         <!-- 5. 多届赛事与档案馆维护 -->
-        <section v-else class="space-y-3" data-testid="admin-seasons-section">
+        <WorkstationBotSettings v-else-if="section === 'bot' && isOwner" ref="botSettingsPanel" />
+
+        <section v-else-if="section === 'seasons'" class="space-y-3" data-testid="admin-seasons-section">
           <form
             class="space-y-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]"
             @submit.prevent="handleCreateSeason"

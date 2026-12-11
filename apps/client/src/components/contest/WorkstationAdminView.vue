@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { Download, RefreshCw, X } from 'lucide-vue-next';
 import WorkstationMatchView from './WorkstationMatchView.vue';
+import WorkstationBotSettings from './WorkstationBotSettings.vue';
 import { platformApi } from '@/api/client';
 import type {
   AdminAppealItem,
@@ -18,7 +19,7 @@ const emit = defineEmits<{
   navigate: [section: 'results'];
 }>();
 
-type AdminTab = 'match' | 'registrations' | 'assignments' | 'appeals' | 'bank' | 'judges';
+type AdminTab = 'match' | 'registrations' | 'assignments' | 'appeals' | 'bank' | 'judges' | 'bot';
 type AppealFilter = 'all' | 'pending' | 'resolved';
 
 const OPERATORS = ['威龙', '骇爪', '乌鲁鲁', '蜂医'] as const;
@@ -689,6 +690,7 @@ onUnmounted(() => {
       >
         评委授权
       </button>
+      <AppButton :variant="activeTab === 'bot' ? 'primary' : 'secondary'" @click="activeTab = 'bot'">AI 机器人</AppButton>
     </div>
 
     <WorkstationMatchView v-if="activeTab === 'match'" :state="gameState" />
@@ -1021,6 +1023,8 @@ onUnmounted(() => {
         </ol>
       </details>
     </section>
+
+    <WorkstationBotSettings v-else-if="activeTab === 'bot'" />
 
     <!-- Tab 5: 评委授权 -->
     <section v-else class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] max-w-md space-y-[var(--space-2)]">

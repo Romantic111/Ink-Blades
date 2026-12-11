@@ -324,6 +324,7 @@
       <button type="button" role="tab" aria-selected="false" data-tab="appeals">复核与公示 <span class="tab-count" id="tab-count-appeal">0</span></button>
       <button type="button" role="tab" aria-selected="false" data-tab="bank">赛事题库与报酬</button>
       <button type="button" role="tab" aria-selected="false" data-tab="judges">评委授权</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="bot">AI 机器人</button>
     </div>
 
     <!-- 分区 1：报名队伍 -->
@@ -435,6 +436,22 @@
         <div class="btn-row" style="margin-top:14px">
           <button class="btn-primary" type="submit">授予评委权限</button>
         </div>
+      </form>
+    </section>
+
+    <section class="panel panel-pad admin-pane" data-pane="bot" hidden>
+      <h2>貂蝉的发言设置</h2>
+      <p id="bot-connection" class="muted" role="status"></p>
+      <form id="bot-settings" hidden>
+        <fieldset id="bot-fields" class="score-form">
+          <div class="form-grid">
+            <label class="field"><span>人设</span><textarea name="persona" rows="5" maxlength="2000"></textarea></label>
+            <label class="field"><span>说话风格</span><textarea name="style" rows="5" maxlength="2000"></textarea></label>
+          </div>
+          <div id="bot-channels" class="form-grid"></div>
+          <label class="field"><span>回复提及的冷却时间（分钟）</span><input name="mentionCooldown" type="number" min="1" max="1440" required></label>
+          <div class="btn-row"><button class="btn-primary" type="submit">保存设置</button></div>
+        </fieldset>
       </form>
     </section>
 

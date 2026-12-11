@@ -2,6 +2,9 @@ import {managedRoster,saveSignup} from './Ink & Blades-服务器/teams-social.mj
 import {DatabaseSync} from 'node:sqlite';
 import {allocateUid,backfillProfiles} from './Ink & Blades-服务器/platform.mjs';
 import {operatorMoves} from './Ink & Blades-服务器/field-actions.mjs';
+import {BOT_ID,startDaqiaoBot} from './Ink & Blades-服务器/ai-bot.mjs';
+import {setTimeout as delay} from 'node:timers/promises';
+import {Script} from 'node:vm';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -9,7 +12,7 @@ import {join} from 'node:path';
 import assert from 'node:assert/strict';
 const dir=mkdtempSync(join(tmpdir(),'sjd-platform-'));
 const legacy='A'.repeat(32);
-const child=spawn(process.execPath,['Ink & Blades-服务器/server.mjs'],{env:{...process.env,TRID_DATA:dir,TRID_PORT:'18769'},stdio:['ignore','pipe','inherit']});
+const child=spawn(process.execPath,['Ink & Blades-服务器/server.mjs'],{env:{...process.env,DEEPSEEK_API_KEY:'',TRID_DATA:dir,TRID_PORT:'18769'},stdio:['ignore','pipe','inherit']});
 let db;
 try{
 await new Promise((ok,err)=>{const timer=setTimeout(()=>err(Error('startup timeout')),7000);child.once('exit',code=>{clearTimeout(timer);err(Error(String(code)));});child.stdout.on('data',data=>{if(String(data).includes('Local origin ready')){clearTimeout(timer);ok();}});});
@@ -415,6 +418,52 @@ assert(ranking.published&&ranking.heartClues.length===4);
 assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314)/2);
 await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'评分',body:'已结束。'},status:409});
 
+{
+  const path=review+'botSettings', save=review+'saveBotSettings';
+  await request(path,{status:401});
+  await request(path,{cookie:b,status:403});
+  const state=(await request(path,{cookie:organizer})).json;
+  assert.equal(state.providerReady,false);
+  const settings={...state.settings,persona:'测试人设',style:'一句话，说具体点',chatMode:'off',postMode:'off'};
+  await request(save,{cookie:b,data:settings,status:403});
+  await request(save,{cookie:organizer,data:settings,csrf:false,status:403});
+  await request(save,{cookie:organizer,data:{...settings,chatMin:30,chatMax:20},status:400});
+  assert.deepEqual((await request(save,{cookie:organizer,data:settings})).json.settings,settings);
+  assert.deepEqual((await request(path,{cookie:organizer})).json.settings,settings);
+  const realFetch=globalThis.fetch;
+  const outbound=[];
+  globalThis.fetch=async (url,options)=>{
+    if(url!=='https://model.test/chat/completions')return realFetch(url,options);
+    outbound.push(JSON.parse(options.body));
+    return Response.json({choices:[{message:{content:'可以先试一下这个触发时机。'}}]});
+  };
+  const bot=startDaqiaoBot(db,{DEEPSEEK_API_KEY:'fixture-key',DEEPSEEK_BASE_URL:'https://model.test',DAQIAO_MENTION_POLL_MS:'500'});
+  try{
+    const userId=db.prepare('SELECT id FROM platform_user WHERE qq=?').get(alice.qq).id;
+    const send=body=>db.prepare('INSERT INTO platform_chat(user_id,body,posted) VALUES(?,?,?)').run(userId,body,Date.now());
+    send('@貂蝉 暂停时不要发言');
+    await delay(600);
+    assert.equal(outbound.length,0);
+    await request(save,{cookie:organizer,data:{...settings,chatMode:'mentions'}});
+    await delay(600);
+    assert.equal(outbound.length,0,'重新开启后不补发暂停期间的提及');
+    send('这条普通消息不应触发');
+    await delay(600);
+    assert.equal(outbound.length,0);
+    send('@貂蝉 想聊聊这个触发时机');
+    const latest=()=>db.prepare('SELECT body FROM platform_chat WHERE user_id=? ORDER BY id DESC LIMIT 1').get(BOT_ID)?.body;
+    for(let i=0;i<30&&!latest();i++)await delay(100);
+    assert.equal(outbound.length,1);
+    assert.match(outbound[0].messages[0].content,/测试人设[\s\S]*一句话，说具体点/);
+    assert.equal(latest(),'可以先试一下这个触发时机。');
+  }finally{
+    bot.stop();
+    globalThis.fetch=realFetch;
+  }
+  const legacyScript=await (await fetch('http://127.0.0.1:18769/review/app.js')).text();
+  assert.doesNotThrow(()=>new Script(legacyScript));
+  console.log('PASS 主办机器人人设、权限与发言模式即时生效。');
+}
 
 console.log('PASS profile, avatar, UID, XP, lookout, rescue, all operators, independent E5 switch task, withdrawal +3 rounds, drop, cross-match Heart, repeat protection, appeals and publication.');
 for(const path of ['/','/review/','/chat.html','/platform-client.js','/profile.html','/map.html','/rules.html','/team.html','/friends.html','/member.html','/recruitment.html','/feed.html','/compose.html']){

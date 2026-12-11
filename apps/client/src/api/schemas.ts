@@ -1068,6 +1068,23 @@ export const reviewResultsResponseSchema = z.object({
 
 export const genericOkSchema = z.object({}).passthrough();
 
+export const botSettingsResponseSchema = z.object({
+  model: z.string(),
+  providerReady: z.boolean(),
+  settings: z.object({
+    persona: z.string(),
+    style: z.string(),
+    chatMode: z.enum(['off', 'mentions', 'active']),
+    postMode: z.enum(['off', 'mentions', 'active']),
+    chatMin: z.number(),
+    chatMax: z.number(),
+    postMin: z.number(),
+    postMax: z.number(),
+    mentionCooldown: z.number(),
+  }),
+});
+export type BotSettings = z.infer<typeof botSettingsResponseSchema>['settings'];
+
 /** 账号安全：登录设备会话条目 */
 export const accountSessionItemSchema = z.object({
   digest: z.string(),

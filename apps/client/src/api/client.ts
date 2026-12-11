@@ -8,6 +8,8 @@ import {
   authResponseSchema,
   bindTopicsResponseSchema,
   bookmarkFeedResponseSchema,
+  botSettingsResponseSchema,
+  type BotSettings,
   cancelRegistrationResponseSchema,
   centerNotificationCountsSchema,
   changePasswordResponseSchema,
@@ -789,6 +791,14 @@ export const platformApi = {
       method: 'GET',
       schema: reviewMeSchema,
     });
+  },
+
+  getBotSettings() {
+    return apiRequest('/review/api/botSettings', { schema: botSettingsResponseSchema });
+  },
+
+  saveBotSettings(body: BotSettings) {
+    return apiRequest('/review/api/saveBotSettings', { method: 'POST', body, schema: botSettingsResponseSchema });
   },
 
   /** 评委获取阅卷作品列表 */

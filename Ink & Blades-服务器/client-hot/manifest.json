@@ -2,7 +2,7 @@
   "uiVersion": "1.0.39",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "5ac99cd300869d3c",
-  "notes": "评委全稿队列、评分保存修复、主办可增加投稿次数、报名免审核。",
-  "publishedAt": 1796979451009
+  "hash": "37b7ccc3f0f40e23",
+  "notes": "主办后台新增 AI 人设、说话风格、发言模式与频率设置。",
+  "publishedAt": 1796984193169
 }

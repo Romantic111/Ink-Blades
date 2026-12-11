@@ -6,14 +6,11 @@ import type { JudgeEntry } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 
-const matchLabel = (id: number) => `第 ${Math.floor((id - 1) / 30) + 1} 局 · 第 ${((id - 1) % 30) + 1} 轮`;
-
 type ReviewFilter = 'all' | 'pending' | 'done';
 
 const loading = ref(false);
 const saving = ref(false);
 const entries = ref<JudgeEntry[]>([]);
-const selectedRound = ref<number>(0);
 const statusFilter = ref<ReviewFilter>('all');
 const activeCode = ref<string | null>(null);
 const statusMessage = ref('');
@@ -31,35 +28,27 @@ const scoreForm = reactive<{
   comment: '',
 });
 
-const rounds = computed(() =>
-  [...new Set(entries.value.map((e) => e.round))].sort((a, b) => b - a)
-);
-
-const currentEntries = computed(() =>
-  entries.value.filter((e) => e.round === selectedRound.value)
-);
-
 const filteredEntries = computed(() => {
-  if (statusFilter.value === 'pending') return currentEntries.value.filter((e) => !e.decision);
-  if (statusFilter.value === 'done') return currentEntries.value.filter((e) => Boolean(e.decision));
-  return currentEntries.value;
+  if (statusFilter.value === 'pending') return entries.value.filter((e) => !e.decision);
+  if (statusFilter.value === 'done') return entries.value.filter((e) => Boolean(e.decision));
+  return entries.value;
 });
 
 const doneCount = computed(() =>
-  currentEntries.value.filter((e) => Boolean(e.decision)).length
+  entries.value.filter((e) => Boolean(e.decision)).length
 );
 
 const progressPct = computed(() =>
-  currentEntries.value.length ? Math.round((doneCount.value / currentEntries.value.length) * 100) : 0
+  entries.value.length ? Math.round((doneCount.value / entries.value.length) * 100) : 0
 );
 
 const activeEntry = computed(() =>
-  currentEntries.value.find((e) => e.code === activeCode.value) ?? filteredEntries.value[0] ?? null
+  entries.value.find((e) => e.code === activeCode.value) ?? filteredEntries.value[0] ?? null
 );
 
 const canGradeActive = computed(() => {
   const phase = activeEntry.value?.phase ?? 'review';
-  return ['move', 'submission', 'review'].includes(phase);
+  return Boolean(activeEntry.value) && ['move', 'submission', 'review'].includes(phase);
 });
 
 function applyEntryToScoreForm(entry: JudgeEntry | null): void {
@@ -70,17 +59,9 @@ function applyEntryToScoreForm(entry: JudgeEntry | null): void {
 }
 
 function syncSelection(): void {
-  if (!rounds.value.length) {
-    selectedRound.value = 0;
-    activeCode.value = null;
-    return;
-  }
-  if (!rounds.value.includes(selectedRound.value)) {
-    selectedRound.value = rounds.value[0];
-  }
-  const pool = filteredEntries.value.length ? filteredEntries.value : currentEntries.value;
-  if (!activeCode.value || !currentEntries.value.some((e) => e.code === activeCode.value)) {
-    activeCode.value = pool[0]?.code ?? null;
+  const pool = filteredEntries.value.length ? filteredEntries.value : entries.value;
+  if (!pool.some((e) => e.code === activeCode.value)) {
+    activeCode.value = (pool.find(isPending) ?? pool[0])?.code ?? null;
   }
 }
 
@@ -120,11 +101,6 @@ async function refreshJudge(silent: boolean): Promise<void> {
   }
 }
 
-function handleRoundChange(): void {
-  activeCode.value = null;
-  syncSelection();
-}
-
 function handleFilterChange(next: ReviewFilter): void {
   statusFilter.value = next;
   if (filteredEntries.value.length && !filteredEntries.value.some((e) => e.code === activeCode.value)) {
@@ -132,10 +108,14 @@ function handleFilterChange(next: ReviewFilter): void {
   }
 }
 
+function isPending(entry: JudgeEntry): boolean {
+  return !entry.decision && ['move', 'submission', 'review'].includes(entry.phase);
+}
+
 function pickNextUnscored(): boolean {
   const next =
-    currentEntries.value.find((e) => !e.decision && e.code !== activeCode.value) ??
-    currentEntries.value.find((e) => !e.decision);
+    entries.value.find((e) => isPending(e) && e.code !== activeCode.value) ??
+    entries.value.find(isPending);
   if (!next) return false;
   if (statusFilter.value === 'done') statusFilter.value = 'all';
   activeCode.value = next.code;
@@ -162,14 +142,18 @@ async function saveScore(advance: boolean): Promise<void> {
 
   saving.value = true;
   try {
+    const comment = scoreForm.comment;
+    await pendingLoad;
     await platformApi.submitJudgeScore({
       code,
       decision: 'qualified',
       base: baseNum,
       spirit: spiritNum,
-      comment: scoreForm.comment,
+      comment,
     });
-    await loadJudge();
+    entries.value = entries.value.map((entry) => entry.code === code
+      ? { ...entry, decision: 'qualified', base: baseNum, spirit: spiritNum, comment }
+      : entry);
     if (activeCode.value !== code) {
       statusMessage.value = '评分已保存。';
     } else if (advance) {
@@ -177,11 +161,12 @@ async function saveScore(advance: boolean): Promise<void> {
       applyEntryToScoreForm(activeEntry.value);
       statusMessage.value = moved
         ? '评分已保存，已切至下一份待评作品。'
-        : '评分已保存，本轮已投稿作品已全部评完！';
+        : '评分已保存，所有可评分的稿件已评完！';
     } else {
       applyEntryToScoreForm(activeEntry.value);
       statusMessage.value = '评分已保存。';
     }
+    await loadJudge(true);
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '保存评分失败。';
   } finally {
@@ -205,23 +190,11 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-[var(--space-2)]" data-testid="workstation-judge-view">
-    <!-- 顶部轮次、筛选与进度工具栏 -->
+    <!-- 顶部筛选与进度工具栏 -->
     <div class="flex flex-wrap items-center gap-[var(--space-2)] rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
-      <label class="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-1">
-        <span class="font-medium text-ink-2">轮次</span>
-        <select
-          v-model.number="selectedRound"
-          class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
-          @change="handleRoundChange"
-        >
-          <option v-if="!rounds.length" :value="0">暂无已投稿轮次</option>
-          <option v-for="r in rounds" :key="r" :value="r">{{ matchLabel(r) }}</option>
-        </select>
-      </label>
-
       <div class="flex flex-1 items-center gap-2 min-w-44">
         <span class="text-[length:var(--text-xs)] text-ink-2 font-[family-name:var(--font-mono)]">
-          {{ doneCount }} / {{ currentEntries.length }} 已评
+          {{ doneCount }} / {{ entries.length }} 已评
         </span>
         <div class="h-2 flex-1 overflow-hidden rounded-[var(--radius-full)] bg-subtle">
           <div class="h-full bg-accent transition-all" :style="{ width: `${progressPct}%` }" />
@@ -232,17 +205,17 @@ onUnmounted(() => {
         <AppButton
           variant="secondary"
           size="sm"
-          :disabled="doneCount >= currentEntries.length"
+          :disabled="!entries.some(isPending)"
           @click="
             if (!pickNextUnscored()) {
-              statusMessage = '本轮所有已投稿作品均已评完。';
+              statusMessage = '所有可评分的稿件均已评完。';
             }
           "
         >
           <ArrowRight class="size-3.5" aria-hidden="true" />
           <span>下一份待评</span>
         </AppButton>
-        <AppButton variant="secondary" size="sm" :loading="loading" @click="loadJudge()">
+        <AppButton variant="secondary" size="sm" :loading="loading" :disabled="saving" @click="loadJudge()">
           <RefreshCw class="size-3.5" aria-hidden="true" />
           <span>刷新作品</span>
         </AppButton>
@@ -288,7 +261,7 @@ onUnmounted(() => {
         </div>
 
         <p v-if="!filteredEntries.length" class="m-0 py-4 text-center text-[length:var(--text-sm)] text-ink-3">
-          {{ currentEntries.length ? '当前筛选下暂无稿件' : '暂无已确认提交的玩家稿件' }}
+          {{ entries.length ? '当前筛选下暂无稿件' : '暂无已确认提交的玩家稿件' }}
         </p>
 
         <div v-else class="max-h-[62dvh] space-y-1.5 overflow-y-auto pr-0.5">
@@ -440,7 +413,7 @@ onUnmounted(() => {
                     type="number"
                     min="0"
                     max="10"
-                    step="0.1"
+                    step="any"
                     placeholder="例如 7.5"
                     class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
                   />
@@ -452,7 +425,7 @@ onUnmounted(() => {
                     type="number"
                     min="-2"
                     max="2"
-                    step="0.1"
+                    step="any"
                     class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
                   />
                 </label>
@@ -485,7 +458,7 @@ onUnmounted(() => {
         </div>
 
         <p v-else class="m-0 text-[length:var(--text-sm)] text-ink-3">
-          这一轮暂时没有已确认提交的作品，等待选手确认投稿后将直接出现在此处。
+          暂时没有已确认提交的作品，等待选手确认投稿后将直接出现在此处。
         </p>
       </section>
     </div>

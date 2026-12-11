@@ -2,7 +2,7 @@
   "uiVersion": "1.0.39",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "0b80aeb56c9bad02",
-  "notes": "修复旧版匿名阅卷、投稿字段和评分刷新。",
-  "publishedAt": 1796830797205
+  "hash": "5ac99cd300869d3c",
+  "notes": "评委全稿队列、评分保存修复、主办可增加投稿次数、报名免审核。",
+  "publishedAt": 1796979451009
 }

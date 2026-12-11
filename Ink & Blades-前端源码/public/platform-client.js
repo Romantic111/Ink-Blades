@@ -83,24 +83,22 @@ function updateSteps(state) {
     if (el) el.dataset.state = val;
   };
   if (!member) {
-    set('auth', 'current'); set('signup', 'pending'); set('review', 'pending'); set('play', 'pending');
+    set('auth', 'current'); set('signup', 'pending'); set('play', 'pending');
     return;
   }
   set('auth', 'done');
   if (member.role === 'admin' || member.role === 'judge') {
-    set('signup', 'done'); set('review', 'done'); set('play', 'current');
+    set('signup', 'done'); set('play', 'current');
     return;
   }
   const reg = state?.registration;
   if (!reg) {
     set('signup', state?.phase === 'open' ? 'current' : 'pending');
-    set('review', 'pending'); set('play', 'pending');
-  } else if (reg.status === 'pending') {
-    set('signup', 'done'); set('review', 'current'); set('play', 'pending');
-  } else if (reg.status === 'approved') {
-    set('signup', 'done'); set('review', 'done'); set('play', 'current');
+    set('play', 'pending');
+  } else if (reg.status !== 'rejected') {
+    set('signup', 'done'); set('play', 'current');
   } else {
-    set('signup', 'done'); set('review', 'error'); set('play', 'pending');
+    set('signup', 'done'); set('play', 'pending');
   }
 }
 
@@ -252,9 +250,9 @@ async function refreshSignup() {
 
   if (state.registration) {
     const map = {
-      pending: ['待主办审核', 'warn', ['报名信息已记录，请耐心等待主办审核。', '队长报名后可进入队伍页面，查看匹配进度或按 UID 邀请。', '审核通过后可点击上方「进入赛事工作台」参与比赛。']],
-      approved: ['审核通过', 'ok', ['你的参赛资格已确认！', '点击上方「进入赛事工作台」查看出生点、选格与投稿。']],
-      rejected: ['未通过审核', 'danger', ['该报名未通过审核，请在赛事 QQ 群联系主办核实原因。']],
+      pending: ['已报名', 'ok', ['开赛后可进入工作台。']],
+      approved: ['已报名', 'ok', ['开赛后可进入工作台。']],
+      rejected: ['报名已关闭', 'danger', ['如需核实报名状态，请联系主办。']],
     };
     const [label, tone, tips] = map[state.registration.status] || ['已提交', 'info', []];
     if (badge) { badge.textContent = label; badge.dataset.tone = tone; }

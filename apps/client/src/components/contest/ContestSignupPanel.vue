@@ -76,42 +76,29 @@ const stepStates = computed(() => {
   const reg = state.value?.registration;
   const authState = logged ? 'done' : 'current';
   const signupState = reg ? 'done' : logged && !isStaff.value ? 'current' : 'pending';
-  const reviewState =
-    reg?.status === 'approved' || isStaff.value ? 'done' : reg ? 'current' : 'pending';
   const playState =
-    reg?.status === 'approved' || isStaff.value ? 'current' : 'pending';
+    (reg && reg.status !== 'rejected') || isStaff.value ? 'current' : 'pending';
   return [
     { label: '1. 登录账号', state: authState },
     { label: '2. 提交报名', state: signupState },
-    { label: '3. 主办审核', state: reviewState },
-    { label: '4. 进入工作台', state: playState },
+    { label: '3. 进入工作台', state: playState },
   ];
 });
 
 const receiptMeta = computed(() => {
   const reg = state.value?.registration;
   if (!reg) return null;
-  if (reg.status === 'approved') {
-    return {
-      label: '审核通过',
-      tips: [
-        '你的参赛资格已确认！',
-        '前往「赛事工作台」即可查看出生点、预选移动格位与提交设计稿。',
-      ],
-    };
-  }
   if (reg.status === 'rejected') {
     return {
-      label: '未通过审核',
-      tips: ['该报名未通过审核，请在赛事 QQ 群 1124170009 联系主办核实原因。'],
+      label: '已关闭',
+      tips: ['该报名已关闭，请在赛事 QQ 群 1124170009 联系主办核实原因。'],
     };
   }
   return {
-    label: '待主办审核',
+    label: '已报名',
     tips: [
-      '报名已提交，等主办审核通过就行。',
       '双人/三人队队长可前往「我的队伍」按 UID 邀请队友。',
-      '审核通过后即可进入「赛事工作台」参与比赛。',
+      '开赛后前往「赛事工作台」参与比赛。',
     ],
   };
 });

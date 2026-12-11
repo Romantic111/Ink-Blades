@@ -116,7 +116,7 @@ export function saveSignup(db,user,phase,data){
     const existing=registration(db,user.token);
     const team=current(db,user.id);
     if(team&&team.captain!==user.id)fail(403,'由队长修改队伍报名。');
-    if(existing?.status==='rejected')fail(409,'报名未通过审核，请联系主办。');
+    if(existing?.status==='rejected')fail(409,'此报名已关闭，请联系主办。');
     const size=sizes.indexOf(data.team)+1;
     if(!size)fail(400,'请选择队伍人数。');
     const role=operator(data.operator);
@@ -134,9 +134,12 @@ export function saveSignup(db,user,phase,data){
       user.id,name,name.toLowerCase(),size,Number(size>1&&!qq.length&&data.matching!==false));
     const saved=one(db,'SELECT * FROM contest_team WHERE captain=?',user.id);
     run(db,'INSERT INTO contest_member VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET operator=excluded.operator',user.id,saved.id,role);
-    if(!existing)run(db,`INSERT INTO registration(token,nickname,qq,team,operator,teammate1,teammate2,submitted_at) VALUES (?,?,?,?,?,?,?,?)
-      ON CONFLICT(token) DO UPDATE SET nickname=excluded.nickname,team=excluded.team,operator=excluded.operator,teammate1='',teammate2='',status='pending',submitted_at=excluded.submitted_at WHERE registration.status='cancelled'`,
+    if(!existing)run(db,`INSERT INTO registration(token,nickname,qq,team,operator,teammate1,teammate2,status,submitted_at) VALUES (?,?,?,?,?,?,?,'approved',?)
+      ON CONFLICT(token) DO UPDATE SET nickname=excluded.nickname,team=excluded.team,operator=excluded.operator,teammate1='',teammate2='',status='approved',submitted_at=excluded.submitted_at WHERE registration.status='cancelled'`,
       user.token,user.nickname,user.qq,data.team,role,'','',new Date().toISOString());
+    run(db,`UPDATE registration SET status='approved' WHERE token=? AND status='pending'`,user.token);
+    run(db,`INSERT INTO account(token,role,name) SELECT token,'player',nickname||'（报名 '||id||'）'
+      FROM registration WHERE token=? AND status='approved' ON CONFLICT(token) DO NOTHING`,user.token);
     if(size===1)run(db,'DELETE FROM contest_invite WHERE team_id=?',saved.id);
     for(const value of qq){
       const peer=one(db,`SELECT u.id,u.organizer,${tokenOf} AS token FROM platform_user u WHERE u.qq=?`,value);
@@ -244,7 +247,7 @@ export function managedRoster(db,legacyPlayers){
   const membership=rows(db,`SELECT ${tokenOf} AS token FROM contest_member m JOIN platform_user u ON u.id=m.user_id`);
   const managed=new Set(membership.map(m=>m.token));
   const ready=rows(db,`SELECT t.* FROM contest_team t JOIN platform_user u ON u.id=t.captain
-    JOIN registration r ON r.token=${tokenOf} WHERE r.status='approved'
+    JOIN registration r ON r.token=${tokenOf} WHERE r.status IN ('pending','approved')
     AND NOT EXISTS(SELECT 1 FROM game_player p WHERE p.token=r.token) ORDER BY t.id`);
   const statements=[];
   const groups=ready.flatMap(team=>{

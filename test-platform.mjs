@@ -1,4 +1,4 @@
-import {managedRoster} from './Ink & Blades-服务器/teams-social.mjs';
+import {managedRoster,saveSignup} from './Ink & Blades-服务器/teams-social.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {allocateUid,backfillProfiles} from './Ink & Blades-服务器/platform.mjs';
 import {operatorMoves} from './Ink & Blades-服务器/field-actions.mjs';
@@ -60,18 +60,13 @@ const phase=(await request('/api/registration',{cookie})).json.phase;
 if(phase==='open'){
   await request('/api/registration',{data:{team:'双人',operator:'威龙',teammate1:alice.qq},cookie,status:400});
   await request('/api/registration',{data:{team:'单人',operator:'威龙',teamName:'测试队伍'},cookie});
-  assert.equal((await request('/api/registration',{cookie})).json.registration.status,'pending');
+  assert.equal((await request('/api/registration',{cookie})).json.registration.status,'approved');
 } else await request('/api/registration',{data:{team:'单人',operator:'威龙'},cookie,status:409});
 
 const community='/api/community/';
 const member=(await request(p+'session',{cookie})).json.user;
 if(phase==='open'){
   const captain=(await request('/api/registration',{cookie})).json.registration;
-  await request('/review/api/approveRegistrations',{cookie,data:{ids:[captain.id]},status:403});
-  await request('/review/api/approveRegistrations',{cookie:organizer,data:{ids:[]},status:400});
-  const approved=await request('/review/api/approveRegistrations',{cookie:organizer,data:{ids:[captain.id,captain.id]}});
-  assert.equal(approved.json.changed,1);
-  assert.equal((await request('/review/api/approveRegistrations',{cookie:organizer,data:{ids:[captain.id]}})).json.changed,0);
   assert.equal((await request('/review/api/me',{cookie})).json.role,'player');
   await request('/api/registration',{cookie,data:{team:'三人',operator:'骇爪',teamName:'测试三人队',matching:false}});
   assert.equal((await request('/api/registration',{cookie})).json.registration.status,'approved');
@@ -96,7 +91,7 @@ if(phase==='open'){
   await request('/api/registration',{cookie:friend.cookie,data:{team:'单人',operator:'蜂医',teamName:'测试转队单人'}});
   const solo=(await request('/api/registration',{cookie:friend.cookie})).json;
   assert.equal(solo.canCancel,true);
-  await request('/review/api/registrationDecision',{cookie:organizer,data:{id:solo.registration.id,decision:'approved'}});
+  assert.equal(solo.registration.status,'approved');
   await request(community+'team',{cookie,data:{action:'invite',uids:[friend.uid]},status:409});
   await request('/api/registration',{cookie:friend.cookie,data:{action:'cancel',id:captain.id},status:404});
   await request('/api/registration',{cookie:friend.cookie,data:{action:'cancel',id:solo.registration.id}});
@@ -240,6 +235,23 @@ db=new DatabaseSync(join(dir,'competition.sqlite'));
 db.prepare("INSERT INTO platform_user(id,qq,nickname,nickname_key,password_hash) VALUES('old','99990001','旧选手','旧选手','unused')").run();
 backfillProfiles(db);
 assert(db.prepare("SELECT uid FROM platform_user WHERE id='old'").get().uid>=1000);
+{
+  const adapter={
+    prepare(query){const q=db.prepare(query);return{bind(...args){return{
+      first:()=>q.get(...args),all:()=>({results:q.all(...args)}),run:()=>({meta:q.run(...args)})
+    };}};},
+    transaction:callback=>callback(),
+  };
+  db.exec('SAVEPOINT signup_test');
+  try{
+    const user=db.prepare("SELECT *,id AS token FROM platform_user WHERE id='old'").get();
+    assert.equal(saveSignup(adapter,user,'open',{team:'单人',operator:'威龙'}).registration.status,'approved');
+    assert.equal(db.prepare("SELECT role FROM account WHERE token='old'").get().role,'player');
+  }finally{
+    db.exec('ROLLBACK TO signup_test');
+    db.exec('RELEASE signup_test');
+  }
+}
 if(phase==='open'){
   const adapter={prepare(query){const q=db.prepare(query);return{bind(...args){return{
     first:()=>q.get(...args),all:()=>({results:q.all(...args)}),run:()=>({meta:q.run(...args)})

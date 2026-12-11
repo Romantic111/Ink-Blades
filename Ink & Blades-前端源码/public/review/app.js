@@ -101,8 +101,7 @@ function pickNextUnscored(current) {
 }
 
 function renderJudge() {
-  const round = Number(byId('round').value);
-  const current = entries.filter(entry => entry.round === round);
+  const current = entries;
   const doneCount = current.filter(entry => entry.decision).length;
   byId('judge-progress-text').textContent = doneCount + ' / ' + current.length + ' 已评';
   byId('judge-progress-bar').style.width = current.length ? Math.round(doneCount / current.length * 100) + '%' : '0%';
@@ -111,7 +110,7 @@ function renderJudge() {
   byId('queue').replaceChildren();
   byId('work').replaceChildren();
   const list = current;
-  const active = list.find(entry => entry.code === activeCode) || list[0];
+  const active = list.find(entry => entry.code === activeCode) || list.find(entry => !entry.decision && canGrade(entry)) || list[0];
   activeCode = active?.code;
   byId('score').hidden = !active;
   byId('judge-score-fields').disabled = !canGrade(active);
@@ -149,45 +148,47 @@ function renderJudge() {
 async function loadJudge() {
   const data = await api('review');
   entries = data.entries;
-  const rounds = [...new Set(entries.map(entry => entry.round))].sort((a, b) => b - a);
-  options(byId('round'), rounds.map(round => [round, matchLabel(round)]));
   renderJudge();
 }
 
+let savingJudgeScore = false;
 async function saveJudgeScore(advance) {
   const form = byId('score');
-  if (!canGrade(entries.find(entry => entry.code === activeCode)) || !form.reportValidity()) return;
+  const code = activeCode;
+  if (savingJudgeScore || !canGrade(entries.find(entry => entry.code === code)) || !form.reportValidity()) return;
   const data = formData(form);
   const btn = advance ? byId('score-save-next') : byId('score-submit');
+  savingJudgeScore = true;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   try {
-    await api('score', {
-      code: activeCode,
+    const score = {
+      code,
       decision: 'qualified',
       base: form.elements.base.valueAsNumber,
       spirit: form.elements.spirit.disabled ? 0 : form.elements.spirit.valueAsNumber,
       comment: data.comment,
-    });
-    await loadJudge();
-    if (advance) {
-      const round = Number(byId('round').value);
-      const moved = pickNextUnscored(entries.filter(e => e.round === round));
-      status(moved ? '评分已保存，已切至下一份待评作品。' : '评分已保存，本轮作品已全部评完！', 'success');
+    };
+    await api('score', score);
+    entries = entries.map(entry => entry.code === code ? { ...entry, ...score } : entry);
+    if (advance && activeCode === code) {
+      const moved = pickNextUnscored(entries);
+      if (!moved) renderJudge();
+      status(moved ? '评分已保存，已切至下一份待评作品。' : '评分已保存，所有可评分的稿件已评完！', 'success');
     } else {
+      if (activeCode === code) renderJudge();
       status('评分已保存。', 'success');
     }
   } finally {
+    savingJudgeScore = false;
     btn.disabled = false;
     btn.removeAttribute('aria-busy');
   }
 }
 
-action('round', 'change', () => { activeCode = null; renderJudge(); });
 action('reload', 'click', async () => { await loadJudge(); status('已刷新作品列表。', 'success'); });
 action('judge-next-todo', 'click', () => {
-  const round = Number(byId('round').value);
-  if (!pickNextUnscored(entries.filter(e => e.round === round))) status('本轮所有作品均已评完。', 'success');
+  if (!pickNextUnscored(entries)) status('所有可评分的稿件均已评完。', 'success');
 });
 action('score', 'submit', () => saveJudgeScore(false));
 action('score-save-next', 'click', () => saveJudgeScore(true));
@@ -348,6 +349,8 @@ function renderAppeals() {
     : appealFilter === 'resolved' ? appealsCache.filter(a => Boolean(a.reply))
     : appealsCache;
 
+  byId('tab-count-reg').textContent = String(registrationsCache.length);
+  const filtered = registrationsCache;
   if (!filtered.length) {
     appendText(list, 'p', '当前筛选条件下暂无复核申请。').className = 'muted';
     return;
@@ -621,8 +624,10 @@ async function renderGamePlayer(next, loadForm) {
 
   if (loadForm) assignments = (await api('player')).assignments;
   const current = assignments.find(item => item.round === next.round && item.kind === question.kind);
-  const canSubmit = (next.phase === 'submission' || (next.phase === 'move' && next.moveLocked))
-    && !current?.locked && (!current?.confirmed || current.extraEdits > 0);
+  const submissionOpen = next.phase === 'submission' || (next.phase === 'move' && next.moveLocked);
+  const canSubmit = current?.confirmed
+    ? current.extraEdits > 0 && (submissionOpen || next.phase === 'review')
+    : submissionOpen && !current?.locked;
   if (loadForm) {
     const draft = taskDrafts.get(next.round + ':' + question.kind + ':' + question.prompt);
     for (const name of submissionFields) {
@@ -712,18 +717,11 @@ document.querySelectorAll('.admin-tabs [role="tab"]').forEach(tab => {
 function renderRegistrations() {
   const list = byId('registrations');
   list.replaceChildren();
-  const filtered = regFilter === 'all' ? registrationsCache : registrationsCache.filter(r => r.status === regFilter);
-  const pendingCount = registrationsCache.filter(r => r.status === 'pending').length;
-  const approveAll=byId('approve-all-registrations');
-  approveAll.hidden=!pendingCount;
-  approveAll.textContent='一键通过 '+pendingCount+' 条待审核';
-  byId('tab-count-reg').textContent = pendingCount ? pendingCount + ' 待审' : String(registrationsCache.length);
-
   if (!filtered.length) {
-    appendText(list, 'p', '当前筛选条件下暂无报名记录。').className = 'muted';
+    appendText(list, 'p', '暂无报名记录。').className = 'muted';
     return;
   }
-  const map = { pending: ['待审核', 'warn'], approved: ['已通过', 'ok'], rejected: ['未通过', 'danger'] };
+  const map = { pending: ['已报名', 'warn'], approved: ['已报名', 'ok'], rejected: ['已关闭', 'danger'] };
   const sections=new Map();
   const allGroups=new Map();
   for(const item of registrationsCache){
@@ -829,60 +827,9 @@ function renderRegistrations() {
     }
     if (teammates.length) appendText(card, 'p', '队友 QQ：' + teammates.join('、')).className = 'reg-meta';
 
-    if (item.status === 'pending') {
-      const controls = document.createElement('div');
-      controls.className = 'btn-row';
-      for (const [decision, label, cls] of [['approved', '通过', 'btn-sm btn-primary'], ['rejected', '拒绝', 'btn-sm btn-danger']]) {
-        const button = appendText(controls, 'button', label);
-        button.type = 'button';
-        button.className = cls;
-        button.onclick = async () => {
-          const ok = await window.SJD.confirmAction({
-            title: label + '报名 #' + item.id,
-            message: '选手：' + item.nickname + '（QQ ' + item.qq + '，' + item.team + ' / ' + item.operator + '）\n确认' + label + '该报名？',
-            okText: '确认' + label,
-            danger: decision === 'rejected',
-          });
-          if (!ok) return;
-          for (const opt of controls.children) opt.disabled = true;
-          try {
-            await api('registrationDecision', { id: item.id, decision });
-            await Promise.all([loadRegistrations(), loadAdmin()]);
-            status('审核结果已保存。', 'success');
-          } catch (error) {
-            status(error.message, 'error');
-          } finally {
-            for (const opt of controls.children) opt.disabled = false;
-          }
-        };
-      }
-      card.append(controls);
-    }
     sections.get(item.id).append(card);
   }
 }
-
-action('approve-all-registrations','click',async ()=>{
-  const ids=registrationsCache.filter(r=>r.status==='pending').map(r=>r.id);
-  if(!ids.length)return;
-  const button=byId('approve-all-registrations');
-  button.disabled=true;
-  try{
-    const confirmed=await window.SJD.confirmAction({title:'批量通过报名',message:'通过全部 '+ids.length+' 条待审核报名？',okText:'全部通过'});
-    if(!confirmed)return;
-    const {changed}=await api('approveRegistrations',{ids});
-    await loadRegistrations();
-    status('已通过 '+changed+' 条报名。','success');
-  }finally{button.disabled=false;}
-});
-
-document.querySelector('#reg-filters')?.addEventListener('click', e => {
-  const btn = e.target.closest('[data-reg-filter]');
-  if (!btn) return;
-  regFilter = btn.dataset.regFilter;
-  document.querySelectorAll('#reg-filters [data-reg-filter]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-  renderRegistrations();
-});
 
 async function loadRegistrations() {
   registrationsCache = (await api('registrations')).registrations;
@@ -924,6 +871,23 @@ function renderAssignments() {
       btn.onclick = () => openScoreEditor(row.code).catch(error => status(error.message, 'error'));
     } else {
       appendText(opTd, 'span', '—').className = 'dim';
+    }
+    if (row.confirmed && row.canGrantEdit) {
+      const grant = appendText(opTd, 'button', '增加 1 次投稿（剩 ' + row.extraEdits + ' 次）');
+      grant.type = 'button';
+      grant.className = 'btn-sm';
+      grant.onclick = async () => {
+        grant.disabled = true;
+        try {
+          await api('grantSubmissionEdit', { code: row.code });
+          await loadAdmin();
+          status('已增加 1 次投稿机会。', 'success');
+        } catch (error) {
+          status(error.message, 'error');
+        } finally {
+          grant.disabled = false;
+        }
+      };
     }
     tr.append(opTd);
     tbody.append(tr);
@@ -1256,10 +1220,10 @@ action('logout', 'click', async () => {
 async function open() {
   const person = await api('me');
   if (person.role === 'member') {
-    byId('review-access').textContent = '已登录（' + person.name + '），选手须提交报名并通过主办审核后才能进入工作台。';
+    byId('review-access').textContent = '已登录（' + person.name + '），请先报名。已报名的选手可在开赛后进入工作台。';
     byId('ws-user').hidden = false;
     byId('identity').textContent = person.name;
-    byId('ws-role').textContent = '待审核';
+    byId('ws-role').textContent = '等待入场';
     byId('ws-role').dataset.tone = 'warn';
     byId('logout').hidden = false;
     return;

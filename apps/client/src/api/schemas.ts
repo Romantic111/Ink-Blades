@@ -939,6 +939,8 @@ export const adminAssignmentRowSchema = z.object({
   kind: z.string().default('normal'),
   submitted: boolFlagSchema,
   confirmed: boolFlagSchema.optional(),
+  canGrantEdit: boolFlagSchema.default(false),
+  extraEdits: z.number().default(0),
   prompt: z.string().default(''),
   rarity: z.string().nullable().optional(),
   reward: z.number().nullable().optional(),

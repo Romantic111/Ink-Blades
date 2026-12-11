@@ -66,9 +66,6 @@ const legacyPage=await fetch('http://127.0.0.1:18771/recruitment.html');
 assert.equal(legacyPage.status,200);
 assert.match(await legacyPage.text(),/<h1>队伍公示<\/h1>/);
 
-assert.match((await start(409)).error,/0 支/);
-const registration=db.prepare("SELECT id FROM registration WHERE token='captain'").get();
-await request('/review/api/approveRegistrations',{cookie:organizer,data:{ids:[registration.id]}});
 assert.deepEqual(await start(),{startedMatches:0,addedTeams:1,waitingTeams:0});
 assert.deepEqual(counts(),[8,8,8,8,7]);
 assert.deepEqual(db.prepare("SELECT token,team_id,cell FROM game_player WHERE token<>'captain' ORDER BY token").all(),originalPlayers);
@@ -147,7 +144,7 @@ assert.equal(judgeBeforeLock.some(entry=>entry.code===other.code),false,'未确�
   assert.match(legacyPage, /name="generalName"[^>]*required/);
   assert.match(legacyPage, /name="hp"[^>]*required/);
   const legacyScript = await (await fetch('http://127.0.0.1:18771/review/app.js')).text();
-  const judgeScriptEnd = legacyScript.indexOf("action('round',");
+  const judgeScriptEnd = legacyScript.indexOf("action('reload',");
   assert.ok(judgeScriptEnd > 0);
   const element = () => ({
     children: [], style: {}, dataset: {}, classList: { add() {} },
@@ -156,13 +153,12 @@ assert.equal(judgeBeforeLock.some(entry=>entry.code===other.code),false,'未确�
     setAttribute() {},
   });
   const nodes = Object.fromEntries([
-    'round', 'judge-progress-text', 'judge-progress-bar', 'judge-next-todo',
+    'judge-progress-text', 'judge-progress-bar', 'judge-next-todo',
     'cell-title', 'queue', 'work', 'score', 'judge-score-fields', 'judge-spirit-field', 'work-badge',
   ].map(id => [id, element()]));
-  nodes.round.value = String(first.round);
   nodes.score.elements = { base: {}, spirit: {}, comment: {} };
   runInNewContext(legacyScript.slice(0, judgeScriptEnd) + '\nentries = judgeEntries; renderJudge();', {
-    judgeEntries: [captainJudgeItem, {...captainJudgeItem,code:other.code,canScoreSpirit:0}],
+    judgeEntries: [captainJudgeItem, {...captainJudgeItem,round:first.round+30,code:other.code,canScoreSpirit:0}],
     document: {
       createElement: element,
       getElementById(id) { assert.ok(nodes[id], `阅卷台访问了不存在的元素 ${id}`); return nodes[id]; },
@@ -227,12 +223,32 @@ const otherJudgeItem=(await request('/review/api/review',{cookie:judgeCookie})).
 assert.equal(otherJudgeItem.canScoreSpirit,0);
 await request('/review/api/score',{cookie:judgeCookie,data:{code:other.code,decision:'disqualified',base:0,spirit:0,comment:'测试未通过'}});
 assert.equal((await playerState()).phase,'review');
+const grantEdit='/review/api/grantSubmissionEdit';
+await request(grantEdit,{cookie:judgeCookie,data:{code:captainJudgeItem.code},status:403});
+await request(grantEdit,{cookie:organizer,data:{code:captainJudgeItem.code}});
+const grantedAssignment=(await request('/review/api/player',{cookie:player})).json.assignments.find(row=>row.round===first.round && row.kind==='normal');
+assert.equal(grantedAssignment.locked,1);
+assert.equal(grantedAssignment.extraEdits,1);
+await request('/review/api/submit',{cookie:player,data:{...design,skill:'锁稿后重投'}});
+assert.equal(db.prepare('SELECT extra_edits FROM assignment WHERE code=?').get(captainJudgeItem.code).extra_edits,0);
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM score WHERE code=?').get(captainJudgeItem.code).count,0);
+await request('/review/api/submit',{cookie:player,data:design,status:409});
+await request('/review/api/score',{cookie:judgeCookie,data:{code:captainJudgeItem.code,decision:'qualified',base:9.25,spirit:0,comment:''}});
+assert.equal(db.prepare('SELECT base FROM score WHERE code=?').get(captainJudgeItem.code).base,9.25);
 db.prepare('UPDATE game_round_automation SET ready_at=? WHERE round=?').run(Date.now()-301_000,first.round);
 const nextRound=await playerState();
 assert.equal(nextRound.round,first.round+1);
 assert.equal(nextRound.phase,'move');
 assert.equal(nextRound.extraFields,true,'下轮起应自动启用 FAQ 与设计思路');
 assert(nextRound.ledger.some(row=>row.reason==='首步题级奖励'&&row.delta===locked.questions[0].cash));
+await request(grantEdit,{cookie:organizer,data:{code:captainJudgeItem.code},status:409});
+db.prepare('INSERT INTO review_round(id) VALUES (?)').run(901);
+db.prepare("INSERT INTO assignment(player,round,cell,prompt,code,skill,confirmed) VALUES ('captain',901,'I7','旧轮题目','legacy-judge-entry','旧稿技能',1)").run();
+const legacyEntry=(await request('/review/api/review',{cookie:judgeCookie})).json.entries.find(entry=>entry.code==='legacy-judge-entry');
+assert.equal(legacyEntry.phase,'review');
+await request('/review/api/score',{cookie:judgeCookie,data:{code:legacyEntry.code,decision:'qualified',base:8.15,spirit:0,comment:''}});
+assert.equal(db.prepare('SELECT base FROM score WHERE code=?').get(legacyEntry.code).base,8.15);
+await request('/review/api/registrationDecision',{cookie:organizer,data:{id:1,decision:'approved'},status:404});
 assert.equal(db.prepare('SELECT cash FROM game_player WHERE token=?').get(second).cash,0);
 assert.equal(db.prepare('SELECT MAX(id) AS round FROM game_round WHERE match_id=1').get().round,1);
 

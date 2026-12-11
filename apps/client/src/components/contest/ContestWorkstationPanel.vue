@@ -14,7 +14,7 @@ const emit = defineEmits<{
 }>();
 
 const ROLE_LABELS: Record<string, string> = {
-  member: '待审核',
+  member: '等待入场',
   player: '参赛选手',
   judge: '赛事评委',
   admin: '主办方',
@@ -77,15 +77,15 @@ onMounted(() => {
       {{ errorText }}
     </div>
 
-    <!-- 未报名/待审核 -->
+    <!-- 未报名/等待入场 -->
     <section
       v-else-if="me?.role === 'member'"
       class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]"
       data-testid="workstation-member-gate"
     >
-      <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">需要审核参赛资格</h3>
+      <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">等待参赛</h3>
       <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
-        当前账号：{{ me.name }}。提交报名并通过主办审核后，就能进工作台参赛了。
+        当前账号：{{ me.name }}。请先报名。已报名的选手可在开赛后进入工作台。
       </p>
       <AppButton size="sm" @click="emit('navigate', 'signup')">前往比赛报名</AppButton>
     </section>

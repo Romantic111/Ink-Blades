@@ -25,7 +25,7 @@ const matchLabel = (id: number) => `第 ${Math.floor((id - 1) / 30) + 1} 局 · 
 const funds = (value?: number | null) => `${Number((value ?? 0).toFixed(2))}w`;
 
 const state = ref<GameStatusResponse | null>(null);
-const canSubmit = computed(() => state.value?.phase === 'submission' || Boolean(state.value?.moveLocked));
+const canSubmit = computed(() => state.value?.phase === 'submission' || (state.value?.phase === 'move' && Boolean(state.value.moveLocked)));
 const firstMoveChoice = ref<string | null>(null);
 const assignments = ref<PlayerAssignment[]>([]);
 const timeOffset = ref(0);
@@ -129,7 +129,9 @@ const extraEdits = computed(() => currentAssignment.value?.extraEdits ?? 0);
 const hasLegacyUnconfirmed = computed(
   () => Boolean(currentAssignment.value?.skill && !currentAssignment.value?.confirmed)
 );
-const canEditCurrent = computed(() => !loadingSubmission.value && canSubmit.value && (!isConfirmed.value || extraEdits.value > 0));
+const canEditCurrent = computed(() => !loadingSubmission.value && (isConfirmed.value
+  ? extraEdits.value > 0 && (canSubmit.value || state.value?.phase === 'review')
+  : canSubmit.value));
 const showExtraFields = computed(() => Boolean(state.value?.extraFields));
 const previousQuestion = computed(() => {
   const kind = currentQuestion.value?.kind;
@@ -187,7 +189,7 @@ async function syncSubmissionForm(force = false): Promise<void> {
   }
   if (loadId !== submissionLoadId || state.value?.round !== s.round || currentQuestion.value?.kind !== q.kind || currentQuestion.value?.prompt !== q.prompt) return;
   const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
-  const editable = canSubmit.value && (!existing?.confirmed || (existing?.extraEdits ?? 0) > 0);
+  const editable = canEditCurrent.value;
   const draft = editable ? drafts.get(`${s.round}:${q.kind}:${q.prompt}`) : undefined;
   workForm.generalName = draft?.generalName ?? existing?.generalName ?? '';
   workForm.hp = draft?.hp ?? existing?.hp ?? '';
@@ -236,6 +238,9 @@ async function refreshGame(reloadForm: boolean): Promise<void> {
       next.questions.some(question => !prev?.questions.some(previous => previous.kind === question.kind && previous.prompt === question.prompt));
     if (shouldReload) {
       await syncSubmissionForm(true);
+    } else if (isConfirmed.value && !extraEdits.value && (canSubmit.value || next.phase === 'review')) {
+      const res = await platformApi.getReviewPlayer();
+      assignments.value = res.assignments;
     }
   } catch (err) {
     if (reloadForm) {

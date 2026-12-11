@@ -71,7 +71,7 @@
     <p id="status" class="status" role="status" aria-live="polite" style="margin:0"></p>
   </div>
 
-  <!-- 未登录 / 未通过审核提示 -->
+  <!-- 未登录或等待参赛提示 -->
   <section id="login" class="panel hud panel-pad login-gate">
     <h2>需要平台账号</h2>
     <p id="review-access" class="muted">请使用平台 QQ 号和密码登录后进入工作台。</p>
@@ -84,10 +84,6 @@
   <!-- ================= 评委工作台 ================= -->
   <section id="judge" hidden>
     <div class="panel ws-bar">
-      <label class="inline-field">
-        <span>轮次</span>
-        <select id="round"></select>
-      </label>
       <div class="progress-wrap" aria-label="阅卷进度">
         <span id="judge-progress-text" class="mono">0 / 0 已评</span>
         <span class="progress-bar"><i id="judge-progress-bar" style="width:0%"></i></span>
@@ -113,12 +109,12 @@
           <div class="form-grid" id="score-numbers">
             <label class="field">
               <span>基础分（0–10）</span>
-              <input name="base" type="number" min="0" max="10" step=".1" placeholder="例如 7.5" required>
+              <input name="base" type="number" min="0" max="10" step="any" placeholder="例如 7.5" required>
             </label>
             <div id="judge-spirit-field" hidden>
               <label class="field">
                 <span>豪意值（−2 至 +2）</span>
-                <input name="spirit" type="number" min="-2" max="2" step=".1" value="0" required disabled>
+                <input name="spirit" type="number" min="-2" max="2" step="any" value="0" required disabled>
               </label>
             </div>
           </div>
@@ -323,28 +319,21 @@
       <div id="game-board-roster"></div>
     </details>
     <div class="admin-tabs" role="tablist" aria-label="主办管理分区">
-      <button type="button" role="tab" aria-selected="true" data-tab="registrations">报名审核 <span class="tab-count" id="tab-count-reg">0</span></button>
+      <button type="button" role="tab" aria-selected="true" data-tab="registrations">报名队伍 <span class="tab-count" id="tab-count-reg">0</span></button>
       <button type="button" role="tab" aria-selected="false" data-tab="assignments">投稿与评分 <span class="tab-count" id="tab-count-sub">0</span></button>
       <button type="button" role="tab" aria-selected="false" data-tab="appeals">复核与公示 <span class="tab-count" id="tab-count-appeal">0</span></button>
       <button type="button" role="tab" aria-selected="false" data-tab="bank">赛事题库与报酬</button>
       <button type="button" role="tab" aria-selected="false" data-tab="judges">评委授权</button>
     </div>
 
-    <!-- 分区 1：报名审核 -->
+    <!-- 分区 1：报名队伍 -->
     <section class="panel panel-pad admin-pane" data-pane="registrations">
       <div class="section-title">
-        <h2>报名审核</h2>
+        <h2>报名队伍</h2>
         <div class="btn-row">
-          <div class="filter-pills" id="reg-filters">
-            <button type="button" class="btn-sm" data-reg-filter="all" aria-pressed="true">全部</button>
-            <button type="button" class="btn-sm" data-reg-filter="pending" aria-pressed="false">待审核</button>
-            <button type="button" class="btn-sm" data-reg-filter="approved" aria-pressed="false">已通过</button>
-            <button type="button" class="btn-sm" data-reg-filter="rejected" aria-pressed="false">未通过</button>
-          </div>
           <button class="btn-sm" id="registration-refresh" type="button">刷新</button>
         </div>
       </div>
-      <button type="button" class="btn-primary" id="approve-all-registrations" hidden>一键通过全部待审核</button>
       <div id="registrations" class="registration-sections"></div>
     </section>
 

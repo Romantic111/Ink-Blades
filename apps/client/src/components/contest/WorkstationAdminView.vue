@@ -19,7 +19,6 @@ const emit = defineEmits<{
 }>();
 
 type AdminTab = 'match' | 'registrations' | 'assignments' | 'appeals' | 'bank' | 'judges';
-type RegFilter = 'all' | 'pending' | 'approved' | 'rejected';
 type AppealFilter = 'all' | 'pending' | 'resolved';
 
 const OPERATORS = ['威龙', '骇爪', '乌鲁鲁', '蜂医'] as const;
@@ -32,9 +31,9 @@ const PHASES: Record<string, string> = {
   finished: '比赛已结束',
 };
 const REG_STATUS_LABELS: Record<string, string> = {
-  pending: '待审核',
-  approved: '已通过',
-  rejected: '未通过',
+  pending: '已报名',
+  approved: '已报名',
+  rejected: '已关闭',
 };
 
 const matchLabel = (id: number) => `第 ${Math.floor((id - 1) / 30) + 1} 局 · 第 ${((id - 1) % 30) + 1} 轮`;
@@ -54,9 +53,8 @@ const timeOffset = ref(0);
 const phaseClockText = ref('加载中…');
 const confirmPhaseAction = ref<null | 'gameStart' | 'gameDeadline' | 'lock' | 'gameSettle' | 'gameNext' | 'gamePublish'>(null);
 
-// 报名审核
+// 报名队伍
 const registrations = ref<AdminRegistrationRow[]>([]);
-const regFilter = ref<RegFilter>('all');
 const addMemberUids = reactive<Record<number, string>>({});
 const addMemberOps = reactive<Record<number, string>>({});
 const confirmCancelTeamId = ref<number | null>(null);
@@ -139,17 +137,7 @@ function parseMembers(raw?: string | null): ParsedTeamMember[] {
   }
 }
 
-const pendingRegCount = computed(
-  () => registrations.value.filter((r) => r.status === 'pending').length
-);
-
 const groupedRegistrations = computed(() => {
-  const visibleIds = new Set(
-    (regFilter.value === 'all'
-      ? registrations.value
-      : registrations.value.filter((r) => r.status === regFilter.value)
-    ).map((r) => r.id)
-  );
   const allGroups = new Map<string, AdminRegistrationRow[]>();
   for (const item of registrations.value) {
     const ids = [item.qq, item.teammate1, item.teammate2].filter(Boolean).sort();
@@ -168,7 +156,7 @@ const groupedRegistrations = computed(() => {
       const groups = [...allGroups.values()]
         .filter((g) => {
           const type = ['三人', '双人', '单人'].includes(g[0].team) ? g[0].team : '其他';
-          return type === category && g.some((item) => visibleIds.has(item.id));
+          return type === category;
         })
         .map((group) => {
           const first = group[0];
@@ -199,7 +187,7 @@ const groupedRegistrations = computed(() => {
                 ? ((first.teamId ? members.length + 1 : group.length) < targetSize ? '队员未齐' : '等待入场')
                 : REG_STATUS_LABELS[first.status],
             group,
-            visibleItems: group.filter((i) => visibleIds.has(i.id)),
+            visibleItems: group,
           };
         });
       return { category, groups };
@@ -319,33 +307,16 @@ async function executePhaseAction(): Promise<void> {
   }
 }
 
-async function handleDecision(id: number, decision: 'approved' | 'rejected'): Promise<void> {
+async function grantSubmissionEdit(code: string): Promise<void> {
   busy.value = true;
   errorText.value = '';
   statusMessage.value = '';
   try {
-    await platformApi.reviewPost('registrationDecision', { id, decision });
-    await Promise.all([loadRegistrations(), loadAdmin()]);
-    statusMessage.value = '审核结果已保存。';
+    await platformApi.reviewPost('grantSubmissionEdit', { code });
+    statusMessage.value = '已增加 1 次投稿机会。';
+    await loadAdmin();
   } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '审核保存失败。';
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function handleApproveAll(): Promise<void> {
-  const ids = registrations.value.filter((r) => r.status === 'pending').map((r) => r.id);
-  if (!ids.length) return;
-  busy.value = true;
-  errorText.value = '';
-  statusMessage.value = '';
-  try {
-    const res = await platformApi.reviewPost<{ changed: number }>('approveRegistrations', { ids });
-    await loadRegistrations();
-    statusMessage.value = `已通过 ${res.changed ?? ids.length} 条报名。`;
-  } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '批量通过失败。';
+    errorText.value = err instanceof Error ? err.message : '增加投稿次数失败。';
   } finally {
     busy.value = false;
   }
@@ -681,8 +652,8 @@ onUnmounted(() => {
         :class="activeTab === 'registrations' ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink-2'"
         @click="activeTab = 'registrations'"
       >
-        <span>报名审核</span>
-        <AppBadge variant="neutral" :label="pendingRegCount ? `${pendingRegCount} 待审` : `${registrations.length} 条报名`" />
+        <span>报名队伍</span>
+        <AppBadge variant="neutral" :label="String(registrations.length)" />
       </button>
       <button
         type="button"
@@ -722,33 +693,12 @@ onUnmounted(() => {
 
     <WorkstationMatchView v-if="activeTab === 'match'" :state="gameState" />
 
-    <!-- Tab 1: 报名审核 -->
+    <!-- Tab 1: 报名队伍 -->
     <section v-else-if="activeTab === 'registrations'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap gap-1.5">
-          <AppButton
-            v-for="[k, lbl] in [['all', '全部'], ['pending', '待审核'], ['approved', '已通过'], ['rejected', '未通过']] as const"
-            :key="k"
-            :variant="regFilter === k ? 'primary' : 'secondary'"
-            size="sm"
-            @click="regFilter = k"
-          >
-            {{ lbl }}
-          </AppButton>
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          <AppButton v-if="pendingRegCount > 0" size="sm" :loading="busy" @click="handleApproveAll">
-            一键通过 {{ pendingRegCount }} 条待审核
-          </AppButton>
-          <AppButton variant="secondary" size="sm" @click="loadRegistrations">
-            <RefreshCw class="size-3.5" />
-            <span>刷新</span>
-          </AppButton>
-        </div>
-      </div>
+      <AppButton variant="secondary" size="sm" @click="loadRegistrations">刷新报名</AppButton>
 
       <p v-if="!groupedRegistrations.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">
-        当前筛选条件下暂无报名记录。
+        暂无报名记录。
       </p>
 
       <div v-for="section in groupedRegistrations" :key="section.category" class="space-y-2">
@@ -831,10 +781,6 @@ onUnmounted(() => {
                   {{ m.nickname }} · {{ m.operator }} · UID {{ m.uid }}
                 </li>
               </ul>
-              <div v-if="item.status === 'pending'" class="flex gap-1.5 pt-1">
-                <AppButton size="sm" :loading="busy" @click="handleDecision(item.id, 'approved')">通过</AppButton>
-                <AppButton variant="danger" size="sm" :loading="busy" @click="handleDecision(item.id, 'rejected')">拒绝</AppButton>
-              </div>
             </div>
           </div>
         </div>
@@ -931,6 +877,10 @@ onUnmounted(() => {
                   录入 / 查看评分
                 </AppButton>
                 <span v-else class="text-ink-3">—</span>
+                <div v-if="row.confirmed && row.canGrantEdit" class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <AppButton variant="secondary" size="sm" :disabled="busy" @click="grantSubmissionEdit(row.code)">增加 1 次投稿</AppButton>
+                  <span class="text-ink-2">剩 {{ row.extraEdits }} 次</span>
+                </div>
               </td>
             </tr>
           </tbody>

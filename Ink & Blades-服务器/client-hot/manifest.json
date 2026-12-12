@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.41",
+  "uiVersion": "1.0.42",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "d7816f3bd851d707",
-  "notes": "支持修改昵称，访客主页展示已颁发的荣誉勋章。",
-  "publishedAt": 1797050329651
+  "hash": "e57c7a62b17247b5",
+  "notes": "客户端热更新包",
+  "publishedAt": 1797050786545
 }

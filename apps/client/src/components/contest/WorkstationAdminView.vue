@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { Download, RefreshCw, X } from 'lucide-vue-next';
+import { AlertTriangle, Clock, Download, RefreshCw, X } from 'lucide-vue-next';
 import WorkstationMatchView from './WorkstationMatchView.vue';
 import { platformApi } from '@/api/client';
 import type {
@@ -51,6 +51,7 @@ const endTimeInput = ref<HTMLInputElement | null>(null);
 const formattedEndTime = computed(() => selectedEndTime.value.replace('T', ' '));
 const timeOffset = ref(0);
 const phaseClockText = ref('加载中…');
+const submissionCountdownText = ref('');
 const confirmPhaseAction = ref<null | 'gameStart' | 'gameDeadline' | 'setSubmissionDeadline' | 'lock' | 'gameSettle' | 'gameNext' | 'gamePublish'>(null);
 const submissionEndTime = ref('');
 const submissionEndTimeInput = ref<HTMLInputElement | null>(null);
@@ -113,23 +114,37 @@ let clockTimer: ReturnType<typeof setInterval> | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let gamePending = false;
 
+function formatPhaseCountdown(sec: number): string {
+  const safe = Math.max(0, sec);
+  const days = Math.floor(safe / 86400);
+  const hms = [Math.floor((safe % 86400) / 3600), Math.floor((safe % 3600) / 60), safe % 60]
+    .map((p) => String(p).padStart(2, '0'))
+    .join(':');
+  return days > 0 ? `${days}天 ${hms}` : hms;
+}
+
 function updatePhaseClock(): void {
   const s = gameState.value;
   if (!s) {
     phaseClockText.value = '加载中…';
+    submissionCountdownText.value = '';
     return;
   }
-  const rem =
+  const activeTarget =
     s.phase === 'move' && s.deadline
-      ? Math.max(0, Math.ceil((s.deadline - Date.now() - timeOffset.value) / 1000))
-      : null;
-  const clockStr =
-    rem === null
-      ? ''
-      : ' · 剩余 ' +
-        [Math.floor(rem / 3600), Math.floor(rem / 60) % 60, rem % 60]
-          .map((p) => String(p).padStart(2, '0'))
-          .join(':');
+      ? s.deadline
+      : s.phase === 'submission' && s.submissionDeadline
+        ? s.submissionDeadline
+        : null;
+  const rem = activeTarget !== null ? Math.max(0, Math.ceil((activeTarget - Date.now() - timeOffset.value) / 1000)) : null;
+  const formatted = rem === null ? '' : formatPhaseCountdown(rem);
+  submissionCountdownText.value =
+    s.phase === 'submission' && s.submissionDeadline && rem !== null
+      ? rem > 0
+        ? `剩余 ${formatted}`
+        : '即将自动锁稿'
+      : '';
+  const clockStr = formatted ? ` · 剩余 ${formatted}` : '';
   phaseClockText.value = `${s.round ? matchLabel(s.round) + ' · ' : ''}${s.drawError ?? (PHASES[s.phase] || s.phase)}${clockStr}`;
 }
 
@@ -632,25 +647,62 @@ onUnmounted(() => {
         </AppButton>
       </div>
 
-      <div v-if="gameState?.phase === 'submission'" class="flex flex-wrap items-center gap-[var(--space-1)]">
-        <label class="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2">
-          投稿截止（北京时间）
-          <input ref="submissionEndTimeInput" v-model="submissionEndTime" type="datetime-local" step="60" required
-            class="h-9 min-w-0 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-ink-1" />
-        </label>
-        <label class="flex items-center gap-1.5 text-sm text-ink-2">
-          <input v-model="forfeitIncomplete" type="checkbox" />
-          未选格或未交齐稿件者按弃权处理
-        </label>
-        <AppButton variant="secondary" size="sm" @click="confirmPhaseAction = 'setSubmissionDeadline'">设置本轮全部开放场次</AppButton>
-        <span v-if="submissionDeadlineText" class="text-sm text-ink-2">本局已设为 {{ submissionDeadlineText }}</span>
-      </div>
+      <Transition name="ib-fade-slide">
+        <div
+          v-if="gameState?.phase === 'submission'"
+          class="space-y-2.5 rounded-[var(--radius-sm)] border border-hairline bg-well p-[var(--space-2)]"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-ink-1">
+              <Clock class="size-3.5 text-accent" />
+              <span>按轮投稿截止与自动锁稿</span>
+            </div>
+            <div
+              v-if="submissionDeadlineText"
+              class="inline-flex flex-wrap items-center gap-1.5 rounded-[var(--radius-full)] border border-accent/40 bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent font-[family-name:var(--font-mono)] tabular-nums"
+            >
+              <span class="ib-pulse-dot" aria-hidden="true" />
+              <span>截止 {{ submissionDeadlineText }}</span>
+              <span v-if="submissionCountdownText">· {{ submissionCountdownText }}</span>
+            </div>
+            <span v-else class="rounded-[var(--radius-full)] border border-hairline bg-surface px-2 py-0.5 text-[11px] text-ink-3">
+              未设自动锁稿
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-[var(--space-1)]">
+            <label class="flex items-center gap-2 text-[length:var(--text-xs)] sm:text-[length:var(--text-sm)] text-ink-2">
+              <span class="shrink-0">截止时间（北京时间）</span>
+              <input
+                ref="submissionEndTimeInput"
+                v-model="submissionEndTime"
+                type="datetime-local"
+                step="60"
+                required
+                class="h-9 min-w-0 rounded-[var(--radius-sm)] border border-hairline bg-surface px-2 text-ink-1"
+              />
+            </label>
+            <label
+              class="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
+              :class="forfeitIncomplete ? 'border-accent/55 bg-accent-soft text-accent' : 'border-hairline bg-surface text-ink-2 hover:text-ink-1'"
+            >
+              <input v-model="forfeitIncomplete" type="checkbox" class="accent-[var(--accent)]" />
+              <AlertTriangle v-if="forfeitIncomplete" class="size-3.5 shrink-0" />
+              <span>未选格或未交齐稿件者按弃权处理</span>
+            </label>
+            <AppButton variant="secondary" size="sm" @click="confirmPhaseAction = 'setSubmissionDeadline'">
+              设置本轮全部开放场次
+            </AppButton>
+          </div>
+        </div>
+      </Transition>
 
       <!-- 阶段操作二次确认 -->
-      <div
-        v-if="confirmPhaseAction"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]"
-      >
+      <Transition name="ib-fade-slide">
+        <div
+          v-if="confirmPhaseAction"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)]"
+        >
         <span class="text-[length:var(--text-sm)] text-ink-1">
           <template v-if="confirmPhaseAction === 'gameStart'">确认开赛？将开启符合 6–8 队要求的新对局，剩余队伍优先补入仍在首轮选格且有空位的对局。</template>
           <template v-else-if="confirmPhaseAction === 'gameDeadline'">确认将本局选格截止时间改为 {{ formattedEndTime || '所选时间' }}（北京时间）？</template>
@@ -668,7 +720,8 @@ onUnmounted(() => {
           <AppButton size="sm" :loading="busy" @click="executePhaseAction">确认执行</AppButton>
           <AppButton variant="ghost" size="sm" @click="confirmPhaseAction = null">取消</AppButton>
         </div>
-      </div>
+        </div>
+      </Transition>
     </section>
 
     <div v-if="errorText" class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent">

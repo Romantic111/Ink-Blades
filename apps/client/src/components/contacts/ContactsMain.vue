@@ -2,11 +2,14 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import {
   ArrowLeft,
+  Award,
   Check,
   ChevronRight,
   MessageSquare,
   Plus,
   Search,
+  Sparkles,
+  Trophy,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -48,6 +51,16 @@ const mobileSections: Array<{ key: ContactsSection; label: string }> = [
 
 const groupedFriends = computed(() => groupFriendsAlphabetically(store.filteredFriends));
 const presentLetters = computed(() => new Set(groupedFriends.value.map((g) => g.letter)));
+
+function medalTierTone(tier: string): string {
+  if (tier === 'gold' || tier === 'special') {
+    return 'border-accent/55 bg-accent-soft text-accent shadow-sm';
+  }
+  if (tier === 'judge' || tier === 'featured') {
+    return 'border-accent/35 bg-well text-ink-1';
+  }
+  return 'border-hairline bg-well text-ink-2';
+}
 
 function scrollToLetter(letter: string): void {
   const target = document.getElementById(`contact-letter-${letter}`);
@@ -189,71 +202,98 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 移动端导航条 (< 768px) -->
-    <div class="flex md:hidden shrink-0 items-center gap-1 border-b border-line bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <button
-        v-for="sec in mobileSections"
-        :key="sec.key"
-        type="button"
-        class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
-        :class="
-          store.activeSection === sec.key && !store.selectedProfile
-            ? 'bg-accent-soft text-accent'
-            : 'text-ink-2'
-        "
-        @click="
-          store.closeProfile();
-          store.activeSection = sec.key;
-        "
-      >
-        <span>{{ sec.label }}</span>
-        <AppBadge v-if="sec.key === 'requests' && store.pendingCount > 0" :count="store.pendingCount" />
-        <AppBadge v-else-if="sec.key === 'requests' && notifications.friendUnread > 0" variant="dot" />
-      </button>
+    <!-- 移动端凹陷分段导航条 (< 768px) -->
+    <div class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
+      <div class="grid w-full grid-cols-4 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
+        <button
+          v-for="sec in mobileSections"
+          :key="sec.key"
+          type="button"
+          class="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-1 text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
+          :class="
+            store.activeSection === sec.key && !store.selectedProfile
+              ? 'bg-surface text-accent font-semibold shadow-sm'
+              : 'text-ink-2 hover:text-ink-1'
+          "
+          @click="
+            store.closeProfile();
+            store.activeSection = sec.key;
+          "
+        >
+          <span>{{ sec.label }}</span>
+          <AppBadge v-if="sec.key === 'requests' && store.pendingCount > 0" :count="store.pendingCount" />
+          <AppBadge v-else-if="sec.key === 'requests' && notifications.friendUnread > 0" variant="dot" />
+        </button>
+      </div>
     </div>
 
     <!-- 主内容区（P3 右侧字母索引 + 内容滚动区） -->
-    <div class="relative min-h-0 flex-1 overflow-y-auto p-[var(--space-2)]">
+    <div class="mobile-dock-scroll relative min-h-0 flex-1 overflow-y-auto p-[var(--space-2)]">
       <div class="mx-auto max-w-2xl space-y-[var(--space-2)]">
         <p v-if="store.error" class="m-0 rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent">
           {{ store.error }}
         </p>
 
-        <!-- P2：微信式朋友资料页（顶部头像+昵称、朋友资料/标签、朋友圈照片墙入口、底部居中发消息） -->
-        <div
-          v-if="store.selectedProfile"
-          class="space-y-[var(--space-2)]"
-          data-testid="contacts-profile-card"
-        >
-          <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] shadow-sm">
-            <div class="flex items-center gap-[var(--space-2)]">
-              <AppAvatar
-                size="lg"
-                :src="store.selectedProfile.hasAvatar ? `/api/platform/avatar/${store.selectedProfile.uid}` : null"
-                :has-image="store.selectedProfile.hasAvatar"
-                :name="store.selectedProfile.nickname"
-              />
-              <div class="min-w-0 space-y-0.5">
-                <h3 class="m-0 truncate text-[length:var(--text-lg)] font-bold text-ink-1">
-                  {{ store.selectedProfile.nickname }}
-                </h3>
-                <p class="m-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
-                  账号 UID：{{ store.selectedProfile.uid }}
-                </p>
-              </div>
-            </div>
-            <section v-if="store.selectedProfile.medals.length" aria-label="荣誉勋章" class="mt-4 space-y-2">
-              <h4 class="m-0 text-sm font-semibold text-ink-1">荣誉勋章</h4>
-              <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-                <li v-for="medal in store.selectedProfile.medals" :key="medal.id" class="space-y-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1.5">
-                  <AppBadge variant="accent" :label="medal.label" />
-                  <p v-if="medal.seasonName || medal.reason" class="m-0 text-xs text-ink-2">
-                    {{ [medal.seasonName, medal.reason].filter(Boolean).join(' · ') }}
-                  </p>
-                </li>
-              </ul>
-            </section>
-          </section>
+        <!-- P2：微信式朋友资料页（顶部头像+昵称、公开荣誉勋章墙、朋友资料/标签、朋友圈照片墙入口、底部发消息） -->
+        <template v-if="store.selectedProfile">
+          <Transition name="ib-fade-slide" mode="out-in" appear>
+            <div
+              :key="store.selectedProfile.uid"
+              class="space-y-[var(--space-2)]"
+              data-testid="contacts-profile-card"
+            >
+              <section class="rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-3)] shadow-sm">
+                <div class="flex items-center gap-[var(--space-2)]">
+                  <AppAvatar
+                    size="lg"
+                    :src="store.selectedProfile.hasAvatar ? `/api/platform/avatar/${store.selectedProfile.uid}` : null"
+                    :has-image="store.selectedProfile.hasAvatar"
+                    :name="store.selectedProfile.nickname"
+                  />
+                  <div class="min-w-0 space-y-0.5">
+                    <h3 class="m-0 truncate text-[length:var(--text-lg)] font-bold text-ink-1">
+                      {{ store.selectedProfile.nickname }}
+                    </h3>
+                    <p class="m-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                      账号 UID：{{ store.selectedProfile.uid }}
+                    </p>
+                  </div>
+                </div>
+                <section v-if="store.selectedProfile.medals.length" aria-label="荣誉勋章" class="mt-3.5 border-t border-hairline pt-3.5 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <h4 class="m-0 flex items-center gap-1.5 text-[length:var(--text-sm)] font-semibold text-ink-1">
+                      <Award class="size-4 text-accent" />
+                      <span>荣誉勋章</span>
+                    </h4>
+                    <span class="rounded-[var(--radius-full)] bg-well px-1.5 py-0.5 text-[11px] font-[family-name:var(--font-mono)] tabular-nums text-ink-2">
+                      {{ store.selectedProfile.medals.length }}
+                    </span>
+                  </div>
+                  <ul class="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
+                    <li
+                      v-for="(medal, idx) in store.selectedProfile.medals"
+                      :key="medal.id"
+                      :style="{ '--stagger-index': idx }"
+                      class="ib-medal-card flex items-start gap-2.5 rounded-[var(--radius-sm)] border p-2.5"
+                      :class="medalTierTone(medal.tier)"
+                    >
+                      <div class="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-surface/85 text-accent shadow-sm">
+                        <Sparkles v-if="medal.tier === 'special'" class="size-3.5" />
+                        <Trophy v-else-if="medal.tier === 'gold' || medal.tier === 'silver' || medal.tier === 'bronze'" class="size-3.5" />
+                        <Award v-else class="size-3.5" />
+                      </div>
+                      <div class="min-w-0 flex-1 space-y-0.5">
+                        <div class="truncate text-[length:var(--text-sm)] font-bold font-[family-name:var(--font-serif)]">
+                          {{ medal.label }}
+                        </div>
+                        <p v-if="medal.seasonName || medal.reason" class="m-0 text-[11px] leading-snug opacity-85">
+                          {{ [medal.seasonName, medal.reason].filter(Boolean).join(' · ') }}
+                        </p>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+              </section>
 
           <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
             <!-- 分组标签与关注关系 -->
@@ -337,7 +377,7 @@ onMounted(() => {
           </section>
 
           <!-- P2 底部居中操作栏 -->
-          <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
+          <section class="overflow-hidden rounded-[var(--radius-md)] border border-hairline bg-surface divide-y divide-hairline shadow-sm">
             <template v-if="store.selectedProfile.friendState === 'friends'">
               <button
                 type="button"
@@ -374,7 +414,9 @@ onMounted(() => {
               <span>添加到通讯录</span>
             </button>
           </section>
-        </div>
+            </div>
+          </Transition>
+        </template>
 
         <!-- P3：微信式 A–Z 字母分组通讯录列表（无等级、无杂乱标签，右侧附字母快跳条） -->
         <template v-else-if="store.activeSection === 'friends'">

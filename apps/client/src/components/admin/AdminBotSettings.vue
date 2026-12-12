@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import { AlertCircle, Bot, CheckCircle2, Compass, MessageSquare, Sparkles } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { BotSettings } from '@/api/schemas';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -11,8 +12,14 @@ const busy = ref(false);
 const error = ref('');
 const message = ref('');
 const channels = [
-  { label: '公共聊天室', mode: 'chatMode', min: 'chatMin', max: 'chatMax' },
-  { label: '公开广场', mode: 'postMode', min: 'postMin', max: 'postMax' },
+  { label: '公共聊天室', icon: 'chat', mode: 'chatMode', min: 'chatMin', max: 'chatMax' },
+  { label: '公开广场', icon: 'plaza', mode: 'postMode', min: 'postMin', max: 'postMax' },
+] as const;
+
+const modeOptions = [
+  { value: 'off', label: '关闭发言' },
+  { value: 'mentions', label: '仅回复 @' },
+  { value: 'active', label: '主动+回复' },
 ] as const;
 
 async function load() {
@@ -55,56 +62,153 @@ defineExpose({ load });
 </script>
 
 <template>
-  <section class="space-y-4 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]">
-    <header class="space-y-1">
-      <h4 class="m-0 font-bold text-ink-1">貂蝉的发言设置</h4>
-      <p v-if="settings" class="m-0 text-sm text-ink-2">
-        {{ providerReady ? `已配置模型 ${model}` : '服务器模型尚未启用。可以先保存设置。' }}
-      </p>
+  <section class="space-y-4 rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-3)] shadow-sm">
+    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+      <div class="flex items-center gap-2">
+        <div class="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent-soft text-accent">
+          <Bot class="size-4" />
+        </div>
+        <div>
+          <h4 class="m-0 font-bold text-ink-1">貂蝉的发言设置</h4>
+          <p class="m-0 text-[length:var(--text-xs)] text-ink-3">控制社区 AI 群友的人设口吻、触发模式与发言节律</p>
+        </div>
+      </div>
+
+      <div
+        v-if="settings"
+        class="inline-flex items-center gap-1.5 rounded-[var(--radius-full)] border px-2.5 py-1 text-[11px] font-medium"
+        :class="
+          providerReady
+            ? 'border-accent/45 bg-accent-soft text-accent'
+            : 'border-hairline bg-well text-ink-2'
+        "
+      >
+        <span v-if="providerReady" class="ib-pulse-dot" aria-hidden="true" />
+        <Sparkles v-else class="size-3.5 text-ink-3" />
+        <span>{{ providerReady ? `模型就绪 · ${model}` : '模型尚未启用 · 可先预存设置' }}</span>
+      </div>
     </header>
 
     <form v-if="settings" class="space-y-4" @submit.prevent="save">
       <fieldset :disabled="busy" class="m-0 grid gap-4 border-0 p-0 sm:grid-cols-2">
-        <label class="grid gap-1 text-sm text-ink-1">
-          人设
-          <textarea v-model="settings.persona" rows="5" maxlength="2000"
-            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-2" />
+        <label class="grid gap-1.5 text-[length:var(--text-sm)] text-ink-1">
+          <span class="flex items-center justify-between gap-2">
+            <span class="font-medium">人设</span>
+            <span class="font-[family-name:var(--font-mono)] text-[11px] tabular-nums text-ink-3">
+              {{ settings.persona.length }} / 2000
+            </span>
+          </span>
+          <textarea
+            v-model="settings.persona"
+            rows="6"
+            maxlength="2000"
+            class="rounded-[var(--radius-sm)] border border-hairline bg-well p-2.5 text-[length:var(--text-sm)] leading-relaxed text-ink-1 focus-visible:outline-2 focus-visible:outline-accent"
+          />
         </label>
-        <label class="grid gap-1 text-sm text-ink-1">
-          说话风格
-          <textarea v-model="settings.style" rows="5" maxlength="2000"
-            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-2" />
+        <label class="grid gap-1.5 text-[length:var(--text-sm)] text-ink-1">
+          <span class="flex items-center justify-between gap-2">
+            <span class="font-medium">说话风格</span>
+            <span class="font-[family-name:var(--font-mono)] text-[11px] tabular-nums text-ink-3">
+              {{ settings.style.length }} / 2000
+            </span>
+          </span>
+          <textarea
+            v-model="settings.style"
+            rows="6"
+            maxlength="2000"
+            class="rounded-[var(--radius-sm)] border border-hairline bg-well p-2.5 text-[length:var(--text-sm)] leading-relaxed text-ink-1 focus-visible:outline-2 focus-visible:outline-accent"
+          />
         </label>
-        <fieldset v-for="channel in channels" :key="channel.mode" class="m-0 grid gap-2 rounded-[var(--radius-sm)] border border-line p-3 text-sm text-ink-1">
-          <legend class="px-1 font-medium">{{ channel.label }}</legend>
-          <label class="grid gap-1">
-            发言模式
-            <select v-model="settings[channel.mode]" class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2">
-              <option value="off">关闭发言</option>
-              <option value="mentions">仅回复 @貂蝉</option>
-              <option value="active">允许主动发言并回复提及</option>
-            </select>
-          </label>
-          <div v-if="settings[channel.mode] === 'active'" class="grid grid-cols-2 gap-2">
-            <label v-for="[field, label] in [[channel.min, '最短间隔（分钟）'], [channel.max, '最长间隔（分钟）']] as const"
-              :key="field" class="grid gap-1">
-              {{ label }}
-              <input v-model.number="settings[field]" type="number" min="1" max="1440" required
-                class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2" />
-            </label>
+
+        <fieldset
+          v-for="channel in channels"
+          :key="channel.mode"
+          class="m-0 grid gap-2.5 rounded-[var(--radius-md)] border border-hairline bg-well p-3 text-[length:var(--text-sm)] text-ink-1"
+        >
+          <legend class="inline-flex items-center gap-1.5 px-1.5 font-semibold text-ink-1">
+            <MessageSquare v-if="channel.icon === 'chat'" class="size-3.5 text-accent" />
+            <Compass v-else class="size-3.5 text-accent" />
+            <span>{{ channel.label }}</span>
+          </legend>
+
+          <div class="grid gap-1.5">
+            <span class="text-[length:var(--text-xs)] text-ink-2">发言模式</span>
+            <div class="grid grid-cols-3 gap-0.5 rounded-[var(--radius-sm)] border border-hairline bg-surface p-0.5">
+              <button
+                v-for="opt in modeOptions"
+                :key="opt.value"
+                type="button"
+                class="min-h-[32px] rounded-[var(--radius-sm)] px-1.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
+                :class="
+                  settings[channel.mode] === opt.value
+                    ? 'bg-accent-soft text-accent font-semibold shadow-sm'
+                    : 'text-ink-2 hover:text-ink-1'
+                "
+                @click="settings[channel.mode] = opt.value"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
           </div>
+
+          <Transition name="ib-fade-slide">
+            <div v-if="settings[channel.mode] === 'active'" class="grid grid-cols-2 gap-2 pt-0.5">
+              <label
+                v-for="[field, label] in [[channel.min, '最短间隔（分钟）'], [channel.max, '最长间隔（分钟）']] as const"
+                :key="field"
+                class="grid gap-1 text-[length:var(--text-xs)] text-ink-2"
+              >
+                <span>{{ label }}</span>
+                <input
+                  v-model.number="settings[field]"
+                  type="number"
+                  min="1"
+                  max="1440"
+                  required
+                  class="h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-surface px-2.5 text-[length:var(--text-sm)] text-ink-1 font-[family-name:var(--font-mono)] tabular-nums focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+            </div>
+          </Transition>
         </fieldset>
-        <label class="grid max-w-xs gap-1 text-sm text-ink-1">
-          回复提及的冷却时间（分钟）
-          <input v-model.number="settings.mentionCooldown" type="number" min="1" max="1440" required
-            class="h-9 rounded-[var(--radius-sm)] border border-line bg-canvas px-2" />
+
+        <label class="grid max-w-xs gap-1.5 text-[length:var(--text-sm)] text-ink-1 sm:col-span-2">
+          <span class="text-[length:var(--text-xs)] font-medium text-ink-2">回复 @貂蝉 的冷却时间（分钟）</span>
+          <input
+            v-model.number="settings.mentionCooldown"
+            type="number"
+            min="1"
+            max="1440"
+            required
+            class="h-9 rounded-[var(--radius-sm)] border border-hairline bg-well px-2.5 text-[length:var(--text-sm)] text-ink-1 font-[family-name:var(--font-mono)] tabular-nums focus-visible:outline-2 focus-visible:outline-accent"
+          />
         </label>
       </fieldset>
-      <AppButton type="submit" :loading="busy">保存设置</AppButton>
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <AppButton type="submit" :loading="busy">保存设置</AppButton>
+      </div>
     </form>
     <AppButton v-else-if="!busy" variant="secondary" @click="load">重新加载</AppButton>
 
-    <p v-if="error" role="alert" class="m-0 text-sm text-accent">{{ error }}</p>
-    <p v-if="message" role="status" class="m-0 text-sm text-ink-2">{{ message }}</p>
+    <Transition name="ib-fade-slide">
+      <p
+        v-if="error"
+        role="alert"
+        class="m-0 flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-xs)] text-accent"
+      >
+        <AlertCircle class="size-4 shrink-0" />
+        <span>{{ error }}</span>
+      </p>
+    </Transition>
+    <Transition name="ib-fade-slide">
+      <p
+        v-if="message"
+        role="status"
+        class="m-0 flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-hairline bg-well px-3 py-2 text-[length:var(--text-xs)] text-ink-1"
+      >
+        <CheckCircle2 class="size-4 shrink-0 text-accent" />
+        <span>{{ message }}</span>
+      </p>
+    </Transition>
   </section>
 </template>

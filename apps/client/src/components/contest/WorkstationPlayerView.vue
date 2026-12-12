@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { RefreshCw } from 'lucide-vue-next';
+import { AlertTriangle, Clock, RefreshCw } from 'lucide-vue-next';
 import mapLegacyImg from '@/assets/contest/map.png';
 import matchMapImg from '@/assets/contest/match-map.png';
 import { platformApi } from '@/api/client';
@@ -31,6 +31,9 @@ const firstMoveChoice = ref<string | null>(null);
 const assignments = ref<PlayerAssignment[]>([]);
 const timeOffset = ref(0);
 const clockText = ref('—');
+const clockLabel = ref('阶段倒计时');
+const clockActive = ref(false);
+const submissionRemainingText = ref('');
 const busy = ref(false);
 const statusMessage = ref('');
 const errorText = ref('');
@@ -66,15 +69,46 @@ let clockTimer: ReturnType<typeof setInterval> | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let loadedKey = '';
 
+function formatCountdown(sec: number): string {
+  const safe = Math.max(0, sec);
+  const days = Math.floor(safe / 86400);
+  const hours = Math.floor((safe % 86400) / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const hms = [hours, mins, secs].map((p) => String(p).padStart(2, '0')).join(':');
+  return days > 0 ? `${days}天 ${hms}` : hms;
+}
+
 function updateClock(): void {
   const s = state.value;
-  if (!s || s.phase !== 'move' || !s.deadline) {
+  if (!s) {
+    clockLabel.value = '阶段倒计时';
     clockText.value = '—';
+    clockActive.value = false;
+    submissionRemainingText.value = '';
     return;
   }
-  const sec = Math.max(0, Math.ceil((s.deadline - Date.now() - timeOffset.value) / 1000));
-  const parts = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60];
-  clockText.value = parts.map((p) => String(p).padStart(2, '0')).join(':');
+  if (s.phase === 'move' && s.deadline) {
+    const sec = Math.max(0, Math.ceil((s.deadline - Date.now() - timeOffset.value) / 1000));
+    clockLabel.value = '选格倒计时';
+    clockText.value = formatCountdown(sec);
+    clockActive.value = sec > 0;
+    submissionRemainingText.value = '';
+    return;
+  }
+  if (s.phase === 'submission' && s.submissionDeadline) {
+    const sec = Math.max(0, Math.ceil((s.submissionDeadline - Date.now() - timeOffset.value) / 1000));
+    const text = formatCountdown(sec);
+    clockLabel.value = '投稿倒计时';
+    clockText.value = text;
+    clockActive.value = sec > 0;
+    submissionRemainingText.value = sec > 0 ? `剩余 ${text}` : '即将自动锁稿';
+    return;
+  }
+  clockLabel.value = '阶段倒计时';
+  clockText.value = '—';
+  clockActive.value = false;
+  submissionRemainingText.value = '';
 }
 
 const isLegacyMap = computed(() => (state.value?.mapVersion ?? 2) === 1);
@@ -432,12 +466,15 @@ onUnmounted(() => {
 
       <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-1">
         <div class="flex items-center justify-between">
-          <span class="text-[length:var(--text-xs)] text-ink-3">选格倒计时</span>
-          <AppButton variant="ghost" size="sm" @click="loadGame(true)">
+          <span class="inline-flex items-center gap-1.5 text-[length:var(--text-xs)] text-ink-3">
+            <span v-if="clockActive" class="ib-pulse-dot" aria-hidden="true" />
+            <span>{{ clockLabel }}</span>
+          </span>
+          <AppButton variant="ghost" size="sm" aria-label="刷新战局状态" @click="loadGame(true)">
             <RefreshCw class="size-3.5" />
           </AppButton>
         </div>
-        <div class="text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-mono)]">
+        <div class="text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-mono)] tabular-nums">
           {{ clockText }}
         </div>
         <div class="text-[length:var(--text-xs)] text-ink-3 truncate">
@@ -454,12 +491,43 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <p v-if="state.forfeited" class="rounded-[var(--radius-sm)] border border-line bg-surface p-3 text-sm text-ink-1">
-      你因截止时未选格或未交齐必交稿件，已按弃权退出比赛及队伍。
-    </p>
-    <p v-else-if="state.phase === 'submission' && state.submissionDeadline" class="rounded-[var(--radius-sm)] border border-line bg-surface p-3 text-sm text-ink-1">
-      投稿截止为 {{ new Date(state.submissionDeadline).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) }}（北京时间）。
-    </p>
+    <Transition name="ib-fade-slide">
+      <div
+        v-if="state.forfeited"
+        class="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-accent/55 border-l-2 border-l-accent bg-accent-soft p-3 text-[length:var(--text-sm)] text-ink-1"
+      >
+        <AlertTriangle class="mt-0.5 size-4 shrink-0 text-accent" />
+        <div class="space-y-0.5">
+          <div class="font-semibold text-accent">本局已按弃权处理</div>
+          <p class="m-0 text-[length:var(--text-xs)] text-ink-1">
+            你因截止时未选格或未交齐必交稿件，已按弃权退出比赛及队伍。
+          </p>
+        </div>
+      </div>
+    </Transition>
+
+    <Transition name="ib-fade-slide">
+      <div
+        v-if="!state.forfeited && state.phase === 'submission' && state.submissionDeadline"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-hairline border-l-2 border-l-accent bg-well px-3 py-2.5 text-[length:var(--text-xs)] text-ink-1"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <span v-if="clockActive" class="ib-pulse-dot" aria-hidden="true" />
+          <Clock class="size-3.5 shrink-0 text-accent" />
+          <span class="font-semibold">自动锁稿截止</span>
+          <span class="font-[family-name:var(--font-mono)] tabular-nums text-ink-2">
+            {{ new Date(state.submissionDeadline).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) }}（北京时间）
+          </span>
+          <AppBadge v-if="state.submissionForfeit" variant="accent" label="逾期未交齐按弃权" />
+        </div>
+        <span
+          v-if="submissionRemainingText"
+          class="rounded-[var(--radius-full)] border border-accent/40 bg-accent-soft px-2 py-0.5 font-semibold text-accent font-[family-name:var(--font-mono)] tabular-nums"
+        >
+          {{ submissionRemainingText }}
+        </span>
+      </div>
+    </Transition>
 
     <!-- 消息提示 -->
     <div v-if="errorText" class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent">
@@ -527,10 +595,11 @@ onUnmounted(() => {
     </div>
 
     <!-- 危险操作二次确认框 -->
-    <div
-      v-if="confirmAction"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)]"
-    >
+    <Transition name="ib-fade-slide">
+      <div
+        v-if="confirmAction"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)]"
+      >
       <div class="text-[length:var(--text-sm)] text-ink-1">
         <template v-if="confirmAction.type === 'switch'">
           确认拉闸？拉闸后系统将下发独立拉闸题，本轮须额外完成提交。
@@ -549,7 +618,8 @@ onUnmounted(() => {
         <AppButton size="sm" :loading="busy" @click="executeConfirmedAction">确认执行</AppButton>
         <AppButton variant="ghost" size="sm" @click="confirmAction = null">取消</AppButton>
       </div>
-    </div>
+      </div>
+    </Transition>
 
     <!-- 地图与投稿两栏 -->
     <div class="grid gap-[var(--space-2)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">

@@ -32,6 +32,7 @@ const modNotice = ref('');
 
 const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
   { key: 'blog', label: '广场' },
+  { key: 'featured', label: '精华' },
   { key: 'following', label: '关注' },
   { key: 'bookmarks', label: '收藏' },
   { key: 'columns', label: '专栏' },
@@ -172,6 +173,7 @@ defineExpose({ openComposer });
           <template v-if="store.activeTopic">
             #{{ store.activeTopic }}#
           </template>
+          <template v-else-if="store.channel === 'featured'">精华</template>
           <template v-else-if="store.channel === 'following'">关注动态</template>
           <template v-else-if="store.channel === 'bookmarks'">我的收藏</template>
           <template v-else-if="store.channel === 'columns'">作者专栏</template>
@@ -222,7 +224,7 @@ defineExpose({ openComposer });
 
     <!-- 移动端 Slate Marquee 4 段胶囊频道、搜索与热门话题条（< 768px 显示） -->
     <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="grid w-full grid-cols-4 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
+      <div class="grid w-full grid-cols-5 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
         <button
           v-for="ch in mobileChannels"
           :key="ch.key"
@@ -248,7 +250,7 @@ defineExpose({ openComposer });
           @search="handleSearch"
         />
       </form>
-      <div v-if="store.topics.length && store.channel !== 'columns'" class="flex items-center gap-1 overflow-x-auto pb-0.5">
+      <div v-if="store.topics.length && store.channel !== 'columns' && store.channel !== 'featured'" class="flex items-center gap-1 overflow-x-auto pb-0.5">
         <button
           v-for="t in store.topics.slice(0, 6)"
           :key="t.id"
@@ -278,6 +280,15 @@ defineExpose({ openComposer });
       <div class="mx-auto flex max-w-6xl items-start gap-[var(--space-3)]">
         <!-- 中间信息流 -->
         <div class="min-w-0 flex-1 space-y-[var(--space-2)]">
+          <nav v-if="store.channel === 'featured'" aria-label="精华二级板块" class="flex items-center gap-2 overflow-x-auto pb-1">
+            <button v-for="section in [{ id: null, name: '全部' }, ...store.featuredSections]" :key="section.id ?? 'all'"
+              type="button" :aria-pressed="store.featuredSectionId === section.id"
+              class="shrink-0 rounded-[var(--radius-full)] px-3 py-1.5 text-sm font-medium"
+              :class="store.featuredSectionId === section.id ? 'bg-accent-soft text-accent' : 'bg-well text-ink-2 hover:text-ink-1'"
+              @click="store.selectFeaturedSection(section.id)">
+              {{ section.name }}
+            </button>
+          </nav>
           <!-- 排序条 -->
           <div
             v-if="store.channel !== 'columns'"

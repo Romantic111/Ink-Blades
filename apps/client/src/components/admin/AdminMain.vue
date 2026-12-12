@@ -24,6 +24,7 @@ import { platformApi } from '@/api/client';
 import type {
   AdminOverview,
   AdminPostItem,
+  FeaturedSection,
   AdminReportItem,
   AdminUserItem,
   ContestArchiveEntry,
@@ -66,6 +67,10 @@ const overview = ref<AdminOverview | null>(null);
 const reports = ref<AdminReportItem[]>([]);
 const reportStatus = ref<'pending' | 'reviewed' | 'dismissed' | 'all'>('pending');
 const posts = ref<AdminPostItem[]>([]);
+const featuredSections = ref<FeaturedSection[]>([]);
+const sectionName = ref('');
+const editingSection = ref<number | null>(null);
+const savingSection = ref(false);
 const pinnedPostsCount = ref(0);
 const maxPinnedPosts = ref(3);
 const postQuery = ref('');
@@ -157,6 +162,7 @@ async function loadPosts(): Promise<void> {
   try {
     const res = await platformApi.getAdminPosts(postQuery.value);
     posts.value = res.posts;
+    featuredSections.value = res.sections;
     pinnedPostsCount.value = res.pinnedCount;
     maxPinnedPosts.value = res.maxPinned;
   } finally {
@@ -217,10 +223,34 @@ async function handleResolveReport(id: number, action: 'dismiss' | 'reviewed' | 
   await Promise.all([loadOverview(), loadReports()]);
 }
 
-async function handleModeratePost(postId: number, action: 'pin' | 'unpin' | 'feature' | 'unfeature' | 'delete'): Promise<void> {
+function editFeaturedSection(event: Event): void {
+  const id = Number((event.target as HTMLSelectElement).value);
+  const section = featuredSections.value.find(item => item.id === id);
+  editingSection.value = section?.id ?? null;
+  sectionName.value = section?.name ?? '';
+}
+
+async function saveFeaturedSection(): Promise<void> {
+  if (savingSection.value || !sectionName.value.trim()) return;
+  savingSection.value = true;
   notice.value = '';
   try {
-    await platformApi.moderateAdminPost({ postId, action });
+    await platformApi.saveFeaturedSection({ id: editingSection.value ?? undefined, name: sectionName.value });
+    editingSection.value = null;
+    sectionName.value = '';
+    notice.value = '精华板块已保存。';
+    await loadPosts();
+  } catch (err) {
+    notice.value = err instanceof Error ? err.message : '保存精华板块失败。';
+  } finally {
+    savingSection.value = false;
+  }
+}
+
+async function handleModeratePost(postId: number, action: 'pin' | 'unpin' | 'feature' | 'unfeature' | 'delete', sectionId?: number | null): Promise<void> {
+  notice.value = '';
+  try {
+    await platformApi.moderateAdminPost({ postId, action, sectionId });
     notice.value = action === 'delete' ? '动态已删除' : '帖子标记已更新';
     await Promise.all([loadOverview(), loadPosts()]);
   } catch (err) {
@@ -627,6 +657,20 @@ onMounted(() => {
           <div class="flex flex-wrap items-center justify-between gap-2 text-[length:var(--text-xs)] text-ink-2">
             <span>全站公开帖置顶配额：<strong class="text-accent">{{ pinnedPostsCount }} / {{ maxPinnedPosts }}</strong> 篇</span>
           </div>
+          <form v-if="isOwner" class="flex flex-wrap items-end gap-2 rounded-[var(--radius-md)] border border-line bg-surface p-3" @submit.prevent="saveFeaturedSection">
+            <label class="grid gap-1 text-sm">
+              精华二级板块
+              <select :value="editingSection ?? ''" :disabled="savingSection" class="h-9 rounded border border-line bg-canvas px-2" @change="editFeaturedSection">
+                <option value="">新建板块</option>
+                <option v-for="section in featuredSections" :key="section.id" :value="section.id">{{ section.name }}</option>
+              </select>
+            </label>
+            <label class="grid gap-1 text-sm">
+              板块名称
+              <input v-model="sectionName" required :disabled="savingSection" class="h-9 rounded border border-line bg-canvas px-2" />
+            </label>
+            <AppButton type="submit" size="sm" :loading="savingSection">{{ editingSection ? '保存名称' : '新建板块' }}</AppButton>
+          </form>
           <form class="flex gap-2" @submit.prevent="loadPosts">
             <label class="relative flex-1">
               <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
@@ -676,6 +720,12 @@ onMounted(() => {
                   <Flame class="size-3.5" />
                   <span>{{ p.featured ? '取消精选' : '加精' }}</span>
                 </AppButton>
+                <select v-if="p.scope === 'blog' && p.featured" :value="p.sectionId ?? ''" :disabled="loading"
+                  aria-label="移动精华帖到二级板块" class="h-8 rounded border border-line bg-canvas px-2 text-xs"
+                  @change="handleModeratePost(p.id, 'feature', Number(($event.target as HTMLSelectElement).value) || null)">
+                  <option value="">未分类</option>
+                  <option v-for="section in featuredSections" :key="section.id" :value="section.id">{{ section.name }}</option>
+                </select>
                 <AppButton variant="danger" size="sm" @click="handleModeratePost(p.id, 'delete')">
                   删除
                 </AppButton>

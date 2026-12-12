@@ -368,7 +368,8 @@ export const platformApi = {
 
   /** 获取动态流（支持 blog/following/friends/bookmarks、排序、搜索、分页） */
   getFeed(options: {
-    scope?: 'blog' | 'following' | 'friends' | 'bookmarks';
+    scope?: 'blog' | 'following' | 'friends' | 'bookmarks' | 'featured';
+    sectionId?: number;
     sort?: 'latest' | 'hot';
     q?: string;
     author?: number;
@@ -378,6 +379,7 @@ export const platformApi = {
     const query = new URLSearchParams();
     query.set('scope', options.scope ?? 'blog');
     if (options.sort) query.set('sort', options.sort);
+    if (options.sectionId !== undefined) query.set('section', String(options.sectionId));
     if (options.q) query.set('q', options.q);
     if (options.author !== undefined) query.set('author', String(options.author));
     if (options.before !== undefined) query.set('before', String(options.before));
@@ -1140,7 +1142,11 @@ export const platformApi = {
     });
   },
 
-  moderateAdminPost(payload: { postId: number; action: 'pin' | 'unpin' | 'feature' | 'unfeature' | 'delete' }) {
+  saveFeaturedSection(payload: { id?: number; name: string }) {
+    return apiRequest('/api/admin/featured-sections', { method: 'POST', body: payload, schema: okResponseSchema });
+  },
+
+  moderateAdminPost(payload: { postId: number; action: 'pin' | 'unpin' | 'feature' | 'unfeature' | 'delete'; sectionId?: number | null }) {
     return apiRequest('/api/admin/posts/moderate', {
       method: 'POST',
       body: payload,

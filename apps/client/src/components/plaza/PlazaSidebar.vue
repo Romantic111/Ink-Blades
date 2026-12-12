@@ -22,6 +22,7 @@ const store = usePlazaStore();
 
 const channels: Array<{ key: PlazaChannel; label: string }> = [
   { key: 'blog', label: '全站广场' },
+  { key: 'featured', label: '精华' },
   { key: 'following', label: '关注动态' },
   { key: 'bookmarks', label: '我的收藏' },
   { key: 'columns', label: '作者专栏' },

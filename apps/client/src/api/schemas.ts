@@ -319,7 +319,11 @@ export const feedPostSchema = z.object({
 });
 export type FeedPost = z.infer<typeof feedPostSchema>;
 
+export const featuredSectionSchema = z.object({ id: z.number(), name: z.string() });
+export type FeaturedSection = z.infer<typeof featuredSectionSchema>;
+
 export const feedResponseSchema = z.object({
+  sections: z.array(featuredSectionSchema).default([]),
   posts: z.array(feedPostSchema),
   hasMore: z.boolean().default(false),
 });
@@ -1437,6 +1441,7 @@ export const adminReportsResponseSchema = z.object({
 });
 
 export const adminPostItemSchema = z.object({
+  sectionId: z.number().nullable().default(null),
   id: z.number(),
   scope: z.string(),
   body: z.string(),
@@ -1451,6 +1456,7 @@ export const adminPostItemSchema = z.object({
 export type AdminPostItem = z.infer<typeof adminPostItemSchema>;
 
 export const adminPostsResponseSchema = z.object({
+  sections: z.array(featuredSectionSchema).default([]),
   posts: z.array(adminPostItemSchema),
   pinnedCount: z.number().default(0),
   maxPinned: z.number().default(3),

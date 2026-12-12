@@ -92,7 +92,7 @@ export function feedApi(db, user, request, route, params, data) {
   // GET /api/feed — 支持 scope=blog|following|friends|bookmarks，q 搜索，author UID 过滤，sort=latest|hot
   if (request.method === 'GET' && route === 'feed') {
     const scope = params.get('scope') ?? 'blog';
-    if (!['friends', 'blog', 'following', 'bookmarks'].includes(scope)) fail(400, '请选择有效的动态频道。');
+    if (!['friends', 'blog', 'following', 'bookmarks', 'featured'].includes(scope)) fail(400, '请选择有效的动态频道。');
     if (['friends', 'following', 'bookmarks'].includes(scope) && !viewer) fail(401, '登录后查看该频道。');
 
     const q = (params.get('q') ?? '').trim();
@@ -104,6 +104,13 @@ export function feedApi(db, user, request, route, params, data) {
     const where = [visible];
     const bind = { viewer };
 
+    if (scope === 'featured') {
+      where.push("p.scope='blog' AND EXISTS(SELECT 1 FROM plaza_post_meta pm WHERE pm.post_id=p.id AND pm.featured=1)");
+      if (params.has('section')) {
+        bind.sectionId = segment(params.get('section'));
+        where.push('EXISTS(SELECT 1 FROM plaza_featured_assignment a WHERE a.post_id=p.id AND a.section_id=:sectionId)');
+      }
+    }
     if (authorUid) {
       const uidNum = Number(authorUid);
       if (!Number.isSafeInteger(uidNum) || uidNum < 1) fail(400, '用户 UID 无效。');
@@ -147,7 +154,10 @@ export function feedApi(db, user, request, route, params, data) {
     }
 
     const posts = rows(db, `${postSelect} WHERE ${where.join(' AND ')} ${orderClause}`, bind);
-    return { posts: attachImages(db, posts.slice(0, 20)), hasMore: posts.length > 20 };
+    return {
+      posts: attachImages(db, posts.slice(0, 20)), hasMore: posts.length > 20,
+      ...(scope === 'featured' ? { sections: rows(db, 'SELECT id,name FROM plaza_featured_section ORDER BY id', {}) } : {}),
+    };
   }
 
   // GET /api/feed/post?id=... — 单帖详情页

@@ -431,6 +431,26 @@ await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'�
   assert.equal((await request(nicknamePath,{cookie:special,data:{nickname:'夜雨'}})).json.user.level,99);
   await request(nicknamePath,{cookie,data:{nickname:'阴雨天'},status:409});
   const profilePath='/api/community/profile?uid='+member.uid;
+  const sectionsPath='/api/admin/featured-sections';
+  await request(sectionsPath,{cookie:b,data:{name:'精品设计'},status:403});
+  await request(sectionsPath,{cookie:organizer,data:{name:'精品设计'}});
+  await request(sectionsPath,{cookie:organizer,data:{name:'精品设计'},status:409});
+  await request(sectionsPath,{cookie:organizer,data:{name:'经验交流'}});
+  const list=(await request('/api/feed?scope=featured')).json.sections;
+  const [designSection, experienceSection]=list.map(item=>item.id);
+  const featuredId=(await request('/api/feed',{cookie,data:{scope:'blog',body:'精华分类测试'}})).json.id;
+  const moderate=(action,sectionId)=>request('/api/admin/posts/moderate',{cookie:organizer,data:{postId:featuredId,action,sectionId}});
+  const featuredPosts=section=>request('/api/feed?scope=featured'+(section?'&section='+section:'')).then(result=>result.json.posts);
+  await moderate('feature',designSection);
+  assert.deepEqual((await featuredPosts(designSection)).map(post=>post.id),[featuredId]);
+  assert.deepEqual(await featuredPosts(experienceSection),[]);
+  await request(sectionsPath,{cookie:organizer,data:{id:designSection,name:'优秀设计'}});
+  assert.equal((await request('/api/feed?scope=featured')).json.sections[0].name,'优秀设计');
+  await moderate('feature',experienceSection);
+  assert.deepEqual(await featuredPosts(designSection),[]);
+  assert.deepEqual((await featuredPosts(experienceSection)).map(post=>post.id),[featuredId]);
+  await moderate('unfeature');
+  assert(!(await featuredPosts()).some(post=>post.id===featuredId));
   const seasonId=db.prepare('SELECT id FROM contest_season ORDER BY id LIMIT 1').get().id;
   const addArchive=db.prepare(`INSERT INTO contest_archive_entry(season_id,rank_label,award_title,author_name,author_uid,work_title,summary,score,created_at)
     VALUES(?,'入选','设计荣誉',?,?,?,'测试',24.5,?)`);

@@ -6,13 +6,14 @@ import type {
   ColumnItem,
   FeedComment,
   FeedPost,
+  FeaturedSection,
   PlazaMetaResponse,
   PlazaPostFlag,
   PlazaRepostSource,
   PlazaTopic,
 } from '@/api/schemas';
 
-export type PlazaChannel = 'blog' | 'following' | 'bookmarks' | 'columns';
+export type PlazaChannel = 'blog' | 'featured' | 'following' | 'bookmarks' | 'columns';
 export type PlazaSort = 'latest' | 'hot';
 
 export const usePlazaStore = defineStore('plaza', () => {
@@ -21,6 +22,9 @@ export const usePlazaStore = defineStore('plaza', () => {
   const searchQuery = ref('');
   const activeTopic = ref<string | null>(null);
   const columnsScope = ref<'all' | 'mine'>('all');
+  const featuredSections = ref<FeaturedSection[]>([]);
+  const featuredSectionId = ref<number | null>(null);
+  let feedRequest = 0;
 
   const posts = ref<FeedPost[]>([]);
   const hasMore = ref(false);
@@ -142,7 +146,9 @@ export const usePlazaStore = defineStore('plaza', () => {
   }
 
   async function loadFeed(): Promise<{ ok: boolean; updatedCount: number }> {
+    const request = ++feedRequest;
     if (channel.value === 'columns') {
+      loadingFeed.value = false;
       await loadColumns();
       hasLoadedFeed.value = true;
       return { ok: !feedError.value, updatedCount: columns.value.length };
@@ -160,9 +166,12 @@ export const usePlazaStore = defineStore('plaza', () => {
           })
         : await platformApi.getFeed({
             scope: channel.value,
+            sectionId: channel.value === 'featured' ? featuredSectionId.value ?? undefined : undefined,
             sort: sort.value,
             q: searchQuery.value.trim() || undefined,
           });
+      if (request !== feedRequest) return { ok: false, updatedCount: 0 };
+      if ('sections' in res && channel.value === 'featured') featuredSections.value = res.sections;
       posts.value = res.posts;
       hasMore.value = res.hasMore;
       hasLoadedFeed.value = true;
@@ -173,19 +182,21 @@ export const usePlazaStore = defineStore('plaza', () => {
           : res.posts.filter((p) => prevSignatures.get(p.id) !== `${p.likes}:${p.comments}:${p.body.length}`).length;
       return { ok: true, updatedCount };
     } catch (error) {
+      if (request !== feedRequest) return { ok: false, updatedCount: 0 };
       hasLoadedFeed.value = true;
       feedError.value = error instanceof Error ? error.message : '加载广场动态失败。';
       return { ok: false, updatedCount: 0 };
     } finally {
-      loadingFeed.value = false;
+      if (request === feedRequest) loadingFeed.value = false;
     }
   }
 
   async function loadMoreFeed(): Promise<void> {
-    if (channel.value === 'columns' || !hasMore.value || loadingMore.value || !posts.value.length) {
+    if (channel.value === 'columns' || loadingFeed.value || !hasMore.value || loadingMore.value || !posts.value.length) {
       return;
     }
     loadingMore.value = true;
+    const request = feedRequest;
     try {
       const before = sort.value === 'latest' ? posts.value.at(-1)?.id : undefined;
       const offset = sort.value === 'hot' ? posts.value.length : undefined;
@@ -198,11 +209,13 @@ export const usePlazaStore = defineStore('plaza', () => {
           })
         : await platformApi.getFeed({
             scope: channel.value,
+            sectionId: channel.value === 'featured' ? featuredSectionId.value ?? undefined : undefined,
             sort: sort.value,
             q: searchQuery.value.trim() || undefined,
             before,
             offset,
           });
+      if (request !== feedRequest) return;
       const existing = new Set(posts.value.map((p) => p.id));
       const added = res.posts.filter((p) => !existing.has(p.id));
       posts.value = [...posts.value, ...added];
@@ -214,9 +227,22 @@ export const usePlazaStore = defineStore('plaza', () => {
   }
 
   async function selectChannel(next: PlazaChannel): Promise<void> {
+    if (next !== channel.value) {
+      posts.value = [];
+      hasMore.value = false;
+      featuredSectionId.value = null;
+    }
     channel.value = next;
     activeTopic.value = null;
     closeColumnDetail();
+    await loadFeed();
+  }
+
+  async function selectFeaturedSection(id: number | null): Promise<void> {
+    if (featuredSectionId.value === id) return;
+    featuredSectionId.value = id;
+    posts.value = [];
+    hasMore.value = false;
     await loadFeed();
   }
 
@@ -429,6 +455,9 @@ export const usePlazaStore = defineStore('plaza', () => {
 
   return {
     channel,
+    featuredSections,
+    featuredSectionId,
+    selectFeaturedSection,
     sort,
     searchQuery,
     activeTopic,

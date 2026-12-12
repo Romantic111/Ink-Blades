@@ -1408,6 +1408,7 @@ export async function platformExpansionApi(db, request, env, url) {
           db,
           `SELECT p.id, p.scope, p.body, p.posted, u.uid, u.nickname AS authorName,
             COALESCE(pm.pinned, 0) AS pinned, COALESCE(pm.featured, 0) AS featured,
+            (SELECT section_id FROM plaza_featured_assignment a WHERE a.post_id=p.id) AS sectionId,
             (SELECT COUNT(*) FROM feed_comment c WHERE c.post_id=p.id) AS comments,
             (SELECT COUNT(*) FROM feed_like l WHERE l.post_id=p.id) AS likes
           FROM feed_post p
@@ -1429,11 +1430,13 @@ export async function platformExpansionApi(db, request, env, url) {
             authorName: r.authorName,
             pinned: Boolean(r.pinned),
             featured: Boolean(r.featured),
+            sectionId: r.sectionId ?? null,
             comments: Number(r.comments || 0),
             likes: Number(r.likes || 0),
           })),
           pinnedCount: countPinnedPublicPosts(db),
           maxPinned: MAX_PINNED_POSTS,
+          sections: rows(db, 'SELECT id,name FROM plaza_featured_section ORDER BY id'),
         });
       }
 
@@ -1786,6 +1789,22 @@ export async function platformExpansionApi(db, request, env, url) {
         return jsonResponse({ ok: true });
       }
 
+      if (pathname === '/api/admin/featured-sections') {
+        if (!isOwner(user)) fail(403, '仅版主可管理精华板块。', 'OWNER_REQUIRED');
+        const id = body.id == null ? null : parsePositiveInt(body.id, '板块编号');
+        const name = typeof body.name === 'string' ? body.name.normalize('NFKC').trim() : '';
+        if (!name || Array.from(name).length > 24 || BAD_CHARS.test(name) || ['全部', '未分类'].includes(name))
+          fail(400, '请输入 1–24 字的板块名称。', 'INVALID_SECTION_NAME');
+        db.transaction(() => {
+          if (first(db, 'SELECT id FROM plaza_featured_section WHERE name=? AND id<>COALESCE(?,0)', name, id))
+            fail(409, '板块名称已存在。', 'SECTION_EXISTS');
+          if (id === null) run(db, 'INSERT INTO plaza_featured_section(name) VALUES(?)', name);
+          else if (!run(db, 'UPDATE plaza_featured_section SET name=? WHERE id=?', name, id).changes)
+            fail(404, '板块不存在。', 'SECTION_NOT_FOUND');
+        });
+        return jsonResponse({ ok: true });
+      }
+
       if (pathname === '/api/admin/posts/moderate') {
         const postId = parsePositiveInt(body.postId, '动态编号');
         const action = ['pin', 'unpin', 'feature', 'unfeature', 'delete'].includes(body.action) ? body.action : null;
@@ -1806,6 +1825,12 @@ export async function platformExpansionApi(db, request, env, url) {
         }
         const nextPinned = action === 'pin' ? 1 : action === 'unpin' ? 0 : Number(cur?.pinned || 0);
         const nextFeatured = action === 'feature' ? 1 : action === 'unfeature' ? 0 : Number(cur?.featured || 0);
+        const sectionId = body.sectionId == null ? null : parsePositiveInt(body.sectionId, '板块编号');
+        if (body.sectionId !== undefined && (action !== 'feature' || post.scope !== 'blog'))
+          fail(400, '仅公开精华帖可设置板块。', 'INVALID_SECTION_POST');
+        db.transaction(() => {
+        if (sectionId !== null && !first(db, 'SELECT id FROM plaza_featured_section WHERE id=?', sectionId))
+          fail(404, '板块不存在。', 'SECTION_NOT_FOUND');
         run(
           db,
           `INSERT INTO plaza_post_meta(post_id, pinned, featured, updated_by, updated_at)
@@ -1817,6 +1842,13 @@ export async function platformExpansionApi(db, request, env, url) {
           user.id,
           now,
         );
+        if (action === 'unfeature' || (body.sectionId === null && action === 'feature')) {
+          run(db, 'DELETE FROM plaza_featured_assignment WHERE post_id=?', postId);
+        } else if (sectionId !== null) {
+          run(db, `INSERT INTO plaza_featured_assignment(post_id,section_id) VALUES(?,?)
+            ON CONFLICT(post_id) DO UPDATE SET section_id=excluded.section_id`, postId, sectionId);
+        }
+        });
         return jsonResponse({
           ok: true,
           pinned: Boolean(nextPinned),

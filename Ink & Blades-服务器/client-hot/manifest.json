@@ -2,7 +2,7 @@
   "uiVersion": "1.0.42",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "755464d253e87c97",
-  "notes": "广场新增精华频道与可管理的二级板块。",
-  "publishedAt": 1797071394806
+  "hash": "338ba94934f446a7",
+  "notes": "广场长帖支持展开收起，楼中楼改为紧凑行内回复。",
+  "publishedAt": 1797071696507
 }

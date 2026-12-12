@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { CornerDownRight, Flag, ImagePlus, Send, Trash2, X } from 'lucide-vue-next';
-import AppAvatar from '@/components/ui/AppAvatar.vue';
-import AppBadge from '@/components/ui/AppBadge.vue';
+import { computed, nextTick, ref } from 'vue';
+import { Flag, ImagePlus, Send, Trash2, X } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import type { FeedComment } from '@/api/schemas';
@@ -26,18 +24,17 @@ const imagePreviewUrl = ref<string | null>(null);
 const submitting = ref(false);
 const errorText = ref('');
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const commentInput = ref<HTMLInputElement | null>(null);
 
 const comments = computed(() => store.commentsByPost[props.postId] ?? []);
 const loading = computed(() => Boolean(store.loadingComments[props.postId]));
 const hasMore = computed(() => Boolean(store.commentsHasMore[props.postId]));
 
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+async function selectReply(comment: FeedComment): Promise<void> {
+  if (submitting.value) return;
+  replyTarget.value = comment;
+  await nextTick();
+  commentInput.value?.focus();
 }
 
 async function handlePickImage(event: Event): Promise<void> {
@@ -62,7 +59,7 @@ function clearImage(): void {
 
 async function handleSubmit(): Promise<void> {
   const body = draft.value.trim();
-  if (!body && !imageBase64.value) return;
+  if (submitting.value || (!body && !imageBase64.value)) return;
   submitting.value = true;
   errorText.value = '';
   try {
@@ -99,8 +96,8 @@ async function handleDelete(commentId: number): Promise<void> {
         v-if="replyTarget"
         class="flex items-center justify-between rounded-[var(--radius-sm)] bg-accent-soft px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-accent"
       >
-        <span>回复 {{ replyTarget.nickname }}：{{ replyTarget.body || '[图片]' }}</span>
-        <button type="button" class="cursor-pointer hover:opacity-80" @click="replyTarget = null">
+        <span class="min-w-0 truncate">回复 {{ replyTarget.nickname }}：{{ replyTarget.body || '[图片]' }}</span>
+        <button type="button" class="ml-2 shrink-0 cursor-pointer hover:opacity-80" @click="replyTarget = null">
           取消
         </button>
       </div>
@@ -139,6 +136,7 @@ async function handleDelete(commentId: number): Promise<void> {
           <ImagePlus class="size-4" />
         </button>
         <input
+          ref="commentInput"
           v-model="draft"
           type="text"
           maxlength="1000"
@@ -168,30 +166,16 @@ async function handleDelete(commentId: number): Promise<void> {
     <p v-else-if="!comments.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
       还没有评论，来抢个沙发吧。
     </p>
-    <div v-else class="space-y-[var(--space-1)]">
+    <div v-else class="rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 py-1">
       <div
         v-for="c in comments"
         :key="c.id"
-        class="flex items-start gap-[var(--space-1)] rounded-[var(--radius-sm)] bg-canvas p-[var(--space-1)]"
+        class="flex items-start gap-1 py-1"
       >
-        <AppAvatar
-          size="sm"
-          :src="c.hasAvatar ? `/api/platform/avatar/${c.uid}` : null"
-          :has-image="c.hasAvatar"
-          :name="c.nickname"
-        />
         <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
-            <span class="font-semibold text-ink-1">{{ c.nickname }}</span>
-            <AppBadge variant="neutral" :label="'Lv' + c.level" />
-            <span v-if="c.replyToNickname" class="text-ink-3">
-              回复 <strong class="font-medium text-ink-2">@{{ c.replyToNickname }}</strong>
-            </span>
-            <time class="ml-auto text-ink-3">{{ formatTime(c.posted) }}</time>
-          </div>
-          <p v-if="c.body" class="mt-[var(--space-half)] mb-0 text-[length:var(--text-sm)] text-ink-1 whitespace-pre-wrap break-words">
-            {{ c.body }}
-          </p>
+          <button type="button" :title="`回复 ${c.nickname}`" :disabled="submitting"
+            class="max-w-full cursor-pointer rounded text-left text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-accent"
+            @click="selectReply(c)"><span class="font-medium text-accent">{{ c.nickname }}</span><template v-if="c.replyToNickname"><span class="text-ink-2"> 回复 </span><span class="font-medium text-accent">{{ c.replyToNickname }}</span></template><span class="text-ink-1">：{{ c.body || '[图片]' }}</span></button>
           <button
             v-if="c.hasImage"
             type="button"
@@ -204,34 +188,26 @@ async function handleDelete(commentId: number): Promise<void> {
               img-class="max-h-36 w-auto object-cover"
             />
           </button>
-          <div class="mt-[var(--space-half)] flex items-center gap-[var(--space-2)] text-[length:var(--text-xs)] text-ink-3">
-            <button
-              type="button"
-              class="inline-flex items-center gap-1 hover:text-accent cursor-pointer"
-              @click="replyTarget = c"
-            >
-              <CornerDownRight class="size-3" />
-              <span>回复</span>
-            </button>
+        </div>
+        <div class="shrink-0 text-ink-3">
             <button
               v-if="c.mine"
               type="button"
-              class="inline-flex items-center gap-1 hover:text-accent cursor-pointer"
+              class="grid size-7 cursor-pointer place-items-center hover:text-accent"
+              aria-label="删除评论"
               @click="handleDelete(c.id)"
             >
               <Trash2 class="size-3" />
-              <span>删除</span>
             </button>
             <button
               v-else
               type="button"
-              class="inline-flex items-center gap-1 hover:text-accent cursor-pointer"
+              class="grid size-7 cursor-pointer place-items-center hover:text-accent"
+              aria-label="举报评论"
               @click="emit('reportComment', c.id)"
             >
               <Flag class="size-3" />
-              <span>举报</span>
             </button>
-          </div>
         </div>
       </div>
 

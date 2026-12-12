@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import {
   Bookmark,
   BookOpen,
@@ -47,6 +47,36 @@ const commentsOpen = ref(false);
 const confirmDelete = ref(false);
 const confirmModDelete = ref(false);
 const busy = ref(false);
+const previewLines = 7;
+const bodyId = useId();
+const bodyElement = ref<HTMLElement | null>(null);
+const bodyToggle = ref<HTMLButtonElement | null>(null);
+const expanded = ref(false);
+const overflows = ref(false);
+
+function measureBody(): void {
+  const element = bodyElement.value;
+  if (!element || !element.clientWidth) return;
+  const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+  overflows.value = element.scrollHeight > Math.ceil(lineHeight * previewLines);
+}
+
+watch(bodyElement, (element, _, onCleanup) => {
+  if (!element) return;
+  measureBody();
+  const observer = new ResizeObserver(measureBody);
+  observer.observe(element);
+  onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
+watch(() => props.post.body, measureBody, { flush: 'post' });
+
+async function toggleBody(): Promise<void> {
+  expanded.value = !expanded.value;
+  if (!expanded.value) {
+    await nextTick();
+    bodyToggle.value?.scrollIntoView({ block: 'nearest' });
+  }
+}
 
 interface BodySegment {
   text: string;
@@ -230,9 +260,13 @@ async function handleDeletePost(): Promise<void> {
     <!-- 正文（自动解析 #话题#） -->
     <p
       v-if="post.body"
+      :id="bodyId"
+      ref="bodyElement"
       class="m-0 text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 whitespace-pre-wrap break-words"
+      :style="expanded ? undefined : { maxHeight: `calc(${previewLines} * var(--leading-base))`, overflow: 'hidden' }"
     >
-      <template v-for="(seg, idx) in bodySegments" :key="idx">
+      <template v-if="overflows && !expanded">{{ post.body }}</template>
+      <template v-else v-for="(seg, idx) in bodySegments" :key="idx">
         <button
           v-if="seg.topic"
           type="button"
@@ -244,6 +278,11 @@ async function handleDeletePost(): Promise<void> {
         <template v-else>{{ seg.text }}</template>
       </template>
     </p>
+    <button v-if="overflows" ref="bodyToggle" type="button" :aria-controls="bodyId" :aria-expanded="expanded"
+      class="rounded-[var(--radius-sm)] text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+      @click="toggleBody">
+      {{ expanded ? '收起' : '展开全文' }}
+    </button>
 
     <!-- 话题标签与所属专栏条 -->
     <div v-if="(topics && topics.length) || post.columns.length" class="flex flex-wrap items-center gap-[var(--space-1)]">

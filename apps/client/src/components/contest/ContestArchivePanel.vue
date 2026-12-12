@@ -877,6 +877,7 @@ onMounted(() => {
           </label>
           <label class="block space-y-1">
             <span class="block text-[length:var(--text-xs)] text-ink-2">作者 UID（选填）</span>
+            <span class="block text-xs text-ink-3">绑定后在该用户主页展示，作者改昵称也会保留关联。</span>
             <input v-model="editEntryAuthorUid" type="text" placeholder="留空则不绑定站内账号" class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1" />
           </label>
         </div>

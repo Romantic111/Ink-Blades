@@ -20,6 +20,7 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import MePortfolioPanel from './MePortfolioPanel.vue';
+import ProfileArchiveWorks from './ProfileArchiveWorks.vue';
 import { platformApi } from '@/api/client';
 import type { FeedPost, UserProfile } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
@@ -451,6 +452,8 @@ onMounted(() => {
               </AppButton>
             </div>
           </section>
+
+          <ProfileArchiveWorks :works="profile?.archiveWorks ?? []" />
 
           <!-- 荣誉勋章摘要卡 -->
           <section class="rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-3)] shadow-sm space-y-2.5">

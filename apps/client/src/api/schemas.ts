@@ -495,6 +495,16 @@ export const createFriendCategoryResponseSchema = z.object({
   name: z.string(),
 });
 
+export const profileArchiveWorkSchema = z.object({
+  id: z.number(),
+  seasonName: z.string(),
+  rankLabel: z.string().nullable(),
+  awardTitle: z.string().nullable(),
+  workTitle: z.string().nullable(),
+  score: z.union([z.string(), z.number()]).nullable(),
+});
+export type ProfileArchiveWork = z.infer<typeof profileArchiveWorkSchema>;
+
 export const userProfileSchema = z.object({
   uid: z.number(),
   nickname: z.string(),
@@ -507,6 +517,7 @@ export const userProfileSchema = z.object({
   following: boolFlagSchema,
   friendState: z.enum(['none', 'friends', 'outgoing', 'incoming']),
   medals: z.array(z.lazy(() => portfolioMedalSchema)).default([]),
+  archiveWorks: z.array(profileArchiveWorkSchema).default([]),
 });
 export type UserProfile = z.infer<typeof userProfileSchema>;
 

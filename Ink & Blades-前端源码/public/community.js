@@ -507,6 +507,18 @@ async function renderProfile(currentUser) {
     }
   }
 
+  if (profile.archiveWorks?.length) {
+    const archive = add(box, 'section');
+    add(archive, 'h3', '荣誉殿堂作品');
+    const list = add(archive, 'ul');
+    for (const work of profile.archiveWorks) {
+      const item = add(list, 'li');
+      add(item, 'strong', work.workTitle || work.awardTitle || work.seasonName);
+      const details = [work.seasonName, work.rankLabel, work.awardTitle, work.score == null ? null : work.score + ' 分'].filter(Boolean);
+      add(item, 'span', ' · ' + details.join(' · ')).className = 'muted';
+    }
+  }
+
   // 统计栏：动态 / 粉丝 / 关注
   const stats = add(box, 'div');
   stats.className = 'profile-stats';

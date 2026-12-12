@@ -2,7 +2,7 @@
   "uiVersion": "1.0.42",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "ace5e0b24f1179e6",
-  "notes": "优化个人资料、荣誉勋章、投稿倒计时和 AI 设置。",
-  "publishedAt": 1797051068041
+  "hash": "9ba8421f19be71ea",
+  "notes": "个人主页展示绑定 UID 的荣誉殿堂作品。",
+  "publishedAt": 1797051845111
 }

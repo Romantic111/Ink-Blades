@@ -487,6 +487,13 @@ export function profileMedals(db, targetUser) {
   return medals;
 }
 
+export function profileArchiveWorks(db, targetUser, includeUnbound = false) {
+  return rows(db,`SELECT e.id,s.name AS seasonName,e.rank_label AS rankLabel,e.award_title AS awardTitle,
+    e.work_title AS workTitle,e.score FROM contest_archive_entry e JOIN contest_season s ON s.id=e.season_id
+    WHERE e.author_uid=? OR (? AND e.author_uid IS NULL AND e.author_name=?)
+    ORDER BY e.id DESC`,Number(targetUser.uid),Number(includeUnbound),targetUser.nickname);
+}
+
 function buildPortfolioPayload(db, targetUser) {
   const medals = profileMedals(db, targetUser);
   const contestHistory = [];
@@ -525,17 +532,7 @@ function buildPortfolioPayload(db, targetUser) {
     }
   }
 
-  const archiveMatches = rows(
-    db,
-    `SELECT s.name AS seasonName, e.rank_label AS rankLabel, e.award_title AS awardTitle,
-      e.work_title AS workTitle, e.score
-    FROM contest_archive_entry e
-    JOIN contest_season s ON s.id=e.season_id
-    WHERE e.author_uid=? OR e.author_name=?
-    ORDER BY e.id DESC`,
-    Number(targetUser.uid),
-    targetUser.nickname,
-  );
+  const archiveMatches = profileArchiveWorks(db,targetUser,true);
   for (const a of archiveMatches) {
     const labelParts = [a.rankLabel, a.awardTitle].filter(Boolean);
     contestHistory.push({
@@ -722,7 +719,7 @@ export async function platformExpansionApi(db, request, env, url) {
           e.score, u.nickname AS userNickname
         FROM contest_archive_entry e
         JOIN contest_season s ON s.id = e.season_id
-        LEFT JOIN platform_user u ON u.id = e.author_uid
+        LEFT JOIN platform_user u ON u.uid = e.author_uid
         ORDER BY e.id ASC`,
       );
 

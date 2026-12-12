@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { chatText } from './chat-quote.mjs';
 import { pushNotification } from './community-feed.mjs';
-import { profileMedals } from './platform-expansion.mjs';
+import { profileArchiveWorks, profileMedals } from './platform-expansion.mjs';
 
 const sizes=['单人','双人','三人'];
 const operators=['威龙','骇爪','乌鲁鲁','蜂医'];
@@ -318,7 +318,8 @@ export function socialApi(db,user,route,data,params){
       const rel=one(db,'SELECT accepted,sender FROM platform_friend WHERE low=? AND high=?',low,high);
       if(rel)friendState=rel.accepted?'friends':rel.sender===user.id?'outgoing':'incoming';
     }
-    return {profile:{...userCard(row),followersCount,followingCount,postsCount,bookmarksCount,following,friendState,medals:profileMedals(db,row)}};
+    return {profile:{...userCard(row),followersCount,followingCount,postsCount,bookmarksCount,following,friendState,
+      medals:profileMedals(db,row),archiveWorks:profileArchiveWorks(db,row)}};
   }
   if(route==='friends'&&!data){
     const friends=rows(db,`SELECT ${card},f.accepted,f.sender=? AS outgoing,fcm.category_id AS categoryId,

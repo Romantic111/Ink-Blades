@@ -431,10 +431,18 @@ await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'�
   assert.equal((await request(nicknamePath,{cookie:special,data:{nickname:'夜雨'}})).json.user.level,99);
   await request(nicknamePath,{cookie,data:{nickname:'阴雨天'},status:409});
   const profilePath='/api/community/profile?uid='+member.uid;
+  const seasonId=db.prepare('SELECT id FROM contest_season ORDER BY id LIMIT 1').get().id;
+  const addArchive=db.prepare(`INSERT INTO contest_archive_entry(season_id,rank_label,award_title,author_name,author_uid,work_title,summary,score,created_at)
+    VALUES(?,'入选','设计荣誉',?,?,?,'测试',24.5,?)`);
+  addArchive.run(seasonId,'改名前的署名',member.uid,'绑定作品',Date.now());
+  addArchive.run(seasonId,updated.nickname,8888,'另一位作者的作品',Date.now());
+  addArchive.run(seasonId,updated.nickname,null,'尚未绑定的作品',Date.now());
   const medal={uid:member.uid,label:'测试荣誉',tier:'gold',seasonName:'测试赛事',reason:'优秀设计'};
   await request('/api/admin/medals/grant',{cookie:organizer,data:medal});
   const visitor=(await request(profilePath,{cookie:b})).json.profile;
   assert.equal(visitor.nickname,updated.nickname);
+  assert.deepEqual(visitor.archiveWorks.map(work=>work.workTitle),['绑定作品']);
+  assert.equal(visitor.archiveWorks[0].score,'24.5');
   assert.equal(visitor.medals[0].label,medal.label);
   assert.equal(visitor.medals[0].seasonName,medal.seasonName);
   assert.equal(visitor.medals[0].reason,medal.reason);

@@ -19,6 +19,7 @@ import {
 import { platformApi } from '@/api/client';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
+import ProfileArchiveWorks from '@/components/me/ProfileArchiveWorks.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import { useContactsStore, type ContactsSection } from '@/stores/contacts';
@@ -294,6 +295,8 @@ onMounted(() => {
                   </ul>
                 </section>
               </section>
+
+          <ProfileArchiveWorks :works="store.selectedProfile.archiveWorks" />
 
           <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">
             <!-- 分组标签与关注关系 -->

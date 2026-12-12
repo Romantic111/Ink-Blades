@@ -2,7 +2,7 @@
   "uiVersion": "1.0.42",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "e57c7a62b17247b5",
-  "notes": "客户端热更新包",
-  "publishedAt": 1797050786545
+  "hash": "ace5e0b24f1179e6",
+  "notes": "优化个人资料、荣誉勋章、投稿倒计时和 AI 设置。",
+  "publishedAt": 1797051068041
 }

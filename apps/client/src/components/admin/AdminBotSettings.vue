@@ -138,6 +138,7 @@ defineExpose({ load });
                 v-for="opt in modeOptions"
                 :key="opt.value"
                 type="button"
+                :aria-pressed="settings[channel.mode] === opt.value"
                 class="min-h-[32px] rounded-[var(--radius-sm)] px-1.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
                 :class="
                   settings[channel.mode] === opt.value

@@ -132,7 +132,7 @@ function updatePhaseClock(): void {
   }
   const activeTarget =
     s.phase === 'move' && s.deadline
-      ? s.deadline
+      ? s.deadline ?? null
       : s.phase === 'submission' && s.submissionDeadline
         ? s.submissionDeadline
         : null;

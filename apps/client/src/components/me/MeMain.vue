@@ -71,6 +71,7 @@ async function openNicknameEditor(): Promise<void> {
 }
 
 function cancelNicknameEdit(): void {
+  if (nicknameBusy.value) return;
   nicknameEditing.value = false;
   nicknameError.value = false;
   nickname.value = auth.user?.nickname ?? '';
@@ -292,6 +293,7 @@ onMounted(() => {
                       type="button"
                       class="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border border-hairline bg-well px-1.5 text-[11px] font-medium text-ink-2 transition-colors hover:border-accent/50 hover:text-accent cursor-pointer"
                       :aria-expanded="nicknameEditing"
+                      :disabled="nicknameBusy"
                       aria-label="修改昵称"
                       data-testid="me-edit-nickname-btn"
                       @click="nicknameEditing ? cancelNicknameEdit() : openNicknameEditor()"

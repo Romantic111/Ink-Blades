@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { ApiError, DEFAULT_SERVER_URL, getApiBaseUrl, onUnauthorized, setApiBaseUrl, setAuthToken } from '@/adapters/http';
 import { clearMediaCache } from '@/adapters/media';
 import { isTauri } from '@/adapters/runtime';
+import { claimDesktopAccount, DuplicateDesktopLogin, getDesktopSessionMode, markDesktopAccountActive, releaseDesktopAccount } from '@/adapters/desktopSession';
 import { getStoredItem, removeStoredItem, setStoredItem } from '@/adapters/storage';
 import { platformApi } from '@/api/client';
 import { userSchema, type PlatformUser } from '@/api/schemas';
@@ -79,6 +80,7 @@ export const useAuthStore = defineStore('auth', () => {
     setAuthToken(null);
     clearMediaCache();
     await Promise.all([removeStoredItem(TOKEN_KEY), removeStoredItem(PROFILE_KEY)]);
+    await releaseDesktopAccount();
   }
 
   async function updateServerUrl(url: string): Promise<void> {
@@ -110,11 +112,19 @@ export const useAuthStore = defineStore('auth', () => {
         await clearLocalAuth();
         return false;
       }
+      await claimDesktopAccount(serverUrl.value, res.user.qq);
       user.value = res.user;
+      markDesktopAccountActive(serverUrl.value, res.user.qq);
       await saveSessionProfile(res.user, sessionToken);
       return true;
     } catch (error) {
       if (token.value !== sessionToken) return false;
+      if (error instanceof DuplicateDesktopLogin) {
+        token.value = null;
+        user.value = null;
+        setAuthToken(null);
+        return false;
+      }
       if (error instanceof ApiError && error.code === 'UNAUTHORIZED') {
         await clearLocalAuth();
         return false;
@@ -166,6 +176,18 @@ export const useAuthStore = defineStore('auth', () => {
           // 损坏的档案回退到在线校验。
         }
       }
+      const desktopMode = await getDesktopSessionMode();
+      if (desktopMode !== 'unsupported' && user.value) {
+        try {
+          await claimDesktopAccount(serverUrl.value, user.value.qq);
+          markDesktopAccountActive(serverUrl.value, user.value.qq);
+        } catch {
+          token.value = null;
+          user.value = null;
+          setAuthToken(null);
+          return false;
+        }
+      }
       startupValidation = validateStartupSession(savedToken);
       return user.value ? true : await startupValidation;
     } catch {
@@ -177,11 +199,15 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login(payload: { qq: string; password: string; remember: boolean; serverUrl?: string }): Promise<void> {
+    if (loading.value) return;
     loading.value = true;
+    let claimed = false;
     try {
       if (payload.serverUrl) {
         await updateServerUrl(payload.serverUrl);
       }
+      await claimDesktopAccount(serverUrl.value, payload.qq);
+      claimed = (await getDesktopSessionMode()) !== 'unsupported';
       const auth = await platformApi.login({
         qq: payload.qq,
         password: payload.password,
@@ -206,6 +232,7 @@ export const useAuthStore = defineStore('auth', () => {
         throw new Error('登录状态异常，请重新登录。');
       }
       user.value = session.user;
+      markDesktopAccountActive(serverUrl.value, session.user.qq);
       await saveSessionProfile(session.user, auth.token);
       await upsertSavedAccount({
         qq: payload.qq,
@@ -213,6 +240,9 @@ export const useAuthStore = defineStore('auth', () => {
         nickname: session.user.nickname,
         hasAvatar: Boolean(session.user.hasAvatar),
       });
+    } catch (error) {
+      if (claimed) await clearLocalAuth();
+      throw error;
     } finally {
       loading.value = false;
     }
@@ -225,11 +255,15 @@ export const useAuthStore = defineStore('auth', () => {
     remember: boolean;
     serverUrl?: string;
   }): Promise<void> {
+    if (loading.value) return;
     loading.value = true;
+    let claimed = false;
     try {
       if (payload.serverUrl) {
         await updateServerUrl(payload.serverUrl);
       }
+      await claimDesktopAccount(serverUrl.value, payload.qq);
+      claimed = (await getDesktopSessionMode()) !== 'unsupported';
       const auth = await platformApi.register({
         qq: payload.qq,
         password: payload.password,
@@ -252,6 +286,7 @@ export const useAuthStore = defineStore('auth', () => {
         throw new Error('注册成功，但自动登录失败，请手动登录一次。');
       }
       user.value = session.user;
+      markDesktopAccountActive(serverUrl.value, session.user.qq);
       await saveSessionProfile(session.user, auth.token);
       await upsertSavedAccount({
         qq: payload.qq,
@@ -259,6 +294,9 @@ export const useAuthStore = defineStore('auth', () => {
         nickname: session.user.nickname,
         hasAvatar: Boolean(session.user.hasAvatar),
       });
+    } catch (error) {
+      if (claimed) await clearLocalAuth();
+      throw error;
     } finally {
       loading.value = false;
     }

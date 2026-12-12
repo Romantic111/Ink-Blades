@@ -2,7 +2,7 @@
   "uiVersion": "1.0.42",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "338ba94934f446a7",
-  "notes": "广场长帖支持展开收起，楼中楼改为紧凑行内回复。",
-  "publishedAt": 1797071696507
+  "hash": "6117e7d7444f67ab",
+  "notes": "修复移动端专栏关注按钮，配合新版 Windows 支持多账号登录。",
+  "publishedAt": 1797072632436
 }

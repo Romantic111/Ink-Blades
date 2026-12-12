@@ -1,6 +1,8 @@
 import { isTauri } from './runtime';
+import { getDesktopSessionMode, getDesktopSessionValue, setDesktopSessionValue } from './desktopSession';
 
 const STORE_FILE = 'ink-blades-state.json';
+const SHARED_READ_KEYS = new Set(['ink-blades-saved-accounts', 'ink-blades-remembered-qq', 'ink-blades-server-url']);
 
 type StoreInstance = {
   get<T>(key: string): Promise<T | null | undefined>;
@@ -22,6 +24,10 @@ async function getStore(): Promise<StoreInstance> {
 
 /** 读取本地持久化键值（Tauri 下使用 tauri-plugin-store，浏览器预览下使用 localStorage） */
 export async function getStoredItem(key: string): Promise<string | null> {
+  if (await getDesktopSessionMode() === 'secondary') {
+    const value = await getDesktopSessionValue(key);
+    if (value !== null || !SHARED_READ_KEYS.has(key)) return value;
+  }
   if (isTauri()) {
     try {
       const store = await getStore();
@@ -40,6 +46,10 @@ export async function getStoredItem(key: string): Promise<string | null> {
 
 /** 写入本地持久化键值并立即落盘 */
 export async function setStoredItem(key: string, value: string): Promise<void> {
+  if (await getDesktopSessionMode() === 'secondary') {
+    await setDesktopSessionValue(key, value);
+    return;
+  }
   try {
     window.localStorage.setItem(key, value);
   } catch {
@@ -58,6 +68,10 @@ export async function setStoredItem(key: string, value: string): Promise<void> {
 
 /** 删除本地持久化键值 */
 export async function removeStoredItem(key: string): Promise<void> {
+  if (await getDesktopSessionMode() === 'secondary') {
+    await setDesktopSessionValue(key, SHARED_READ_KEYS.has(key) ? '' : null);
+    return;
+  }
   try {
     window.localStorage.removeItem(key);
   } catch {

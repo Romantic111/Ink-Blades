@@ -119,12 +119,12 @@ async function handleDeleteColumn(colId: number): Promise<void> {
           <AppMediaImage :src="`/api/columns/cover?id=${store.activeColumnDetail.id}`" alt="专栏封面" />
         </div>
         <div class="p-[var(--space-2)] space-y-[var(--space-2)]">
-          <div class="flex items-start justify-between gap-[var(--space-2)]">
-            <div class="min-w-0">
+          <div class="flex flex-wrap items-start justify-between gap-[var(--space-2)]">
+            <div class="min-w-0 flex-[1_1_12rem]">
               <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">
                 {{ store.activeColumnDetail.title }}
               </h2>
-              <p class="mt-[var(--space-half)] mb-0 text-[length:var(--text-sm)] text-ink-2 whitespace-pre-wrap">
+              <p class="mt-[var(--space-half)] mb-0 text-[length:var(--text-sm)] text-ink-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {{ store.activeColumnDetail.description || '作者还没写简介' }}
               </p>
             </div>
@@ -132,10 +132,11 @@ async function handleDeleteColumn(colId: number): Promise<void> {
               v-if="!store.activeColumnDetail.mine"
               :variant="store.activeColumnDetail.following ? 'secondary' : 'primary'"
               size="sm"
+              class="shrink-0 whitespace-nowrap"
               @click="store.toggleFollow(store.activeColumnDetail.uid, Boolean(store.activeColumnDetail.following))"
             >
-              <UserCheck v-if="store.activeColumnDetail.following" class="size-3.5" />
-              <UserPlus v-else class="size-3.5" />
+              <UserCheck v-if="store.activeColumnDetail.following" class="size-3.5 shrink-0" />
+              <UserPlus v-else class="size-3.5 shrink-0" />
               <span>{{ store.activeColumnDetail.following ? '已关注作者' : '关注作者' }}</span>
             </AppButton>
           </div>

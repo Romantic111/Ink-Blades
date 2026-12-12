@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import { Check, Copy, Download, Monitor, Plus, Server, Smartphone, X } from 'lucide-vue-next';
 import { setDesktopWindowMode } from '@/adapters/desktop';
+import { checkDesktopAccount, DuplicateDesktopLogin, focusExistingDesktopAccount } from '@/adapters/desktopSession';
 import { DEFAULT_SERVER_URL, setApiBaseUrl } from '@/adapters/http';
 import { isTauri } from '@/adapters/runtime';
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
@@ -20,6 +21,23 @@ const router = useRouter();
 const auth = useAuthStore();
 const theme = useThemeStore();
 const updaterStore = useUpdaterStore();
+const duplicateAccount = ref<string | null>(null);
+const duplicateDialog = ref<HTMLDialogElement | null>(null);
+
+function showExistingAccount(): void {
+  if (duplicateAccount.value) focusExistingDesktopAccount(duplicateAccount.value);
+  duplicateDialog.value?.close();
+}
+
+async function showLoginError(error: unknown): Promise<void> {
+  if (error instanceof DuplicateDesktopLogin) {
+    duplicateAccount.value = error.account;
+    await nextTick();
+    if (duplicateDialog.value && !duplicateDialog.value.open) duplicateDialog.value.showModal();
+    return;
+  }
+  submitError.value = error instanceof Error ? error.message : '操作失败，请稍后重试。';
+}
 const isWebBrowser = !isTauri();
 
 const pixelThemeOptions = computed(() => ({
@@ -199,6 +217,15 @@ async function onSubmit(): Promise<void> {
   submitError.value = '';
   fieldErrors.value = {};
 
+  if (!isRegister.value && !password.value && /^[1-9][0-9]{4,19}$/.test(qq.value.trim())) {
+    try {
+      await checkDesktopAccount(serverUrl.value, qq.value.trim());
+    } catch (error) {
+      await showLoginError(error);
+      return;
+    }
+  }
+
   const schema = isRegister.value ? registerInputSchema : loginInputSchema;
   const parsed = schema.safeParse({
     qq: qq.value,
@@ -236,7 +263,7 @@ async function onSubmit(): Promise<void> {
     }
     await router.replace({ name: 'workspace' });
   } catch (error) {
-    submitError.value = error instanceof Error ? error.message : '操作失败，请稍后重试。';
+    await showLoginError(error);
   }
 }
 
@@ -247,6 +274,16 @@ onMounted(async () => {
 </script>
 
 <template>
+  <dialog v-if="duplicateAccount" ref="duplicateDialog" aria-labelledby="duplicate-desktop-login-title"
+    class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[var(--radius-md)] border border-line bg-surface p-5 text-ink-1 shadow-lg backdrop:bg-ink-1/30"
+    @close="duplicateAccount = null">
+    <h2 id="duplicate-desktop-login-title" class="m-0 text-base font-semibold">重复登录</h2>
+    <p class="mb-4 mt-2 text-sm text-ink-2">这个账号已经在另一个 Ink &amp; Blades 窗口登录。</p>
+    <div class="flex justify-end gap-2">
+      <AppButton variant="secondary" @click="duplicateDialog?.close()">取消</AppButton>
+      <AppButton @click="showExistingAccount">打开已登录窗口</AppButton>
+    </div>
+  </dialog>
   <!-- P9 QQ 式紧凑登录小窗：居中小窗卡片、极简顶部操作、记住头像选号 + 自动登录 -->
   <div class="flex min-h-full items-center justify-center overflow-y-auto bg-canvas px-[var(--space-2)] py-[var(--space-2)]">
     <div

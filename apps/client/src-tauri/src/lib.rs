@@ -1,5 +1,7 @@
 mod hot_ui;
 #[cfg(target_os = "windows")]
+mod desktop_session;
+#[cfg(target_os = "windows")]
 mod chat_cache;
 #[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -250,6 +252,8 @@ pub fn run() {
         });
 
     let builder = builder.setup(|app| {
+        #[cfg(target_os = "windows")]
+        app.manage(desktop_session::DesktopSession::new(app.path().app_local_data_dir()?.join("desktop-sessions"))?);
         // 资源提供器就绪后再创建首窗，保证冷启动能读到已启用的离线版本。
         let config = app.config().app.windows.first().ok_or("缺少主窗口配置")?;
         tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
@@ -303,6 +307,18 @@ pub fn run() {
     context.assets = Box::new(hot_ui::CachedAssets::new(context.assets));
     builder
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "windows")]
+            desktop_session::desktop_is_secondary,
+            #[cfg(target_os = "windows")]
+            desktop_session::desktop_account_available,
+            #[cfg(target_os = "windows")]
+            desktop_session::desktop_claim_account,
+            #[cfg(target_os = "windows")]
+            desktop_session::desktop_release_account,
+            #[cfg(target_os = "windows")]
+            desktop_session::desktop_session_value,
+            #[cfg(target_os = "windows")]
+            desktop_session::desktop_set_session_value,
             #[cfg(target_os = "windows")]
             chat_cache::chat_cache_location,
             #[cfg(target_os = "windows")]

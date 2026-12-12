@@ -1,5 +1,5 @@
 import { z, type ZodType } from 'zod';
-import { isTauri } from './runtime';
+import { isDesktop, isTauri } from './runtime';
 
 export type ApiErrorCode =
   | 'NETWORK_ERROR'
@@ -143,7 +143,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
         method,
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-        credentials: options.anonymous ? 'omit' : undefined,
+        credentials: options.anonymous || isDesktop() ? 'omit' : undefined,
         cache: 'no-store',
         signal: controller.signal,
       });

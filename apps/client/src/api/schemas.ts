@@ -506,6 +506,7 @@ export const userProfileSchema = z.object({
   bookmarksCount: z.number().default(0),
   following: boolFlagSchema,
   friendState: z.enum(['none', 'friends', 'outgoing', 'incoming']),
+  medals: z.array(z.lazy(() => portfolioMedalSchema)).default([]),
 });
 export type UserProfile = z.infer<typeof userProfileSchema>;
 

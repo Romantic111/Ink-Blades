@@ -419,6 +419,32 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
 await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'评分',body:'已结束。'},status:409});
 
 {
+  const nicknamePath=p+'nickname';
+  await request(nicknamePath,{data:{nickname:'测试新昵称'},status:401});
+  await request(nicknamePath,{cookie,data:{nickname:'测试新昵称'},csrf:false,status:403});
+  await request(nicknamePath,{cookie,data:{nickname:'评委Ｂ'},status:409});
+  await request(nicknamePath,{cookie,data:{nickname:'１２３'},status:400});
+  const updated=(await request(nicknamePath,{cookie,data:{nickname:'  测试新昵称  '}})).json.user;
+  assert.equal(updated.uid,member.uid);
+  assert.equal(updated.nickname,'测试新昵称');
+  assert.equal((await request(p+'session',{cookie})).json.user.nickname,updated.nickname);
+  assert.equal((await request(nicknamePath,{cookie:special,data:{nickname:'夜雨'}})).json.user.level,99);
+  await request(nicknamePath,{cookie,data:{nickname:'阴雨天'},status:409});
+  const profilePath='/api/community/profile?uid='+member.uid;
+  const medal={uid:member.uid,label:'测试荣誉',tier:'gold',seasonName:'测试赛事',reason:'优秀设计'};
+  await request('/api/admin/medals/grant',{cookie:organizer,data:medal});
+  const visitor=(await request(profilePath,{cookie:b})).json.profile;
+  assert.equal(visitor.nickname,updated.nickname);
+  assert.equal(visitor.medals[0].label,medal.label);
+  assert.equal(visitor.medals[0].seasonName,medal.seasonName);
+  assert.equal(visitor.medals[0].reason,medal.reason);
+  assert.equal('qq' in visitor,false);
+  await request('/api/admin/medals/revoke',{cookie:organizer,data:{id:visitor.medals[0].id}});
+  assert.deepEqual((await request(profilePath,{cookie:b})).json.profile.medals,[]);
+  console.log('PASS 昵称修改、昵称查重与访客查看已颁发勋章。');
+}
+
+{
   const path='/api/admin/bot/settings', save=path;
   await request(review+'botSettings',{cookie:organizer,status:404});
   await request(review+'saveBotSettings',{cookie:organizer,data:{},status:404});

@@ -15,9 +15,10 @@ import {
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import AppInput from '@/components/ui/AppInput.vue';
 import MePortfolioPanel from './MePortfolioPanel.vue';
 import { platformApi } from '@/api/client';
-import type { FeedPost, PortfolioMedal, UserProfile } from '@/api/schemas';
+import type { FeedPost, UserProfile } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { compressImageToAvatarPng } from '@/utils/imageCompress';
 import type { MeSection } from './MeSidebar.vue';
@@ -37,12 +38,31 @@ const auth = useAuthStore();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const profile = ref<UserProfile | null>(null);
-const previewMedals = ref<PortfolioMedal[]>([]);
+const previewMedals = computed(() => profile.value?.medals ?? []);
 const friendCount = ref(0);
 const myMomentsCount = ref(0);
 const loadingOverview = ref(false);
 const avatarBusy = ref(false);
 const avatarMessage = ref('');
+const nickname = ref('');
+const nicknameBusy = ref(false);
+const nicknameMessage = ref('');
+watch(() => auth.user?.nickname, (value) => { nickname.value = value ?? ''; }, { immediate: true });
+
+async function saveNickname() {
+  if (nicknameBusy.value || !auth.user) return;
+  nicknameBusy.value = true;
+  nicknameMessage.value = '';
+  try {
+    await auth.updateNickname(nickname.value);
+    nickname.value = auth.user?.nickname ?? '';
+    nicknameMessage.value = '昵称已更新。';
+  } catch (error) {
+    nicknameMessage.value = error instanceof Error ? error.message : '修改昵称失败。';
+  } finally {
+    nicknameBusy.value = false;
+  }
+}
 
 const postSubTab = ref<'blog' | 'bookmarks'>('blog');
 const myPosts = ref<FeedPost[]>([]);
@@ -83,15 +103,13 @@ async function loadOverview(): Promise<void> {
   if (!auth.user) return;
   loadingOverview.value = true;
   try {
-    const [profRes, momRes, portRes] = await Promise.all([
+    const [profRes, momRes] = await Promise.all([
       platformApi.getUserProfile(auth.user.uid),
       platformApi.getMomentsSummary(),
-      platformApi.getPortfolio(auth.user.uid).catch(() => null),
     ]);
     profile.value = profRes.profile;
     friendCount.value = momRes.friendCount;
     myMomentsCount.value = momRes.myMomentsCount;
-    previewMedals.value = portRes?.medals ?? [];
   } finally {
     loadingOverview.value = false;
   }
@@ -272,6 +290,11 @@ onMounted(() => {
             <p v-if="avatarMessage" class="m-0 text-[length:var(--text-xs)] text-accent" data-testid="me-avatar-status">
               {{ avatarMessage }}
             </p>
+            <form class="flex flex-wrap items-end gap-2" @submit.prevent="saveNickname">
+              <AppInput v-model="nickname" label="修改昵称" autocomplete="nickname" required :disabled="nicknameBusy" />
+              <AppButton type="submit" size="sm" :loading="nicknameBusy" :disabled="!nickname.trim() || nickname === auth.user.nickname">保存昵称</AppButton>
+            </form>
+            <p v-if="nicknameMessage" class="m-0 text-sm text-accent" role="status">{{ nicknameMessage }}</p>
 
             <!-- 经验进度条 -->
             <div class="space-y-1">

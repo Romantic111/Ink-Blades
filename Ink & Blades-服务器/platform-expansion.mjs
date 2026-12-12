@@ -433,7 +433,7 @@ function buildUnifiedNotificationCenter(db, user, filter = 'all') {
   };
 }
 
-function buildPortfolioPayload(db, targetUser) {
+export function profileMedals(db, targetUser) {
   const medalRows = rows(
     db,
     `SELECT id, code, label, tier, season_name AS seasonName, reason, created_at AS createdAt
@@ -484,6 +484,11 @@ function buildPortfolioPayload(db, targetUser) {
     });
   }
 
+  return medals;
+}
+
+function buildPortfolioPayload(db, targetUser) {
+  const medals = profileMedals(db, targetUser);
   const contestHistory = [];
   const memberTeam = first(
     db,

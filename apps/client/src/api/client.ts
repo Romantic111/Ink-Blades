@@ -117,6 +117,14 @@ export const platformApi = {
     });
   },
 
+  updateNickname(nickname: string) {
+    return apiRequest('/api/platform/nickname', {
+      method: 'POST',
+      body: { nickname },
+      schema: sessionResponseSchema,
+    });
+  },
+
   /** 退出登录并吊销服务端会话 */
   logout() {
     return apiRequest('/api/platform/logout', {

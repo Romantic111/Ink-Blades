@@ -494,6 +494,19 @@ async function renderProfile(currentUser) {
   copy.dataset.copy = String(profile.uid);
   copy.dataset.copyLabel = 'UID';
 
+  if (profile.medals?.length) {
+    const honors = add(box, 'section');
+    honors.setAttribute('aria-label', '荣誉勋章');
+    add(honors, 'h3', '荣誉勋章');
+    const list = add(honors, 'ul');
+    for (const medal of profile.medals) {
+      const item = add(list, 'li');
+      add(item, 'strong', medal.label);
+      const details = [medal.seasonName, medal.reason].filter(Boolean);
+      if (details.length) add(item, 'span', ' · ' + details.join(' · ')).className = 'muted';
+    }
+  }
+
   // 统计栏：动态 / 粉丝 / 关注
   const stats = add(box, 'div');
   stats.className = 'profile-stats';

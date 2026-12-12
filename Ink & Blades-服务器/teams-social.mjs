@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { chatText } from './chat-quote.mjs';
 import { pushNotification } from './community-feed.mjs';
+import { profileMedals } from './platform-expansion.mjs';
 
 const sizes=['单人','双人','三人'];
 const operators=['威龙','骇爪','乌鲁鲁','蜂医'];
@@ -298,12 +299,14 @@ export function managedRoster(db,legacyPlayers){
   return {groups,statements,legacy:legacyPlayers.filter(p=>!managed.has(p.token)&&!one(db,"SELECT 1 FROM registration WHERE token=? AND status<>'approved'",p.token))};
 }
 
-const userCard=row=>({uid:row.uid,nickname:row.nickname,level:row.nickname==='阴雨天'?99:Math.min(99,1+Math.floor(row.xp/100)),hasAvatar:Boolean(row.hasAvatar)});
+const userCard=row=>({uid:row.uid,nickname:row.nickname,level:row.uid===8888?99:Math.min(99,1+Math.floor(row.xp/100)),hasAvatar:Boolean(row.hasAvatar)});
 export function socialApi(db,user,route,data,params){
   const card=`u.uid,u.nickname,u.xp,u.avatar IS NOT NULL AS hasAvatar`;
   if(route==='profile'){
     const peer=target(db,params.get('uid'));
-    const row=one(db,`SELECT ${card} FROM platform_user u WHERE u.id=?`,peer.id);
+    const row=one(db,`SELECT ${card},u.id,u.organizer,
+      EXISTS(SELECT 1 FROM platform_moderator pm WHERE pm.user_id=u.id) AS isModerator,
+      (SELECT role FROM account WHERE token=${tokenOf}) AS role FROM platform_user u WHERE u.id=?`,peer.id);
     const followersCount=one(db,'SELECT COUNT(*) AS n FROM platform_follow WHERE followee=?',peer.id).n;
     const followingCount=one(db,'SELECT COUNT(*) AS n FROM platform_follow WHERE follower=?',peer.id).n;
     const postsCount=one(db,"SELECT COUNT(*) AS n FROM feed_post WHERE author=? AND scope='blog'",peer.id).n;
@@ -315,7 +318,7 @@ export function socialApi(db,user,route,data,params){
       const rel=one(db,'SELECT accepted,sender FROM platform_friend WHERE low=? AND high=?',low,high);
       if(rel)friendState=rel.accepted?'friends':rel.sender===user.id?'outgoing':'incoming';
     }
-    return {profile:{...userCard(row),followersCount,followingCount,postsCount,bookmarksCount,following,friendState}};
+    return {profile:{...userCard(row),followersCount,followingCount,postsCount,bookmarksCount,following,friendState,medals:profileMedals(db,row)}};
   }
   if(route==='friends'&&!data){
     const friends=rows(db,`SELECT ${card},f.accepted,f.sender=? AS outgoing,fcm.category_id AS categoryId,

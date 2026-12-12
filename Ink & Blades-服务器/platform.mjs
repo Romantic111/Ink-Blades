@@ -14,7 +14,17 @@ const cookieName = '__Host-sjd-session';
 const attempts = new Map();
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 export const isQQ = value => typeof value === 'string' && /^[1-9][0-9]{4,19}$/.test(value);
-const level = row => row.nickname === '阴雨天' ? 99 : Math.min(99,1+Math.floor(row.xp/100));
+const level = row => row.uid === 8888 ? 99 : Math.min(99,1+Math.floor(row.xp/100));
+
+function normalizeNickname(value){
+  const name=typeof value==='string'?value.normalize('NFKC').trim():'';
+  if(!name||Array.from(name).length>24||/[\p{Cc}]|(?![\u200D\uFE0E\uFE0F])\p{Cf}/u.test(name))fail(400,'昵称须为 1–24 字，且不能包含控制字符。');
+  const key=name.toLowerCase();
+  if(/^[0-9]+$/.test(key))fail(400,'昵称须包含至少一个非数字字符。');
+  return {name,key};
+}
+
+const sessionUser = user => user ? {qq:user.qq,nickname:user.nickname,role:user.role,isModerator:Boolean(user.isModerator),uid:user.uid,xp:user.xp,level:level(user),hasAvatar:Boolean(user.hasAvatar)} : null;
 export function allocateUid(occupied) {
   for(let low=1000;low<1e14;low*=10) {
     const count=low*9, start=randomInt(count);
@@ -96,9 +106,9 @@ async function newSession(request, env, id, remember, passwordHash) {
 export async function platformApi(request, env, route, readBody) {
   if(request.method==='GET' && route==='session') {
     const user = await platformIdentity(request, env);
-    return {user:user?{qq:user.qq,nickname:user.nickname,role:user.role,isModerator:Boolean(user.isModerator),uid:user.uid,xp:user.xp,level:level(user),hasAvatar:Boolean(user.hasAvatar)}:null};
+    return {user:sessionUser(user)};
   }
-  if(request.method==='POST' && ['register','login','logout','chat','grant-judge','avatar'].includes(route)
+  if(request.method==='POST' && ['register','login','logout','chat','grant-judge','avatar','nickname'].includes(route)
     && request.headers.get('x-sjd-request')!=='1') fail(403,'请从本站页面操作。');
   if(request.method==='POST' && route==='logout') {
     const current=sessionId(request);
@@ -117,10 +127,7 @@ export async function platformApi(request, env, route, readBody) {
       if(!user||!timingSafeEqual(actual,Buffer.from(expected,'hex'))) fail(401,'QQ 号或密码错误。');
       return newSession(request,env,user.id,remember===true,user.password_hash);
     }
-    const name=typeof nickname==='string'?nickname.trim().normalize('NFKC'):'';
-    if(!name||Array.from(name).length>24||/[\p{Cc}]|(?![\u200D\uFE0E\uFE0F])\p{Cf}/u.test(name)) fail(400,'昵称须为 1–24 字，且不能包含控制字符。');
-    const key=name.toLowerCase();
-    if(/^[0-9]+$/.test(key))fail(400,'昵称须包含至少一个非数字字符。');
+    const {name,key}=normalizeNickname(nickname);
     if (legacy !== undefined) fail(400,'旧站口令入口已关闭。');
     const id=randomBytes(32).toString('hex');
     const passwordHash=await hashPlatformPassword(password);
@@ -134,6 +141,15 @@ export async function platformApi(request, env, route, readBody) {
   }
   const user=await platformIdentity(request,env);
   if(!user) fail(401,'请先登录平台账号。');
+  if(route==='nickname'&&request.method==='POST'){
+    const {nickname}=await readBody(request);
+    const {name,key}=normalizeNickname(nickname);
+    if(key==='阴雨天'&&user.uid!==8888)fail(409,'该昵称已被保留。');
+    const result=await sql(env,`UPDATE platform_user SET nickname=?,nickname_key=? WHERE id=?
+      AND NOT EXISTS(SELECT 1 FROM platform_user WHERE nickname_key=? AND id<>?)`,name,key,user.id,key,user.id).run();
+    if(!result.meta.changes)fail(409,'该昵称已被使用。');
+    return {user:sessionUser({...user,nickname:name})};
+  }
   if(route==='avatar'&&request.method==='POST'){
     const {avatar}=await readBody(request);
     if(avatar!==null){

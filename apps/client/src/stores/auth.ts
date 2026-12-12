@@ -276,6 +276,18 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function updateNickname(nickname: string): Promise<void> {
+    const currentToken = token.value;
+    const result = await platformApi.updateNickname(nickname);
+    if (!result.user || !currentToken || token.value !== currentToken || user.value?.uid !== result.user.uid) return;
+    const { qq, uid, nickname: savedNickname, hasAvatar } = result.user;
+    user.value = result.user;
+    await saveSessionProfile(result.user, currentToken);
+    if (savedAccounts.value.some((account) => account.qq === qq)) {
+      await upsertSavedAccount({ qq, uid, nickname: savedNickname, hasAvatar });
+    }
+  }
+
   async function refreshSession(): Promise<void> {
     clearMediaCache();
     avatarVersion.value += 1;
@@ -300,6 +312,7 @@ export const useAuthStore = defineStore('auth', () => {
     restoreSession,
     waitForStartupValidation,
     refreshSession,
+    updateNickname,
     login,
     register,
     logout,

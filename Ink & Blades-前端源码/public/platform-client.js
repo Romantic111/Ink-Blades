@@ -298,6 +298,8 @@ async function refreshSignup() {
 const profileCard = document.querySelector('#profile-card');
 const profileForm = document.querySelector('#profile-form');
 const profileStatus = document.querySelector('#profile-status');
+const nicknameForm = document.querySelector('#nickname-form');
+const nicknameStatus = document.querySelector('#nickname-status');
 const avatarFile = document.querySelector('#avatar-file');
 const avatarPreview = document.querySelector('#avatar-preview');
 const avatarFileName = document.querySelector('#avatar-file-name');
@@ -369,6 +371,22 @@ profileForm?.addEventListener('submit', async event => {
   }
 });
 
+nicknameForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = nicknameForm.querySelector('button');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    await platformRequest('/api/platform/nickname', { nickname: nicknameForm.elements.nickname.value });
+    await loadPlatform();
+    setStatus(nicknameStatus, '昵称已更新。', 'success');
+  } catch (error) {
+    setStatus(nicknameStatus, error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+
 // ---------- 平台会话加载 ----------
 async function loadPlatform() {
   ({ user: member } = await platformRequest('/api/platform/session'));
@@ -379,6 +397,7 @@ async function loadPlatform() {
     if (member) {
       document.querySelector('#profile-avatar').replaceChildren(avatarFor(member));
       document.querySelector('#profile-name').textContent = member.nickname;
+      if (nicknameForm) nicknameForm.elements.nickname.value = member.nickname;
       document.querySelector('#profile-meta').textContent = 'Lv' + member.level + ' · UID ' + member.uid;
       const roleEl = document.querySelector('#profile-role');
       if (roleEl) {

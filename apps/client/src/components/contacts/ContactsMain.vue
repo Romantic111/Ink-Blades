@@ -242,6 +242,17 @@ onMounted(() => {
                 </p>
               </div>
             </div>
+            <section v-if="store.selectedProfile.medals.length" aria-label="荣誉勋章" class="mt-4 space-y-2">
+              <h4 class="m-0 text-sm font-semibold text-ink-1">荣誉勋章</h4>
+              <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+                <li v-for="medal in store.selectedProfile.medals" :key="medal.id" class="space-y-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 py-1.5">
+                  <AppBadge variant="accent" :label="medal.label" />
+                  <p v-if="medal.seasonName || medal.reason" class="m-0 text-xs text-ink-2">
+                    {{ [medal.seasonName, medal.reason].filter(Boolean).join(' · ') }}
+                  </p>
+                </li>
+              </ul>
+            </section>
           </section>
 
           <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">

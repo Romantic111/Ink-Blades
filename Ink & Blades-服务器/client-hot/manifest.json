@@ -2,7 +2,7 @@
   "uiVersion": "1.0.41",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "6a90320feeb0fbe7",
-  "notes": "赛事投稿截止、到点锁稿及可选弃权处理。",
-  "publishedAt": 1797049411647
+  "hash": "d7816f3bd851d707",
+  "notes": "支持修改昵称，访客主页展示已颁发的荣誉勋章。",
+  "publishedAt": 1797050329651
 }

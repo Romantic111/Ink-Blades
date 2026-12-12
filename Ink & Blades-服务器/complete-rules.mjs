@@ -49,9 +49,11 @@ export async function rankings(db) {
   if(!published)return {published:false};
   const people=await rows(db,`SELECT p.match_id AS match,COALESCE(p.team_name,p.team_id) AS team,r.id,r.nickname,
     COALESCE(p.carried,0) AS carried,ROUND(COALESCE(p.carried,0)/100,2) AS prize
-    FROM game_player p JOIN registration r ON r.token=p.token ORDER BY carried DESC,r.id`);
+    FROM game_player p JOIN registration r ON r.token=p.token
+    WHERE NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token) ORDER BY carried DESC,r.id`);
   const teams=await rows(db,`SELECT match_id AS match,COALESCE(MAX(team_name),team_id) AS team,ROUND(SUM(COALESCE(carried,0)),2) AS carried
-    FROM game_player GROUP BY match_id,team_id ORDER BY carried DESC,team`);
+    FROM game_player p WHERE NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)
+    GROUP BY match_id,team_id ORDER BY carried DESC,team`);
   return {published,people,teams};
 }
 export async function competitionApi(db,route,token,data={}){

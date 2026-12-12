@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Download, RefreshCw, X } from 'lucide-vue-next';
 import WorkstationMatchView from './WorkstationMatchView.vue';
 import { platformApi } from '@/api/client';
@@ -51,7 +51,17 @@ const endTimeInput = ref<HTMLInputElement | null>(null);
 const formattedEndTime = computed(() => selectedEndTime.value.replace('T', ' '));
 const timeOffset = ref(0);
 const phaseClockText = ref('加载中…');
-const confirmPhaseAction = ref<null | 'gameStart' | 'gameDeadline' | 'lock' | 'gameSettle' | 'gameNext' | 'gamePublish'>(null);
+const confirmPhaseAction = ref<null | 'gameStart' | 'gameDeadline' | 'setSubmissionDeadline' | 'lock' | 'gameSettle' | 'gameNext' | 'gamePublish'>(null);
+const submissionEndTime = ref('');
+const submissionEndTimeInput = ref<HTMLInputElement | null>(null);
+const forfeitIncomplete = ref(false);
+watch([() => gameState.value?.round, () => gameState.value?.submissionForfeit], ([, value]) => {
+  forfeitIncomplete.value = Boolean(value);
+}, { immediate: true });
+const submissionDeadlineText = computed(() => {
+  const deadline = gameState.value?.submissionDeadline;
+  return deadline ? new Date(deadline).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '';
+});
 
 // 报名队伍
 const registrations = ref<AdminRegistrationRow[]>([]);
@@ -285,6 +295,12 @@ async function executePhaseAction(): Promise<void> {
     } else if (action === 'gameDeadline') {
       await platformApi.reviewPost('gameDeadline', { match, round, ...timing });
       statusMessage.value = '本局选格时间已更新。';
+    } else if (action === 'setSubmissionDeadline') {
+      if (!submissionEndTimeInput.value?.reportValidity()) return;
+      const { changed } = await platformApi.reviewPost<{ changed: number }>('setSubmissionDeadline', {
+        roundIndex, endsAt: submissionEndTime.value, forfeitIncomplete: forfeitIncomplete.value,
+      });
+      statusMessage.value = `已统一设置第 ${roundIndex} 轮的 ${changed} 个场次，系统将到点锁稿。`;
     } else if (action === 'lock') {
       await platformApi.reviewPost('lock', { round });
       statusMessage.value = '已锁稿，评委可开始阅卷。';
@@ -605,7 +621,7 @@ onUnmounted(() => {
         <AppButton v-if="gameState" size="sm" @click="confirmPhaseAction = 'gameStart'">
           开赛 / 补入队伍
         </AppButton>
-        <AppButton v-if="gameState?.phase === 'submission'" variant="danger" size="sm" @click="confirmPhaseAction = 'lock'">
+        <AppButton v-if="gameState?.phase === 'submission' && !gameState.submissionDeadline" variant="danger" size="sm" @click="confirmPhaseAction = 'lock'">
           锁稿并开放阅卷
         </AppButton>
         <AppButton v-if="gameState?.phase === 'review'" variant="danger" size="sm" @click="confirmPhaseAction = 'gameSettle'">
@@ -616,6 +632,20 @@ onUnmounted(() => {
         </AppButton>
       </div>
 
+      <div v-if="gameState?.phase === 'submission'" class="flex flex-wrap items-center gap-[var(--space-1)]">
+        <label class="flex items-center gap-2 text-[length:var(--text-sm)] text-ink-2">
+          投稿截止（北京时间）
+          <input ref="submissionEndTimeInput" v-model="submissionEndTime" type="datetime-local" step="60" required
+            class="h-9 min-w-0 rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-ink-1" />
+        </label>
+        <label class="flex items-center gap-1.5 text-sm text-ink-2">
+          <input v-model="forfeitIncomplete" type="checkbox" />
+          未选格或未交齐稿件者按弃权处理
+        </label>
+        <AppButton variant="secondary" size="sm" @click="confirmPhaseAction = 'setSubmissionDeadline'">设置本轮全部开放场次</AppButton>
+        <span v-if="submissionDeadlineText" class="text-sm text-ink-2">本局已设为 {{ submissionDeadlineText }}</span>
+      </div>
+
       <!-- 阶段操作二次确认 -->
       <div
         v-if="confirmPhaseAction"
@@ -624,6 +654,11 @@ onUnmounted(() => {
         <span class="text-[length:var(--text-sm)] text-ink-1">
           <template v-if="confirmPhaseAction === 'gameStart'">确认开赛？将开启符合 6–8 队要求的新对局，剩余队伍优先补入仍在首轮选格且有空位的对局。</template>
           <template v-else-if="confirmPhaseAction === 'gameDeadline'">确认将本局选格截止时间改为 {{ formattedEndTime || '所选时间' }}（北京时间）？</template>
+          <template v-else-if="confirmPhaseAction === 'setSubmissionDeadline'">
+            确认将第 {{ gameState?.roundIndex }} 轮所有开放投稿场次设为 {{ submissionEndTime.replace('T', ' ') || '所选时间' }}（北京时间）？
+            到点自动锁稿并开放阅卷。
+            <template v-if="forfeitIncomplete">未选格或未交齐必交稿件的参赛者将弃权并移出队伍。</template>
+          </template>
           <template v-else-if="confirmPhaseAction === 'lock'">确认锁稿？锁稿后选手不可再修改本轮投稿，并向评委开放阅卷。</template>
           <template v-else-if="confirmPhaseAction === 'gameSettle'">确认结算？将按当前评分结算本轮现金与物资奖励。</template>
           <template v-else-if="confirmPhaseAction === 'gameNext'">确认关闭操作窗口？将结算丢包撤离与救援、发放侦察情报并推进轮次。</template>

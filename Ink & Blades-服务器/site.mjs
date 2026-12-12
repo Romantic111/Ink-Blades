@@ -13,6 +13,9 @@ Object.assign(roles,{gameDeadline:'admin',gameDrop:'player',gameAppeal:'player',
 Object.assign(methods,{gameDeadline:'POST',gameDrop:'POST',gameAppeal:'POST',gameAppeals:'GET',gameResolveAppeal:'POST',gamePublish:'POST',gameHeartMark:'POST',questionBank:'GET',saveQuestionBank:'POST',gameSwitch:'POST',gameWithdraw:'POST',gameRescue:'POST'});
 roles.grantSubmissionEdit='admin';
 methods.grantSubmissionEdit='POST';
+roles.setSubmissionDeadline='admin';
+methods.setSubmissionDeadline='POST';
+import { removeForfeitedMembers } from './teams-social.mjs';
 const json = (data,status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 function fail(status,message){throw Object.assign(new Error(message),{status});}
 function checkedText(value,max){
@@ -164,6 +167,22 @@ async function reviewApi(request,env,route){
     WHERE assignment.skill IS NOT NULL AND assignment.confirmed=1
     ORDER BY assignment.round DESC,assignment.code`,token)};
   const data=await readBody(request);
+  if(route==='setSubmissionDeadline'){
+    if(!Number.isInteger(data.roundIndex)||data.roundIndex<1||data.roundIndex>30)
+      fail(400,'请选择有效轮次。');
+    if(data.endsAt===undefined)fail(400,'请选择投稿截止时间。');
+    const deadline=moveDeadline(data,Date.now(),'投稿');
+    if(typeof data.forfeitIncomplete!=='boolean')fail(400,'请选择是否按弃权处理。');
+    const result=sql(`INSERT INTO submission_deadline(round,deadline,forfeit_incomplete)
+      SELECT g.id,?,? FROM game_round g
+      WHERE g.phase='submission' AND ((g.id-1)%30)+1=?
+        AND g.id=(SELECT MAX(latest.id) FROM game_round latest WHERE latest.match_id=g.match_id)
+      ON CONFLICT(round) DO UPDATE SET deadline=excluded.deadline,forfeit_incomplete=excluded.forfeit_incomplete
+      WHERE submission_deadline.enforced_at IS NULL AND submission_deadline.deadline>?`,deadline,Number(data.forfeitIncomplete),data.roundIndex,Date.now()).run();
+    if(!result.meta.changes)fail(409,'该轮没有可设置截止时间的开放投稿场次。');
+    return {deadline,changed:result.meta.changes};
+  }
+
   if(route==='grantSubmissionEdit'){
     if(typeof data.code!=='string'||!data.code)fail(400,'请选择要增加投稿次数的稿件。');
     db.transaction(()=>{
@@ -195,6 +214,8 @@ async function reviewApi(request,env,route){
   if(route==='cancelContestTeam')return cancelTeam(db,data.id,data.ids,data.uids);
   if(route==='lock'){
     const round=roundNumber(data.round);
+    if(sql('SELECT 1 FROM submission_deadline WHERE round=? AND enforced_at IS NULL',round).first())
+      fail(409,'本轮已设置投稿截止，将到点自动锁稿。');
     const current=sql('SELECT * FROM game_round WHERE id=?',round).first();
     if(current&&!reconcileRoundTasks(db,current))fail(409,questionRevisionShortage);
     const [result]=await db.batch([
@@ -207,8 +228,12 @@ async function reviewApi(request,env,route){
   }
   if(route==='submit'){
     const round=roundNumber(data.round);
+    if(sql('SELECT 1 FROM submission_forfeit WHERE player=?',token).first())fail(403,'你已因未选格或未投稿退出比赛。');
+    if(sql('SELECT 1 FROM submission_deadline WHERE round=? AND enforced_at IS NULL AND deadline<=?',round,Date.now()).first())
+      fail(409,'本轮投稿已截止。');
     const current=sql('SELECT * FROM game_round WHERE id=?',round).first();
-    if(current)reconcileRoundTasks(db,current);
+    if(current&&!sql('SELECT 1 FROM submission_deadline WHERE round=? AND enforced_at IS NOT NULL',round).first())
+      reconcileRoundTasks(db,current);
     const kind=data.kind??'normal';
     if(!['normal','switch'].includes(kind))fail(400,'请选择有效的投稿题目。');
     const rawGeneralName=typeof data.generalName==='string'?data.generalName.trim():'';
@@ -230,6 +255,8 @@ async function reviewApi(request,env,route){
     if(isReissued&&!sql('SELECT 1 FROM assignment WHERE player=? AND round=? AND kind=? AND prompt=?',token,round,kind,typeof data.prompt==='string'?data.prompt:null).first())
       fail(409,'你的题目已更换，请刷新题目后重新投稿。');
     db.transaction(()=>{
+      if(sql('SELECT 1 FROM submission_deadline WHERE round=? AND enforced_at IS NULL AND deadline<=?',round,Date.now()).first())
+        fail(409,'本轮投稿已截止。');
       if(usingExtraEdit){
         const result=sql(`UPDATE assignment SET general_name=?,hp=?,title=?,skill=?,faq=?,design_idea=?,explanation='',example='',extra_edits=extra_edits-1
           WHERE player=? AND round=? AND kind=? AND confirmed=1 AND extra_edits>0
@@ -326,18 +353,18 @@ export default {
 };
 
 const moveSeconds=24*60*60;
-function moveDeadline({endsAt,minutes},now){
+function moveDeadline({endsAt,minutes},now,label='选格'){
   if(endsAt===undefined){
     if(minutes===undefined)return now+moveSeconds*1000;
     if(!Number.isSafeInteger(minutes)||minutes<1||minutes>10080)fail(400,'选格时间须为 1 至 10080 分钟。');
     return now+minutes*60_000;
   }
   if(typeof endsAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(endsAt))
-    fail(400,'请选择北京时间的选格截止日期和时间。');
+    fail(400,'请选择北京时间的'+label+'截止日期和时间。');
   const deadline=Date.parse(endsAt+'+08:00');
   if(!Number.isFinite(deadline)||new Date(deadline+8*3_600_000).toISOString().slice(0,16)!==endsAt)
     fail(400,'请选择有效的截止日期和时间。');
-  if(deadline<=now)fail(400,'选格截止时间须晚于当前时间。');
+  if(deadline<=now)fail(400,label+'截止时间须晚于当前时间。');
   return deadline;
 }
 const blockedNew = new Set(Object.entries({1:'AB',5:'AB',6:'ABJK',7:'ABCDJK',8:'ABCGHIJK',9:'ABCEFGHIJK'})
@@ -403,7 +430,12 @@ const maxTeamsPerMatch=8;
 async function currentGame(db,match,allMoved=false){
   let current=db.prepare('SELECT * FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1').bind(match).first();
   if(current){
-    if(!reconcileRoundTasks(db,current))return {...current,draw_error:questionRevisionShortage};
+    const now=Date.now();
+    if(current.phase==='submission'&&db.prepare('SELECT 1 FROM submission_deadline WHERE round=? AND enforced_at IS NULL AND deadline<=?').bind(current.id,now).first()
+      &&enforceSubmissionDeadline(db,current,now))
+      return db.prepare('SELECT * FROM game_round WHERE id=?').bind(current.id).first();
+    if(!db.prepare('SELECT 1 FROM submission_deadline WHERE round=? AND enforced_at IS NOT NULL').bind(current.id).first()
+      &&!reconcileRoundTasks(db,current))return {...current,draw_error:questionRevisionShortage};
     current=db.prepare('SELECT * FROM game_round WHERE id=?').bind(current.id).first();
   }
   if(!current||current.phase!=='move'||(!allMoved&&Date.now()<current.deadline))return current;
@@ -442,6 +474,9 @@ async function gameApi(request,db,route,account,token){
   if(control?.round!==undefined&&control.round!==current?.id)fail(409,'轮次已变更，请刷新后重试。');
   const phase=current?.phase??'waiting';
   const state={match,phase,roundIndex:roundIndex(current?.id),round:current?.id??0,deadline:current?.deadline??null,now:Date.now(),moveSeconds,mapVersion:current?.map_version??2,drawError:current?.draw_error,extraFields:Boolean(current?.extra_fields)};
+  const schedule=db.prepare('SELECT deadline,forfeit_incomplete FROM submission_deadline WHERE round=?').bind(state.round).first();
+  state.submissionDeadline=schedule?.deadline??null;
+  state.submissionForfeit=Boolean(schedule?.forfeit_incomplete);
   const usedDrop=await dropUsed(db,match);
   const firstMove=current?.rules_version===2&&phase==='move'&&active(player)&&!db.prepare(
     'SELECT 1 FROM action_record WHERE player=? AND acted=1 LIMIT 1'
@@ -451,7 +486,9 @@ async function gameApi(request,db,route,account,token){
   const canDrop=active(player)&&phase==='settled'&&state.roundIndex>=9&&player.cell==='I7'&&!usedDrop&&await operationsAllowed(db,player,state.round);
   if(route==='gameStatus'){
     if(admin){
-      const {results:matches}=await db.prepare('SELECT match_id AS id,COUNT(*) AS players,COUNT(DISTINCT team_id) AS teams FROM game_player GROUP BY match_id ORDER BY match_id').bind().all();
+      const {results:matches}=await db.prepare(`SELECT p.match_id AS id,COUNT(CASE WHEN f.player IS NULL THEN 1 END) AS players,
+        COUNT(DISTINCT CASE WHEN f.player IS NULL THEN p.team_id END) AS teams
+        FROM game_player p LEFT JOIN submission_forfeit f ON f.player=p.token GROUP BY p.match_id ORDER BY p.match_id`).bind().all();
       const {results:boardPlayers}=await db.prepare(`SELECT p.team_id AS team,p.team_name AS teamName,COALESCE(r.nickname,a.name) AS nickname,
         r.operator,p.cell,m.cell AS planned,p.cash,
         (SELECT json_group_array(json_object('kind',a.kind,'cell',a.cell,'prompt',a.prompt,'code',a.code,'submitted',a.skill IS NOT NULL,'confirmed',a.confirmed,'rarity',COALESCE(a.rarity,(SELECT q.rarity FROM game_question q WHERE q.round=a.round AND q.cell=a.cell)),'reward',a.reward))
@@ -460,12 +497,16 @@ async function gameApi(request,db,route,account,token){
           WHEN p.down_round IS NOT NULL THEN 'downed' ELSE 'active' END AS status
         FROM game_player p JOIN account a ON a.token=p.token LEFT JOIN registration r ON r.token=p.token
         LEFT JOIN game_move m ON m.player=p.token AND m.round=?
-        WHERE p.match_id=? ORDER BY p.team_id,p.priority,p.token`).bind(state.round,state.round,match).all();
+        WHERE p.match_id=? AND NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)
+        ORDER BY p.team_id,p.priority,p.token`).bind(state.round,state.round,match).all();
       return {...state,matches,boardPlayers:boardPlayers.map(({tasks,...p})=>({...p,tasks:JSON.parse(tasks)}))};
     }
 
     if(!player)return {...state,enrolled:false};
-    const team=await db.prepare('SELECT SUM(cash) AS cash FROM game_player WHERE team_id=?').bind(player.team_id).first();
+    if(db.prepare('SELECT 1 FROM submission_forfeit WHERE player=?').bind(token).first())
+      return {...state,enrolled:false,forfeited:true};
+    const team=await db.prepare(`SELECT SUM(p.cash) AS cash FROM game_player p WHERE p.team_id=?
+      AND NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)`).bind(player.team_id).first();
     const move=await db.prepare('SELECT cell FROM game_move WHERE player=? AND round=?').bind(token,state.round).first();
     const {results:questions}=phase==='move'&&!moveLocked?{results:[]}:await db.prepare(`SELECT a.kind,a.prompt,COALESCE(a.rarity,q.rarity) AS rarity,a.kind='normal' AND a.reward IS NOT NULL AS firstTask,
       COALESCE(a.reward,${rarityCash},q.cash) AS cash FROM assignment a LEFT JOIN game_question q
@@ -711,6 +752,29 @@ function hasPendingGrades(db,round){
 }
 
 const advancingMatches=new Map();
+function enforceSubmissionDeadline(db,round,now){
+  return db.transaction(()=>{
+    const sql=(query,...args)=>db.prepare(query).bind(...args);
+    const schedule=sql(`UPDATE submission_deadline SET enforced_at=? WHERE round=? AND enforced_at IS NULL AND deadline<=?
+      AND EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='submission') RETURNING forfeit_incomplete`,now,round.id,now,round.id).first();
+    if(!schedule)return false;
+    const players=schedule.forfeit_incomplete?sql(`SELECT p.token FROM game_player p WHERE p.match_id=?
+      AND p.withdrawn_round IS NULL AND p.down_round IS NULL AND p.eliminated_round IS NULL
+      AND (NOT EXISTS(SELECT 1 FROM game_move m WHERE m.round=? AND m.player=p.token)
+        OR EXISTS(SELECT 1 FROM assignment a WHERE a.round=? AND a.player=p.token AND (a.confirmed=0 OR a.skill IS NULL)))`,
+      round.match_id,round.id,round.id).all().results:[];
+    for(const {token} of players){
+      sql('INSERT INTO submission_forfeit(player,round) VALUES (?,?)',token,round.id).run();
+      sql('UPDATE game_player SET withdrawn_round=?,carried=0 WHERE token=?',round.id,token).run();
+    }
+    removeForfeitedMembers(db,players.map(player=>player.token));
+    sql("UPDATE game_round SET phase='review' WHERE id=?",round.id).run();
+    sql('UPDATE review_round SET locked=1 WHERE id=?',round.id).run();
+    sql('INSERT OR IGNORE INTO game_round_automation(round) VALUES (?)',round.id).run();
+    return true;
+  });
+}
+
 function advanceCompletedMatch(db,match){
   if(advancingMatches.has(match))return advancingMatches.get(match);
   const pending=runAutomaticRound(db,match).catch(error=>console.error('自动推进场次失败',match,error.message))
@@ -722,7 +786,13 @@ function advanceCompletedMatch(db,match){
 async function runAutomaticRound(db,match){
   const sql=(query,...args)=>db.prepare(query).bind(...args);
   let round=sql('SELECT * FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1',match).first();
-  if(round?.rules_version!==2||round.phase==='finished'||!reconcileRoundTasks(db,round))return;
+  if(!round||round.phase==='finished')return;
+  const scheduled=sql('SELECT deadline,enforced_at FROM submission_deadline WHERE round=?',round.id).first();
+  if(round.phase==='submission'&&scheduled&&!scheduled.enforced_at){
+    if(scheduled.deadline>Date.now())return;
+    if(enforceSubmissionDeadline(db,round,Date.now()))return;
+  }
+  if(!scheduled?.enforced_at&&(round.rules_version!==2||!reconcileRoundTasks(db,round)))return;
   round=sql('SELECT * FROM game_round WHERE id=?',round.id).first();
   const id=round.id;
   const activePlayers=()=>sql('SELECT * FROM game_player WHERE match_id=? AND withdrawn_round IS NULL AND down_round IS NULL AND eliminated_round IS NULL',match).all().results;

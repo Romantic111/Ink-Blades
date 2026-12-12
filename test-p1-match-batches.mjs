@@ -325,6 +325,52 @@ db.prepare("DELETE FROM switch_pull WHERE match_id=5 AND cell='E5'").run();
 db.prepare("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(?,0,'submission',2,5,2)").run(afterPlain.round+1);
 const secondSwitch=await switchQuestion(afterPlain.round+1);
 assert.notEqual(secondSwitch,firstSwitch);
+{
+  const firstDeadlineRound=2710, secondDeadlineRound=2740;
+  db.exec(`INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version)
+    VALUES(2710,0,'submission',2,91,2),(2740,0,'submission',2,92,2),(2770,0,'review',2,93,2);
+    INSERT INTO review_round(id) VALUES(2710),(2740),(2770);
+    UPDATE game_player SET match_id=91,team_id='deadline-team' WHERE token='captain';
+    UPDATE contest_team SET size=3 WHERE id=1;`);
+  for(const [token,qq,operator] of [['deadline-keep','85555001','蜂医'],['deadline-no-move','85555002','骇爪']]){
+    db.prepare('INSERT INTO platform_user(id,qq,nickname,nickname_key,password_hash) VALUES(?,?,?,?,?)').run(token,qq,token,token,'fixture');
+    db.prepare("INSERT INTO account(token,role,name) VALUES(?,'player',?)").run(token,token);
+    db.prepare("INSERT INTO registration(token,nickname,qq,team,operator,teammate1,teammate2,status,submitted_at) VALUES(?,?,?,'三人',?,'','','approved','')").run(token,token,qq,operator);
+    db.prepare('INSERT INTO contest_member VALUES(?,1,?)').run(token,operator);
+    db.prepare("INSERT INTO game_player(token,team_id,cell,match_id,cash) VALUES(?,'deadline-team','I7',91,10)").run(token);
+  }
+  db.exec(`INSERT INTO game_move(round,player,cell) VALUES(2710,'captain','I7'),(2710,'deadline-keep','I7');
+    INSERT INTO assignment(player,round,cell,prompt,code,skill,confirmed,rarity,reward) VALUES
+      ('captain',2710,'I7','未确认','deadline-draft','测试草稿',0,'紫',5),
+      ('deadline-keep',2710,'I7','已提交','deadline-keep-entry','测试正文',1,'紫',5),
+      ('deadline-no-move',2710,'I7','未选格','deadline-no-move-entry','现有已交稿件',1,'紫',5);`);
+  const path='/review/api/setSubmissionDeadline';
+  const data={roundIndex:10,endsAt:beijingMinute(Date.now()+60*60_000),forfeitIncomplete:true};
+  await request(path,{cookie:judgeCookie,data,status:403});
+  assert.equal((await request(path,{cookie:organizer,data})).json.changed,2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM submission_deadline WHERE forfeit_incomplete=1').get().n,2);
+  db.exec(`INSERT INTO account(token,role,name) VALUES('deadline-no-forfeit','player','仅锁稿测试');
+    INSERT INTO game_player(token,team_id,cell,match_id,cash) VALUES('deadline-no-forfeit','only-lock','I7',92,10);
+    UPDATE submission_deadline SET forfeit_incomplete=0 WHERE round=2740;`);
+  assert.equal((await request('/review/api/gameStatus?match=91',{cookie:organizer})).json.phase,'submission');
+  await request('/review/api/lock',{cookie:organizer,data:{round:firstDeadlineRound},status:409});
+  db.prepare('UPDATE submission_deadline SET deadline=? WHERE round IN (?,?)').run(Date.now()-1,firstDeadlineRound,secondDeadlineRound);
+  await request('/review/api/submit',{cookie:player,data:{...design,round:firstDeadlineRound},status:409});
+  const cutoff=await request('/review/api/gameStatus?match=91',{cookie:organizer});
+  assert.equal(cutoff.json.phase,'review');
+  assert.deepEqual(cutoff.json.boardPlayers.map(row=>row.nickname),['deadline-keep']);
+  assert.equal(db.prepare('SELECT locked FROM review_round WHERE id=?').get(firstDeadlineRound).locked,1);
+  assert.equal(db.prepare('SELECT captain FROM contest_team WHERE id=1').get().captain,'deadline-keep');
+  assert.deepEqual(db.prepare('SELECT user_id FROM contest_member WHERE team_id=1').all().map(row=>row.user_id),['deadline-keep']);
+  assert.equal((await playerState()).forfeited,true);
+  await request('/review/api/submit',{cookie:player,data:{...design,round:firstDeadlineRound},status:403});
+  const entries=(await request('/review/api/review',{cookie:judgeCookie})).json.entries;
+  assert.deepEqual(entries.filter(row=>row.round===firstDeadlineRound).map(row=>row.code),['deadline-keep-entry','deadline-no-move-entry']);
+  await request('/review/api/gameStatus?match=92',{cookie:organizer});
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM submission_deadline WHERE enforced_at IS NOT NULL').get().n,2);
+  assert.equal(db.prepare("SELECT withdrawn_round FROM game_player WHERE token='deadline-no-forfeit'").get().withdrawn_round,null);
+  console.log('PASS 批量投稿截止、到期锁稿、弃权名单、队长交接和已确认稿件留存。');
+}
 console.log('PASS 队伍公示、不同选手可同题、个人重题换题及旧稿留存、按题级结算、投稿、跨轮次题目去重及无题轮次自动推进。');
 }finally{
 db?.close();

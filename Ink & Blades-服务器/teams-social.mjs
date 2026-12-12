@@ -36,6 +36,36 @@ function syncTeam(db,team){
       sizes[team.size-1],u.operator,peers[0]??'',peers[1]??'',u.token);
   }
 }
+
+export function removeForfeitedMembers(db,tokens){
+  const affected=new Set();
+  for(const token of tokens){
+    const member=one(db,`SELECT m.user_id,m.team_id FROM contest_member m
+      JOIN platform_user u ON u.id=m.user_id WHERE ${tokenOf}=?`,token);
+    if(member){
+      affected.add(member.team_id);
+      run(db,'DELETE FROM contest_member WHERE user_id=?',member.user_id);
+    }
+    const entry=registration(db,token);
+    if(entry){
+      const {qq}=one(db,'SELECT qq FROM registration WHERE id=?',entry.id);
+      run(db,"UPDATE registration SET teammate1=CASE WHEN teammate1=? THEN '' ELSE teammate1 END,teammate2=CASE WHEN teammate2=? THEN '' ELSE teammate2 END WHERE teammate1=? OR teammate2=?",qq,qq,qq,qq);
+      run(db,"UPDATE registration SET status='cancelled',teammate1='',teammate2='' WHERE token=?",token);
+    }
+  }
+  for(const id of affected){
+    const team=one(db,'SELECT captain FROM contest_team WHERE id=?',id);
+    const members=memberList(db,id);
+    if(!members.length){
+      run(db,'DELETE FROM contest_team WHERE id=?',id);
+      continue;
+    }
+    const captain=members.find(member=>member.id===team.captain)??members[0];
+    run(db,'UPDATE contest_team SET captain=?,size=?,matching=0 WHERE id=?',captain.id,members.length,id);
+    run(db,'DELETE FROM contest_invite WHERE team_id=?',id);
+    syncTeam(db,{id,size:members.length});
+  }
+}
 function sendInvite(db,team,u){
   if(!canEnter(db,u)||current(db,u.id)||registration(db,u.token))fail(409,'该用户已报名、已入队或不能参赛。');
   run(db,'INSERT OR IGNORE INTO contest_invite VALUES (?,?)',team.id,u.id);

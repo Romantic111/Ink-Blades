@@ -25,7 +25,8 @@ const matchLabel = (id: number) => `第 ${Math.floor((id - 1) / 30) + 1} 局 · 
 const funds = (value?: number | null) => `${Number((value ?? 0).toFixed(2))}w`;
 
 const state = ref<GameStatusResponse | null>(null);
-const canSubmit = computed(() => state.value?.phase === 'submission' || (state.value?.phase === 'move' && Boolean(state.value.moveLocked)));
+const canSubmit = computed(() => !state.value?.forfeited &&
+  (state.value?.phase === 'submission' || (state.value?.phase === 'move' && Boolean(state.value.moveLocked))));
 const firstMoveChoice = ref<string | null>(null);
 const assignments = ref<PlayerAssignment[]>([]);
 const timeOffset = ref(0);
@@ -452,6 +453,13 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <p v-if="state.forfeited" class="rounded-[var(--radius-sm)] border border-line bg-surface p-3 text-sm text-ink-1">
+      你因截止时未选格或未交齐必交稿件，已按弃权退出比赛及队伍。
+    </p>
+    <p v-else-if="state.phase === 'submission' && state.submissionDeadline" class="rounded-[var(--radius-sm)] border border-line bg-surface p-3 text-sm text-ink-1">
+      投稿截止为 {{ new Date(state.submissionDeadline).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) }}（北京时间）。
+    </p>
 
     <!-- 消息提示 -->
     <div v-if="errorText" class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent">

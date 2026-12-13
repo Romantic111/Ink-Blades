@@ -1,24 +1,109 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { Award, RefreshCw, Search } from 'lucide-vue-next';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Award, Coins, Crown, RefreshCw, Search, Users } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { RankingsResponse } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 
+type LiveTabKey = 'prodigy' | 'teamSupplies' | 'wealth';
+
 const loading = ref(false);
 const errorText = ref('');
 const data = ref<RankingsResponse | null>(null);
-const searchQuery = ref('');
+const activeLiveTab = ref<LiveTabKey>('prodigy');
+const liveSearchQuery = ref('');
+const publishedSearchQuery = ref('');
+
+let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 const money = (value?: number | null) => Number(value || 0).toFixed(2);
+const scoreText = (value?: number | null) => {
+  const num = Number(value || 0);
+  return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.?0+$/, '');
+};
+
+function formatUpdatedTime(ts?: number): string {
+  if (!ts) return '';
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function wealthStatusLabel(status: 'active' | 'downed' | 'withdrawn' | 'eliminated'): string {
+  if (status === 'withdrawn') return '已撤离';
+  if (status === 'eliminated') return '已淘汰';
+  if (status === 'downed') return '濒死';
+  return '行动中';
+}
+
+function wealthStatusVariant(status: 'active' | 'downed' | 'withdrawn' | 'eliminated'): 'accent' | 'neutral' {
+  return status === 'withdrawn' || status === 'active' ? 'accent' : 'neutral';
+}
+
+const liveData = computed(() => data.value?.live ?? { updatedAt: 0, limit: 20, prodigy: [], teamSupplies: [], wealth: [] });
+
+const liveTabs = computed(() => [
+  {
+    key: 'prodigy' as const,
+    label: '天骄榜',
+    desc: '全部已结算轮次中单个合格设计的基础评审总分最高前 20 名',
+    count: liveData.value.prodigy.length,
+  },
+  {
+    key: 'teamSupplies' as const,
+    label: '小队物资榜',
+    desc: '各参赛小队局内实时累计收获现金前 20 名（含已撤离带出，淘汰清零）',
+    count: liveData.value.teamSupplies.length,
+  },
+  {
+    key: 'wealth' as const,
+    label: '富豪榜',
+    desc: '参赛选手个人局内实时收获现金前 20 名',
+    count: liveData.value.wealth.length,
+  },
+]);
+
+const activeLiveMeta = computed(() => liveTabs.value.find((t) => t.key === activeLiveTab.value) ?? liveTabs.value[0]);
+
+const filteredProdigy = computed(() => {
+  const list = liveData.value.prodigy;
+  const q = liveSearchQuery.value.trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((item) =>
+    `${item.generalName} ${item.title} ${item.prompt} ${item.nickname} ${item.team} ${item.cell} ${item.code}`
+      .toLowerCase()
+      .includes(q)
+  );
+});
+
+const filteredTeamSupplies = computed(() => {
+  const list = liveData.value.teamSupplies;
+  const q = liveSearchQuery.value.trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((item) =>
+    `${item.team} ${item.teamId} ${item.members}`.toLowerCase().includes(q)
+  );
+});
+
+const filteredWealth = computed(() => {
+  const list = liveData.value.wealth;
+  const q = liveSearchQuery.value.trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((item) =>
+    `${item.playerId ?? ''} ${item.nickname} ${item.team} ${item.operator}`
+      .toLowerCase()
+      .includes(q)
+  );
+});
 
 const rankedPeople = computed(() =>
   (data.value?.people ?? []).map((p, index) => ({ ...p, rank: index + 1 }))
 );
 
 const filteredPeople = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
+  const q = publishedSearchQuery.value.trim().toLowerCase();
   if (!q) return rankedPeople.value;
   return rankedPeople.value.filter((p) =>
     `${p.id} ${p.nickname} ${p.team}`.toLowerCase().includes(q)
@@ -38,13 +123,17 @@ const kpis = computed(() => {
   };
 });
 
-async function loadRankings(): Promise<void> {
+async function loadRankings(silent = false): Promise<void> {
+  if (loading.value) return;
   loading.value = true;
-  errorText.value = '';
+  if (!silent) errorText.value = '';
   try {
     data.value = await platformApi.getRankings();
+    errorText.value = '';
   } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '暂时无法读取赛事成绩。';
+    if (!silent || !data.value) {
+      errorText.value = err instanceof Error ? err.message : '暂时无法读取赛事榜单。';
+    }
   } finally {
     loading.value = false;
   }
@@ -52,28 +141,45 @@ async function loadRankings(): Promise<void> {
 
 onMounted(() => {
   void loadRankings();
+  pollTimer = setInterval(() => {
+    void loadRankings(true);
+  }, 30_000);
+});
+
+onUnmounted(() => {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
 });
 </script>
 
 <template>
-  <div class="space-y-[var(--space-2)]">
+  <div class="space-y-[var(--space-2)]" data-testid="contest-results-panel">
+    <!-- 顶部横幅与实时状态 -->
     <section class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]">
       <div class="space-y-1">
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <Award class="size-5 text-accent" />
-          <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">赛事成绩与奖金公示</h2>
+          <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">三角D实时排行榜与赛事成绩</h2>
           <AppBadge
-            :variant="data?.published ? 'accent' : 'neutral'"
-            :label="errorText ? '加载失败' : data?.published ? '已公示' : '尚未公示'"
+            :variant="errorText ? 'neutral' : 'accent'"
+            :label="errorText ? '加载失败' : data?.published ? '终局已公示' : '实时进行中'"
           />
+          <span
+            v-if="liveData.updatedAt"
+            class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]"
+          >
+            更新于 {{ formatUpdatedTime(liveData.updatedAt) }}
+          </span>
         </div>
         <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
-          个人榜、小队榜、奖金折算与非洲之心四项隐藏条件。
+          天骄榜、小队物资榜与富豪榜均实时统计（每榜展示前 20 名）；盲审中轮次待结算后自动入榜。
         </p>
       </div>
-      <AppButton variant="secondary" size="sm" :loading="loading" @click="loadRankings">
+      <AppButton variant="secondary" size="sm" :loading="loading" @click="loadRankings(false)">
         <RefreshCw class="size-4" />
-        <span>刷新成绩</span>
+        <span>刷新榜单</span>
       </AppButton>
     </section>
 
@@ -84,12 +190,218 @@ onMounted(() => {
       {{ errorText }}
     </div>
 
+    <!-- 三角D实时三榜（前 20 名） -->
+    <section
+      v-if="data"
+      class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]"
+      data-testid="live-rankings-section"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div
+          class="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas p-1"
+          role="tablist"
+          aria-label="三角D实时排行榜切换"
+        >
+          <button
+            v-for="tab in liveTabs"
+            :key="tab.key"
+            type="button"
+            role="tab"
+            :aria-selected="activeLiveTab === tab.key"
+            :data-testid="`live-tab-${tab.key}`"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors"
+            :class="activeLiveTab === tab.key ? 'bg-accent text-white font-semibold' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
+            @click="activeLiveTab = tab.key"
+          >
+            <Crown v-if="tab.key === 'prodigy'" class="size-3.5" />
+            <Users v-else-if="tab.key === 'teamSupplies'" class="size-3.5" />
+            <Coins v-else class="size-3.5" />
+            <span>{{ tab.label }}</span>
+            <span class="opacity-80">({{ tab.count }}/20)</span>
+          </button>
+        </div>
+
+        <div class="relative w-full sm:w-64">
+          <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+          <input
+            v-model="liveSearchQuery"
+            type="search"
+            placeholder="搜索前 20 榜内选手 / 队名 / 武将..."
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas pl-9 pr-3 text-[length:var(--text-xs)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        </div>
+      </div>
+
+      <p class="m-0 rounded-[var(--radius-sm)] bg-canvas px-3 py-2 text-[length:var(--text-xs)] text-ink-2">
+        {{ activeLiveMeta.desc }}
+      </p>
+
+      <!-- 1. 天骄榜（所有已结算轮次的单个设计最高分 Top 20） -->
+      <div v-if="activeLiveTab === 'prodigy'" class="overflow-x-auto" data-testid="live-panel-prodigy">
+        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+          <thead>
+            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+              <th class="py-2 pr-3 font-medium">排名</th>
+              <th class="py-2 pr-3 font-medium">场次 / 轮次</th>
+              <th class="py-2 pr-3 font-medium">设计作品</th>
+              <th class="py-2 pr-3 font-medium">设计师</th>
+              <th class="py-2 font-medium text-right">基础总分</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!filteredProdigy.length">
+              <td colspan="5" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+                暂无已结算合格设计上榜。
+              </td>
+            </tr>
+            <tr
+              v-for="item in filteredProdigy"
+              :key="item.code"
+              class="border-b border-line/60 last:border-b-0"
+            >
+              <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+                <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
+              </td>
+              <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
+                第 {{ item.match }} 局 · 第 {{ item.round }} 轮 · {{ item.cell }}
+              </td>
+              <td class="py-2 pr-3 min-w-[200px]">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-semibold text-ink-1">
+                    {{ item.generalName || item.prompt }}
+                  </span>
+                  <AppBadge variant="neutral" :label="item.topicType" />
+                </div>
+                <div v-if="item.title || (item.generalName && item.prompt)" class="mt-0.5 truncate max-w-xs text-[length:var(--text-xs)] text-ink-3">
+                  {{ [item.title, item.generalName ? item.prompt : ''].filter(Boolean).join(' · ') }}
+                </div>
+              </td>
+              <td class="py-2 pr-3">
+                <div class="font-medium text-ink-1">
+                  {{ item.nickname }}
+                  <span v-if="item.playerId" class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                    #{{ item.playerId }}
+                  </span>
+                </div>
+                <div v-if="item.team" class="text-[length:var(--text-xs)] text-ink-3">{{ item.team }}</div>
+              </td>
+              <td class="py-2 text-right whitespace-nowrap">
+                <span class="font-bold font-[family-name:var(--font-mono)] text-accent">
+                  {{ scoreText(item.totalScore) }} 分
+                </span>
+                <div class="text-[11px] text-ink-3">{{ item.judgeCount }} 位评委</div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 2. 小队物资榜（小队局内收获 Top 20） -->
+      <div v-else-if="activeLiveTab === 'teamSupplies'" class="overflow-x-auto" data-testid="live-panel-teamSupplies">
+        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+          <thead>
+            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+              <th class="py-2 pr-3 font-medium">排名</th>
+              <th class="py-2 pr-3 font-medium">场次</th>
+              <th class="py-2 pr-3 font-medium">小队与成员</th>
+              <th class="py-2 pr-3 font-medium">队伍状态</th>
+              <th class="py-2 font-medium text-right">小队局内收获</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!filteredTeamSupplies.length">
+              <td colspan="5" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+                暂无小队物资数据。
+              </td>
+            </tr>
+            <tr
+              v-for="item in filteredTeamSupplies"
+              :key="`${item.match}:${item.teamId}`"
+              class="border-b border-line/60 last:border-b-0"
+            >
+              <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+                <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
+              </td>
+              <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
+                第 {{ item.match }} 局
+              </td>
+              <td class="py-2 pr-3">
+                <div class="font-semibold text-ink-1">{{ item.team }}</div>
+                <div v-if="item.members" class="text-[length:var(--text-xs)] text-ink-3">{{ item.members }}</div>
+              </td>
+              <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
+                <span>{{ item.memberCount }} 人</span>
+                <span class="text-ink-3">
+                  （行动 {{ item.activeCount }} / 撤离 {{ item.withdrawnCount }} / 淘汰 {{ item.eliminatedCount }}）
+                </span>
+              </td>
+              <td class="py-2 text-right whitespace-nowrap font-bold font-[family-name:var(--font-mono)] text-accent">
+                {{ money(item.harvest) }}w
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 3. 富豪榜（个人局内收获 Top 20） -->
+      <div v-else class="overflow-x-auto" data-testid="live-panel-wealth">
+        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+          <thead>
+            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+              <th class="py-2 pr-3 font-medium">排名</th>
+              <th class="py-2 pr-3 font-medium">场次</th>
+              <th class="py-2 pr-3 font-medium">选手</th>
+              <th class="py-2 pr-3 font-medium">小队</th>
+              <th class="py-2 pr-3 font-medium">状态</th>
+              <th class="py-2 font-medium text-right">局内收获</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!filteredWealth.length">
+              <td colspan="6" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+                暂无个人局内收获数据。
+              </td>
+            </tr>
+            <tr
+              v-for="(item, idx) in filteredWealth"
+              :key="`${item.match}:${item.nickname}:${idx}`"
+              class="border-b border-line/60 last:border-b-0"
+            >
+              <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+                <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
+              </td>
+              <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
+                第 {{ item.match }} 局
+              </td>
+              <td class="py-2 pr-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-semibold text-ink-1">{{ item.nickname }}</span>
+                  <span v-if="item.playerId" class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                    #{{ item.playerId }}
+                  </span>
+                  <AppBadge v-if="item.operator" variant="neutral" :label="item.operator" />
+                </div>
+              </td>
+              <td class="py-2 pr-3 text-[length:var(--text-xs)] text-ink-2">{{ item.team || '—' }}</td>
+              <td class="py-2 pr-3">
+                <AppBadge :variant="wealthStatusVariant(item.status)" :label="wealthStatusLabel(item.status)" />
+              </td>
+              <td class="py-2 text-right whitespace-nowrap font-bold font-[family-name:var(--font-mono)] text-accent">
+                {{ money(item.harvest) }}w
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 终局奖金与非洲之心提示 / 公示 -->
     <div
-      v-else-if="data && !data.published"
+      v-if="data && !data.published"
       class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] text-[length:var(--text-sm)] text-ink-2"
       data-testid="results-pending-notice"
     >
-      比赛还在进行中，终局结算并由主办公布后，这里会展示完整榜单、奖金和非洲之心隐藏条件。
+      终局结算并由主办公布后，下方将额外展示完整奖金折算名单、全员带出榜单与非洲之心四项隐藏条件。
     </div>
 
     <template v-else-if="data?.published">
@@ -121,14 +433,14 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- 个人榜 -->
+      <!-- 个人带出与奖金榜 -->
       <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">个人带出与奖金榜</h3>
+          <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">终局个人带出与奖金榜</h3>
           <div class="relative w-full sm:w-64">
             <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
             <input
-              v-model="searchQuery"
+              v-model="publishedSearchQuery"
               type="search"
               placeholder="搜索编号 / 昵称 / 队名..."
               class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas pl-9 pr-3 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
@@ -172,10 +484,10 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- 小队榜 + 非洲之心条件 -->
+      <!-- 小队终局榜 + 非洲之心条件 -->
       <div class="grid gap-[var(--space-2)] lg:grid-cols-2">
         <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
-          <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">小队带出总额榜</h3>
+          <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">终局小队带出总额榜</h3>
           <div class="overflow-x-auto">
             <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
               <thead>

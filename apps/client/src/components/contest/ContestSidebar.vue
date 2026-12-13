@@ -70,7 +70,7 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; su
   { key: 'workstation', label: '赛事工作台', sub: '行动 · 投稿 · 阅卷' },
   { key: 'guide', label: '玩法指南', sub: '规则 · 地图 · 干员' },
   { key: 'teams', label: '报名与队伍', sub: '公示 · 队伍 · 报名' },
-  { key: 'results', label: '赛事成绩', sub: '榜单与奖金' },
+  { key: 'results', label: '赛事成绩', sub: '实时榜 · 奖金' },
 ];
 </script>
 

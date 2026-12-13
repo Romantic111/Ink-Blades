@@ -507,7 +507,7 @@ async function handleExportExcel(): Promise<void> {
   errorText.value = '';
   try {
     const data = await platformApi.getReviewResults();
-    const blob = buildDesignsWorkbook(data.designs);
+    const blob = buildDesignsWorkbook(data.designs, data.judges);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

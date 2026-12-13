@@ -734,11 +734,65 @@ export const rankingTeamSchema = z.object({
   carried: z.number().default(0),
 });
 
+export const liveProdigyItemSchema = z.object({
+  rank: z.number(),
+  code: z.string(),
+  match: z.number(),
+  round: z.number(),
+  cell: z.string(),
+  topicType: z.string(),
+  prompt: z.string(),
+  generalName: z.string().default(''),
+  title: z.string().default(''),
+  playerId: z.union([z.number(), z.string()]).nullable().optional(),
+  nickname: z.string(),
+  team: z.string().default(''),
+  totalScore: z.number().default(0),
+  judgeCount: z.number().default(0),
+});
+export type LiveProdigyItem = z.infer<typeof liveProdigyItemSchema>;
+
+export const liveTeamSupplyItemSchema = z.object({
+  rank: z.number(),
+  match: z.number(),
+  teamId: z.string(),
+  team: z.string(),
+  harvest: z.number().default(0),
+  memberCount: z.number().default(0),
+  activeCount: z.number().default(0),
+  withdrawnCount: z.number().default(0),
+  eliminatedCount: z.number().default(0),
+  members: z.string().nullable().optional().transform((v) => v ?? ''),
+});
+export type LiveTeamSupplyItem = z.infer<typeof liveTeamSupplyItemSchema>;
+
+export const liveWealthItemSchema = z.object({
+  rank: z.number(),
+  match: z.number(),
+  playerId: z.union([z.number(), z.string()]).nullable().optional(),
+  nickname: z.string(),
+  team: z.string().default(''),
+  operator: z.string().default(''),
+  harvest: z.number().default(0),
+  status: z.enum(['active', 'downed', 'withdrawn', 'eliminated']),
+});
+export type LiveWealthItem = z.infer<typeof liveWealthItemSchema>;
+
+export const liveRankingsSchema = z.object({
+  updatedAt: z.number(),
+  limit: z.number().default(20),
+  prodigy: z.array(liveProdigyItemSchema).default([]),
+  teamSupplies: z.array(liveTeamSupplyItemSchema).default([]),
+  wealth: z.array(liveWealthItemSchema).default([]),
+});
+export type LiveRankings = z.infer<typeof liveRankingsSchema>;
+
 export const rankingsResponseSchema = z.object({
   published: z.boolean(),
   people: z.array(rankingPersonSchema).default([]),
   teams: z.array(rankingTeamSchema).default([]),
   heartClues: z.array(z.string()).default([]),
+  live: liveRankingsSchema.optional(),
 });
 export type RankingsResponse = z.infer<typeof rankingsResponseSchema>;
 
@@ -1061,11 +1115,22 @@ export const reviewAppealsResponseSchema = z.object({
   appeals: z.array(adminAppealItemSchema).default([]),
 });
 
+export const reviewDesignScoreSchema = z.object({
+  judge: z.string(),
+  base: z.number().nullable().optional(),
+  spirit: z.number().nullable().optional(),
+  decision: z.string().nullable().optional(),
+  comment: z.string().nullable().optional().transform((v) => v ?? ''),
+});
+
 export const reviewResultsResponseSchema = z.object({
+  judges: z.array(z.string()).default([]),
   designs: z
     .array(
       z.object({
         playerId: z.string(),
+        nickname: z.string().nullable().optional().transform((v) => v ?? ''),
+        operator: z.string().nullable().optional().transform((v) => v ?? ''),
         code: z.string(),
         match: z.number(),
         round: z.number(),
@@ -1080,6 +1145,7 @@ export const reviewResultsResponseSchema = z.object({
         designIdea: z.string().nullable().optional().transform((v) => v ?? ''),
         explanation: z.string().nullable().optional().transform((v) => v ?? ''),
         example: z.string().nullable().optional().transform((v) => v ?? ''),
+        scores: z.array(reviewDesignScoreSchema).default([]),
       })
     )
     .default([]),

@@ -125,14 +125,51 @@ async function reviewApi(request,env,route){
       LEFT JOIN game_round g ON g.id=assignment.round
       LEFT JOIN registration ON registration.token=assignment.player ORDER BY assignment.round DESC,assignment.cell,account.name`),
   };
-  if(route==='results')return {designs:await rows(`
-    SELECT COALESCE(CAST(r.id AS TEXT),p.name) AS playerId,((a.round-1)/30)+1 AS match,((a.round-1)%30)+1 AS round,a.cell,a.code,a.prompt,
-      COALESCE(a.general_name,'') AS generalName,COALESCE(a.hp,'') AS hp,COALESCE(a.title,'') AS title,
-      a.skill,COALESCE(a.faq,'') AS faq,COALESCE(a.design_idea,'') AS designIdea,
-      COALESCE(a.explanation,'') AS explanation,COALESCE(a.example,'') AS example,
-      CASE a.kind WHEN 'switch' THEN '拉闸题' ELSE '格位题' END AS topicType
-    FROM assignment a JOIN account p ON p.token=a.player LEFT JOIN registration r ON r.token=a.player
-    WHERE a.skill IS NOT NULL ORDER BY a.round,a.cell,a.code`)};
+  if(route==='results'){
+    const designs = await rows(`
+      SELECT COALESCE(CAST(r.id AS TEXT),p.name) AS playerId,
+        COALESCE(r.nickname,p.name) AS nickname,
+        COALESCE(r.operator,'') AS operator,
+        ((a.round-1)/30)+1 AS match,((a.round-1)%30)+1 AS round,a.cell,a.code,a.prompt,
+        COALESCE(a.general_name,'') AS generalName,COALESCE(a.hp,'') AS hp,COALESCE(a.title,'') AS title,
+        a.skill,COALESCE(a.faq,'') AS faq,COALESCE(a.design_idea,'') AS designIdea,
+        COALESCE(a.explanation,'') AS explanation,COALESCE(a.example,'') AS example,
+        CASE a.kind WHEN 'switch' THEN '拉闸题' ELSE '格位题' END AS topicType
+      FROM assignment a JOIN account p ON p.token=a.player LEFT JOIN registration r ON r.token=a.player
+      WHERE a.skill IS NOT NULL ORDER BY a.round,a.cell,a.code`);
+    const judgeRows = await rows("SELECT name FROM account WHERE role='judge' ORDER BY name");
+    const scoreRows = await rows(`
+      SELECT s.code, j.name AS judge, s.base, s.spirit, s.decision, COALESCE(s.comment,'') AS comment
+      FROM score s
+      JOIN account j ON j.token=s.judge
+      JOIN assignment a ON a.code=s.code
+      WHERE a.skill IS NOT NULL
+      ORDER BY s.code, j.name`);
+    const judgeSet = new Set(judgeRows.map((j) => j.name));
+    const scoreMap = new Map();
+    for (const row of scoreRows) {
+      judgeSet.add(row.judge);
+      let list = scoreMap.get(row.code);
+      if (!list) {
+        list = [];
+        scoreMap.set(row.code, list);
+      }
+      list.push({
+        judge: row.judge,
+        base: row.base,
+        spirit: row.spirit,
+        decision: row.decision,
+        comment: row.comment,
+      });
+    }
+    return {
+      judges: Array.from(judgeSet),
+      designs: designs.map((item) => ({
+        ...item,
+        scores: scoreMap.get(item.code) ?? [],
+      })),
+    };
+  }
   if(route==='submissionDetails'){
     const code=new URL(request.url).searchParams.get('code');
     if(!code)fail(400,'请选择作品。');

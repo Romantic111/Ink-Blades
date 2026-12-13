@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.42",
+  "uiVersion": "1.0.43",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "6117e7d7444f67ab",
-  "notes": "修复移动端专栏关注按钮，配合新版 Windows 支持多账号登录。",
-  "publishedAt": 1797072632436
+  "hash": "07e33b7497af4d0c",
+  "notes": "新增三角D实时排行榜（天骄榜/小队物资榜/富豪榜前20）及Excel导出评委打分与评语",
+  "publishedAt": 1797161203588
 }

@@ -44,9 +44,98 @@ export async function playerRecords(db,player,phase,round){
     published:Boolean(await one(db,"SELECT 1 FROM game_publication")),
   };
 }
+// 按分值降序列表分配标准并列排名（同分同排名，下一名顺延）
+function assignCompetitionRanks(list, scoreField) {
+  let lastScore = null;
+  let lastRank = 0;
+  return list.map((item, idx) => {
+    const score = Number(item[scoreField] ?? 0);
+    const rank = idx === 0 ? 1 : (score === lastScore ? lastRank : idx + 1);
+    lastScore = score;
+    lastRank = rank;
+    return { ...item, rank };
+  });
+}
+
 export async function rankings(db) {
   const published=Boolean(await one(db,'SELECT 1 FROM game_publication'));
-  if(!published)return {published:false};
+
+  // 实时三榜（天骄榜 / 小队物资榜 / 富豪榜），每榜仅取前 20 名
+  const [prodigyRows, teamSupplyRows, wealthRows] = await Promise.all([
+    // 天骄榜：所有已结算轮次中单个合格设计的基础评审总分最高前 20（严禁包含 review 盲审中轮次）
+    rows(db,`SELECT a.code,
+      ((a.round-1)/30)+1 AS match,
+      ((a.round-1)%30)+1 AS round,
+      a.cell,
+      CASE a.kind WHEN 'switch' THEN '拉闸题' ELSE '格位题' END AS topicType,
+      a.prompt,
+      COALESCE(a.general_name,'') AS generalName,
+      COALESCE(a.title,'') AS title,
+      r.id AS playerId,
+      COALESCE(r.nickname,p.name) AS nickname,
+      COALESCE(gp.team_name,gp.team_id,r.team,'') AS team,
+      ROUND(SUM(COALESCE(s.base,0)),2) AS totalScore,
+      COUNT(s.judge) AS judgeCount
+      FROM assignment a
+      JOIN game_round g ON g.id=a.round
+      JOIN score s ON s.code=a.code
+      JOIN account p ON p.token=a.player
+      LEFT JOIN registration r ON r.token=a.player
+      LEFT JOIN game_player gp ON gp.token=a.player
+      WHERE a.skill IS NOT NULL
+        AND g.phase IN ('settled','finished')
+        AND NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=a.player)
+      GROUP BY a.code
+      HAVING COUNT(s.judge)>0 AND SUM(CASE WHEN s.decision='qualified' THEN 0 ELSE 1 END)=0
+      ORDER BY totalScore DESC, a.round ASC, a.code ASC
+      LIMIT 20`),
+    // 小队物资榜：小队局内实时收获前 20（已撤离/终局取 carried，其余取当前 cash）
+    rows(db,`SELECT p.match_id AS match,
+      p.team_id AS teamId,
+      COALESCE(MAX(p.team_name),p.team_id) AS team,
+      ROUND(SUM(COALESCE(p.carried,p.cash,0)),2) AS harvest,
+      COUNT(*) AS memberCount,
+      SUM(CASE WHEN p.withdrawn_round IS NULL AND p.eliminated_round IS NULL THEN 1 ELSE 0 END) AS activeCount,
+      SUM(CASE WHEN p.withdrawn_round IS NOT NULL THEN 1 ELSE 0 END) AS withdrawnCount,
+      SUM(CASE WHEN p.eliminated_round IS NOT NULL THEN 1 ELSE 0 END) AS eliminatedCount,
+      GROUP_CONCAT(COALESCE(r.nickname,a.name),'、') AS members
+      FROM game_player p
+      JOIN account a ON a.token=p.token
+      LEFT JOIN registration r ON r.token=p.token
+      WHERE NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)
+      GROUP BY p.match_id, p.team_id
+      ORDER BY harvest DESC, p.match_id ASC, p.team_id ASC
+      LIMIT 20`),
+    // 富豪榜：个人局内实时收获前 20
+    rows(db,`SELECT p.match_id AS match,
+      r.id AS playerId,
+      COALESCE(r.nickname,a.name) AS nickname,
+      COALESCE(p.team_name,p.team_id,r.team,'') AS team,
+      COALESCE(r.operator,'') AS operator,
+      ROUND(COALESCE(p.carried,p.cash,0),2) AS harvest,
+      CASE
+        WHEN p.withdrawn_round IS NOT NULL THEN 'withdrawn'
+        WHEN p.eliminated_round IS NOT NULL THEN 'eliminated'
+        WHEN p.down_round IS NOT NULL THEN 'downed'
+        ELSE 'active'
+      END AS status
+      FROM game_player p
+      JOIN account a ON a.token=p.token
+      LEFT JOIN registration r ON r.token=p.token
+      WHERE NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)
+      ORDER BY harvest DESC, COALESCE(r.id,999999999) ASC, a.name ASC
+      LIMIT 20`),
+  ]);
+
+  const live = {
+    updatedAt: Date.now(),
+    limit: 20,
+    prodigy: assignCompetitionRanks(prodigyRows, 'totalScore'),
+    teamSupplies: assignCompetitionRanks(teamSupplyRows, 'harvest'),
+    wealth: assignCompetitionRanks(wealthRows, 'harvest'),
+  };
+
+  if(!published)return {published:false,live};
   const people=await rows(db,`SELECT p.match_id AS match,COALESCE(p.team_name,p.team_id) AS team,r.id,r.nickname,
     COALESCE(p.carried,0) AS carried,ROUND(COALESCE(p.carried,0)/100,2) AS prize
     FROM game_player p JOIN registration r ON r.token=p.token
@@ -54,7 +143,7 @@ export async function rankings(db) {
   const teams=await rows(db,`SELECT match_id AS match,COALESCE(MAX(team_name),team_id) AS team,ROUND(SUM(COALESCE(carried,0)),2) AS carried
     FROM game_player p WHERE NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)
     GROUP BY match_id,team_id ORDER BY carried DESC,team`);
-  return {published,people,teams};
+  return {published,people,teams,live};
 }
 export async function competitionApi(db,route,token,data={}){
   if(route==='gameAppeals')return {appeals:await rows(db,`SELECT a.id,a.match_id AS match,a.round,a.kind,a.body,a.reply,a.accepted,r.id AS playerId

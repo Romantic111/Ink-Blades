@@ -347,7 +347,16 @@ assert.equal((await status('helper')).appeals.length,1);
 const appeal=(await request(review+'gameAppeals',{cookie:organizer})).json.appeals[0];
 await request(review+'gameResolveAppeal',{cookie:organizer,data:{id:appeal.id,accepted:false,body:'已核对评分。'}});
 assert.equal((await status('helper')).appeals[0].reply,'已核对评分。');
-assert.equal((await request('/api/rankings')).json.published,false);
+const preRanking=(await request('/api/rankings')).json;
+assert.equal(preRanking.published,false);
+assert.equal(preRanking.live.limit,20);
+assert(preRanking.live.prodigy.length>0&&preRanking.live.prodigy.length<=20);
+assert(preRanking.live.teamSupplies.length>0&&preRanking.live.teamSupplies.length<=20);
+assert(preRanking.live.wealth.length>0&&preRanking.live.wealth.length<=20);
+assert.equal(preRanking.live.prodigy[0].totalScore,7);
+assert.equal(preRanking.live.prodigy[0].rank,1);
+assert(preRanking.live.teamSupplies[0].harvest>=preRanking.live.teamSupplies.at(-1).harvest);
+assert(preRanking.live.wealth[0].harvest>=preRanking.live.wealth.at(-1).harvest);
 await request(review+'gamePublish',{cookie:organizer,data:{},status:409});
 
 db.exec("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(3,0,'move',2,1,2)");
@@ -371,9 +380,14 @@ for(const name of ['helper','w']){
 }
 await adminAction('lock',3);
 for(const {code} of db.prepare('SELECT code FROM assignment WHERE round=3 AND skill IS NOT NULL').all()){
-  await request(review+'score',{cookie:b,data:{code,decision:'qualified',base:6,spirit:0,comment:''}});
+  await request(review+'score',{cookie:b,data:{code,decision:'qualified',base:6,spirit:0,comment:'结构紧凑，节奏明快'}});
 }
+assert.equal((await request('/api/rankings')).json.live.prodigy.some(item=>item.round===3),false,'盲审中的第 3 轮不得提前泄露到天骄榜');
 await adminAction('gameSettle',3);
+assert.equal((await request('/api/rankings')).json.live.prodigy.some(item=>item.round===3),true,'第 3 轮结算后应立即计入天骄榜');
+const exportedResults=(await request(review+'results',{cookie:organizer})).json;
+assert(exportedResults.judges.includes('评委B'));
+assert(exportedResults.designs.some(item=>item.scores.some(s=>s.judge==='评委B'&&s.base===6&&s.comment==='结构紧凑，节奏明快')));
 assert.equal((await status('u')).opens,6);
 assert.equal((await status('u')).canExit,false);
 db.exec("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(6,0,'settled',2,1,2)");
@@ -414,7 +428,7 @@ assert.equal((await status('med')).phase,'finished');
 db.exec("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(60,0,'finished',2,2,2)");
 await request(review+'gamePublish',{cookie:organizer,data:{}});
 const ranking=(await request('/api/rankings')).json;
-assert(ranking.published&&ranking.heartClues.length===4);
+assert(ranking.published&&ranking.heartClues.length===4&&ranking.live&&ranking.live.prodigy.length<=20);
 assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314)/2);
 await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'评分',body:'已结束。'},status:409});
 

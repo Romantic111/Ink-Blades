@@ -242,7 +242,7 @@ onUnmounted(() => {
           <thead>
             <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
               <th class="py-2 pr-3 font-medium">排名</th>
-              <th class="py-2 pr-3 font-medium">场次 / 轮次</th>
+              <th class="py-2 pr-3 font-medium">轮次 / 格位</th>
               <th class="py-2 pr-3 font-medium">设计作品</th>
               <th class="py-2 pr-3 font-medium">设计师</th>
               <th class="py-2 font-medium text-right">基础总分</th>
@@ -263,7 +263,7 @@ onUnmounted(() => {
                 <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
               </td>
               <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
-                第 {{ item.match }} 局 · 第 {{ item.round }} 轮 · {{ item.cell }}
+                第 {{ item.round }} 轮 · {{ item.cell }}
               </td>
               <td class="py-2 pr-3 min-w-[200px]">
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -302,7 +302,6 @@ onUnmounted(() => {
           <thead>
             <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
               <th class="py-2 pr-3 font-medium">排名</th>
-              <th class="py-2 pr-3 font-medium">场次</th>
               <th class="py-2 pr-3 font-medium">小队与成员</th>
               <th class="py-2 pr-3 font-medium">队伍状态</th>
               <th class="py-2 font-medium text-right">小队局内收获</th>
@@ -310,7 +309,7 @@ onUnmounted(() => {
           </thead>
           <tbody>
             <tr v-if="!filteredTeamSupplies.length">
-              <td colspan="5" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+              <td colspan="4" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
                 暂无小队物资数据。
               </td>
             </tr>
@@ -321,9 +320,6 @@ onUnmounted(() => {
             >
               <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
                 <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
-              </td>
-              <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
-                第 {{ item.match }} 局
               </td>
               <td class="py-2 pr-3">
                 <div class="font-semibold text-ink-1">{{ item.team }}</div>
@@ -349,7 +345,6 @@ onUnmounted(() => {
           <thead>
             <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
               <th class="py-2 pr-3 font-medium">排名</th>
-              <th class="py-2 pr-3 font-medium">场次</th>
               <th class="py-2 pr-3 font-medium">选手</th>
               <th class="py-2 pr-3 font-medium">小队</th>
               <th class="py-2 pr-3 font-medium">状态</th>
@@ -358,7 +353,7 @@ onUnmounted(() => {
           </thead>
           <tbody>
             <tr v-if="!filteredWealth.length">
-              <td colspan="6" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+              <td colspan="5" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
                 暂无个人局内收获数据。
               </td>
             </tr>
@@ -369,9 +364,6 @@ onUnmounted(() => {
             >
               <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
                 <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
-              </td>
-              <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
-                第 {{ item.match }} 局
               </td>
               <td class="py-2 pr-3">
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -453,7 +445,6 @@ onUnmounted(() => {
             <thead>
               <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
                 <th class="py-2 pr-3 font-medium">排名</th>
-                <th class="py-2 pr-3 font-medium">场次</th>
                 <th class="py-2 pr-3 font-medium">编号</th>
                 <th class="py-2 pr-3 font-medium">昵称</th>
                 <th class="py-2 pr-3 font-medium">队伍</th>
@@ -463,7 +454,7 @@ onUnmounted(() => {
             </thead>
             <tbody>
               <tr v-if="!filteredPeople.length">
-                <td colspan="7" class="py-4 text-center text-ink-3">没有匹配的选手记录。</td>
+                <td colspan="6" class="py-4 text-center text-ink-3">没有匹配的选手记录。</td>
               </tr>
               <tr v-for="person in filteredPeople" :key="person.id" class="border-b border-line/60 last:border-b-0">
                 <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
@@ -472,7 +463,6 @@ onUnmounted(() => {
                     :label="`#${person.rank}`"
                   />
                 </td>
-                <td class="py-2 pr-3 text-ink-2">第 {{ person.match }} 局</td>
                 <td class="py-2 pr-3 text-ink-3 font-[family-name:var(--font-mono)]">#{{ person.id }}</td>
                 <td class="py-2 pr-3 font-semibold text-ink-1">{{ person.nickname }}</td>
                 <td class="py-2 pr-3 text-ink-2">{{ person.team }}</td>
@@ -493,7 +483,6 @@ onUnmounted(() => {
               <thead>
                 <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
                   <th class="py-2 pr-3 font-medium">排名</th>
-                  <th class="py-2 pr-3 font-medium">场次</th>
                   <th class="py-2 pr-3 font-medium">小队</th>
                   <th class="py-2 font-medium">带出总额</th>
                 </tr>
@@ -503,7 +492,6 @@ onUnmounted(() => {
                   <td class="py-2 pr-3">
                     <AppBadge :variant="idx < 3 ? 'accent' : 'neutral'" :label="`#${idx + 1}`" />
                   </td>
-                  <td class="py-2 pr-3 text-ink-2">第 {{ team.match }} 局</td>
                   <td class="py-2 pr-3 font-semibold text-ink-1">{{ team.team }}</td>
                   <td class="py-2 font-semibold font-[family-name:var(--font-mono)] text-accent">{{ money(team.carried) }}w</td>
                 </tr>

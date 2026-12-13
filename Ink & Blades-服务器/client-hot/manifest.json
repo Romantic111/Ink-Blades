@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.43",
+  "uiVersion": "1.0.44",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "07e33b7497af4d0c",
-  "notes": "新增三角D实时排行榜（天骄榜/小队物资榜/富豪榜前20）及Excel导出评委打分与评语",
-  "publishedAt": 1797161203588
+  "hash": "95ef0e4f00273cab",
+  "notes": "榜单隐藏对局/场次列展示",
+  "publishedAt": 1797161664631
 }

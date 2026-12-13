@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.44",
+  "uiVersion": "1.0.45",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "95ef0e4f00273cab",
-  "notes": "榜单隐藏对局/场次列展示",
-  "publishedAt": 1797161664631
+  "hash": "1fa41e4fde43c2f9",
+  "notes": "天骄榜隐藏格位展示",
+  "publishedAt": 1797161855470
 }

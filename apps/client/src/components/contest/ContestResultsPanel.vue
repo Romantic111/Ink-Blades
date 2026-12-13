@@ -72,7 +72,7 @@ const filteredProdigy = computed(() => {
   const q = liveSearchQuery.value.trim().toLowerCase();
   if (!q) return list;
   return list.filter((item) =>
-    `${item.generalName} ${item.title} ${item.prompt} ${item.nickname} ${item.team} ${item.cell} ${item.code}`
+    `${item.generalName} ${item.title} ${item.prompt} ${item.nickname} ${item.team} ${item.code}`
       .toLowerCase()
       .includes(q)
   );
@@ -242,7 +242,7 @@ onUnmounted(() => {
           <thead>
             <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
               <th class="py-2 pr-3 font-medium">排名</th>
-              <th class="py-2 pr-3 font-medium">轮次 / 格位</th>
+              <th class="py-2 pr-3 font-medium">轮次</th>
               <th class="py-2 pr-3 font-medium">设计作品</th>
               <th class="py-2 pr-3 font-medium">设计师</th>
               <th class="py-2 font-medium text-right">基础总分</th>
@@ -263,7 +263,7 @@ onUnmounted(() => {
                 <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
               </td>
               <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
-                第 {{ item.round }} 轮 · {{ item.cell }}
+                第 {{ item.round }} 轮
               </td>
               <td class="py-2 pr-3 min-w-[200px]">
                 <div class="flex flex-wrap items-center gap-1.5">

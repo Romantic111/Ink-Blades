@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.47",
+  "uiVersion": "1.0.48",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "a1e6a29f38140c33",
-  "notes": "三角D取消复核与等待，评委打分完成后自动结算，保留成绩公示",
-  "publishedAt": 1797247649091
+  "hash": "5ff789d1dc71eb33",
+  "notes": "貂蝉分场景人设与作息、设计师名片、赛事管理工具、观战回放与自定义设计赛",
+  "publishedAt": 1797251426219
 }

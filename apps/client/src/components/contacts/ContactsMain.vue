@@ -19,6 +19,7 @@ import {
 import { platformApi } from '@/api/client';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
+import ProfileShowcase from '@/components/me/ProfileShowcase.vue';
 import ProfileArchiveWorks from '@/components/me/ProfileArchiveWorks.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
@@ -296,6 +297,7 @@ onMounted(() => {
                 </section>
               </section>
 
+          <ProfileShowcase v-if="store.selectedProfile.uid" :key="store.selectedProfile.uid" :uid="store.selectedProfile.uid" />
           <ProfileArchiveWorks :works="store.selectedProfile.archiveWorks" />
 
           <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">

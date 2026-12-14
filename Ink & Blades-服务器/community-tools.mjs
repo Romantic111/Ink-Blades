@@ -1,0 +1,253 @@
+import { callDeepSeek } from './ai-bot.mjs';
+
+const query=(db,q,...args)=>db.prepare(q).bind(...args);
+const all=(...args)=>query(...args).all().results;
+const one=(...args)=>query(...args).first();
+const run=(...args)=>query(...args).run().meta;
+function check(ok,message,status=400){if(!ok)throw Object.assign(new Error(message),{status});}
+function clean(x,max,required=false){
+  check(typeof x==='string'&&x.length<=max&&(!required||x.trim()),'请检查内容和长度');
+  return x.trim();
+}
+export function audit(db,actor,event,round,detail){
+  run(db,'INSERT INTO contest_audit(actor,event,round,detail,created) VALUES(?,?,?,?,?)',actor,event,round??null,JSON.stringify(detail),Date.now());
+}
+export function controls(db,code){
+  return {
+    ...(typeof code==='string'?{
+      稿件:one(db,'SELECT extra_edits,confirmed,EXISTS(SELECT 1 FROM game_heart_entry h WHERE h.code=a.code) heart FROM assignment a WHERE a.code=?',code),
+      评分:all(db,'SELECT j.name,s.base,s.spirit,s.decision FROM score s JOIN account j ON j.token=s.judge WHERE s.code=? ORDER BY j.name',code)
+    }:{}),
+    比赛:all(db,'SELECT id,phase,deadline FROM game_round ORDER BY id'),
+    投稿:all(db,'SELECT round,deadline,forfeit_incomplete FROM submission_deadline ORDER BY round'),
+    报酬:one(db,'SELECT minimum,maximum FROM action_reward_setting')??null,
+    题数:one(db,'SELECT count(*) n FROM question_bank').n,
+    已公布:!!one(db,'SELECT 1 FROM game_publication')
+  };
+}
+export function changes(before,after){
+  const diff={};
+  for(const [key,v] of Object.entries(after)){
+    const old=before[key];
+    if(JSON.stringify(v)===JSON.stringify(old))continue;
+    if(Array.isArray(v)&&Array.isArray(old)){
+      const prior=new Set(old.map(x=>JSON.stringify(x))),next=new Set(v.map(x=>JSON.stringify(x)));
+      diff[key]=[old.filter(x=>!next.has(JSON.stringify(x))),v.filter(x=>!prior.has(JSON.stringify(x)))];
+    }else diff[key]=[old,v];
+  }
+  return diff;
+}
+// 只快照本场受结算影响的数据。跨场奖励、后续行动、余额变更都会阻止回滚。
+const localTables=['material_award','game_heart_candidate','game_combat','game_cell_result','game_knockdown','game_cash_log','game_rescue','game_drop_request'];
+export function snapshot(db,id,match){
+  const state={
+    players:all(db,'SELECT token,cell,cash,carried,down_round,eliminated_round,withdrawn_round FROM game_player WHERE match_id=? ORDER BY token',match),
+    switches:all(db,'SELECT * FROM switch_pull WHERE match_id=? ORDER BY cell',match),
+    heart:all(db,'SELECT * FROM game_heart_winner'),
+    paid:all(db,'SELECT * FROM game_heart_paid'),
+    bounty:all(db,'SELECT * FROM game_bounty WHERE match_id=? ORDER BY team_id',match),
+    drop:all(db,'SELECT * FROM game_drop_winner WHERE match_id=?',match),
+    scores:all(db,'SELECT s.code,s.judge,s.base,s.spirit,s.decision FROM score s JOIN assignment a ON a.code=s.code WHERE a.round=? ORDER BY s.code,s.judge',id)
+  };
+  for(const table of localTables)state[table]=all(db,'SELECT * FROM '+table+' WHERE round=? ORDER BY rowid',id);
+  return JSON.stringify(state);
+}
+export function recordSettlement(db,id,match,before){
+  run(db,'INSERT INTO settlement_history(round,before_state,after_state,created) VALUES(?,?,?,?)',id,before,snapshot(db,id,match),Date.now());
+  audit(db,'系统','结算',id,{阶段:['阅卷','已结算']});
+}
+function rollback(db,id,match){
+  const h=one(db,'SELECT * FROM settlement_history WHERE round=?',id);
+  check(h&&one(db,"SELECT 1 FROM game_round WHERE id=? AND phase='settled'",id),'仅可回滚更新后已有快照的已结算轮次',409);
+  check(h.after_state===snapshot(db,id,match),'发生了后续操作或跨场奖励，已阻止覆盖',409);
+  const next=one(db,'SELECT * FROM game_round WHERE match_id=? AND id>? ORDER BY id DESC LIMIT 1',match,id);
+  if(next){
+    check(next.id===id+1&&next.phase==='move'&&!['game_move','assignment','action_record','submission_deadline','game_round_automation'].some(t=>one(db,'SELECT 1 FROM '+t+' WHERE round=?',next.id))&&!one(db,'SELECT 1 FROM review_round WHERE id=?',next.id),'下一轮已有操作，无法回滚',409);
+    run(db,'DELETE FROM game_round WHERE id=?',next.id);
+  }
+  const state=JSON.parse(h.before_state);
+  for(const p of state.players)run(db,'UPDATE game_player SET cash=?,carried=?,down_round=?,eliminated_round=?,withdrawn_round=? WHERE token=?',p.cash,p.carried,p.down_round,p.eliminated_round,p.withdrawn_round,p.token);
+  run(db,'DELETE FROM game_bounty WHERE match_id=?',match);
+  for(const row of state.bounty)run(db,'INSERT INTO game_bounty(match_id,team_id) VALUES(?,?)',match,row.team_id);
+  for(const t of [...localTables,'switch_pull']){
+    const pulls=t==='switch_pull';
+    run(db,'DELETE FROM '+t+' WHERE '+(pulls?'match_id':'round')+'=?',pulls?match:id);
+    for(const row of pulls?state.switches:state[t]){
+      const cols=Object.keys(row);
+      run(db,'INSERT INTO '+t+'('+cols.join(',')+') VALUES('+cols.map(()=>'?').join(',')+')',...Object.values(row));
+    }
+  }
+  run(db,'DELETE FROM game_recon WHERE round=?',id);
+  run(db,'UPDATE platform_user SET xp=xp-50 WHERE COALESCE(legacy_token,id) IN(SELECT player FROM action_record WHERE round=? AND acted=1)',id);
+  run(db,"UPDATE game_round SET phase='review' WHERE id=?",id);
+  run(db,'DELETE FROM game_round_automation WHERE round=?',id);
+  run(db,'DELETE FROM settlement_history WHERE round=?',id);
+}
+function replay(db,id){
+  return all(db,`SELECT COALESCE(r.nickname,u.name) name,COALESCE(p.team_name,p.team_id) team,a.cell,
+    COALESCE((SELECT cell FROM action_record b WHERE b.player=a.player AND b.round=a.round-1),'') previous,
+    COALESCE((SELECT ROUND(SUM(delta),2) FROM game_cash_log l WHERE l.player=a.player AND l.round=a.round),0) income,
+    EXISTS(SELECT 1 FROM game_cell_result c WHERE c.round=a.round AND c.cell=a.cell) combat,
+    (SELECT COUNT(*) FROM game_knockdown k WHERE k.attacker=a.player AND k.round=a.round) hits,
+    p.eliminated_round=a.round eliminated,p.withdrawn_round=a.round withdrawn
+    FROM action_record a JOIN game_player p ON p.token=a.player JOIN account u ON u.token=p.token
+    LEFT JOIN registration r ON r.token=p.token WHERE a.round=? ORDER BY team,name`,id);
+}
+function profile(db,user,b){
+  const target=one(db,'SELECT id,COALESCE(legacy_token,id) token FROM platform_user WHERE uid=?',b.uid);
+  check(target,'用户不存在',404);
+  const own=user.id===target.id;
+  const posts=own?all(db,"SELECT id,substr(body,1,36) body FROM feed_post WHERE author=? AND scope='blog' ORDER BY id DESC",target.id):[];
+  const medals=all(db,'SELECT id,label FROM user_medal WHERE user_id=? ORDER BY id DESC',target.id);
+  if(b.op==='decorate'){
+    check(own,'只能编辑自己',403);
+    check(['朱砂','青竹','玄墨','琥珀'].includes(b.theme)&&Array.isArray(b.medals)&&b.medals.length<=3&&b.medals.every(id=>medals.some(m=>m.id===id))&&(!b.pinned||posts.some(p=>p.id===b.pinned)),'请重新选择展示内容');
+    run(db,'INSERT OR REPLACE INTO profile_showcase VALUES(?,?,?,?,?,?,?)',target.id,b.theme,clean(b.tags,60),clean(b.motto,100),b.pinned||null,JSON.stringify([...new Set(b.medals)]),clean(b.memory,160));
+  }
+  const s=one(db,'SELECT * FROM profile_showcase WHERE user_id=?',target.id);
+  const stats=one(db,`SELECT COUNT(*) works,ROUND(MAX(base),2) best FROM
+   (SELECT SUM(s.base) base FROM assignment a JOIN score s ON s.code=a.code JOIN game_round g ON a.round=g.id
+   WHERE a.player=? AND g.phase IN ('settled','finished') AND a.skill IS NOT NULL GROUP BY a.code HAVING MIN(s.decision='qualified')=1)`,target.token);
+  return {theme:s?.theme||'朱砂',motto:s?.motto||'',tags:s?.tags||'',badges:medals.filter(m=>JSON.parse(s?.medals||'[]').includes(m.id)),
+    featured:one(db,"SELECT id,substr(body,1,1200) body FROM feed_post WHERE id=? AND author=? AND scope='blog'",s?.pinned??null,target.id),
+    stats:{...stats,posts:one(db,"SELECT COUNT(*) n FROM feed_post WHERE author=? AND scope='blog'",target.id).n,
+    fans:one(db,'SELECT COUNT(*) n FROM platform_follow WHERE followee=?',target.id).n,
+    likes:one(db,"SELECT COUNT(*) n FROM feed_like l JOIN feed_post p ON p.id=l.post_id WHERE p.author=? AND p.scope='blog'",target.id).n},
+    ...(own?{memory:s?.memory||'',posts,medals}:{})};
+}
+
+function events(db,user,b){
+  const admin=user.role==='admin',judge=user.role==='judge',now=Date.now();
+  if(b.op==='create'){
+    check(admin,'仅主办可创建',403);
+    check(Number.isSafeInteger(b.deadline)&&b.deadline>now&&b.deadline<now+366*86400000&&Number.isInteger(b.max)&&b.max>0&&b.max<=1000,'截止时间或满分无效');
+    const id=run(db,'INSERT INTO custom_event(title,rules,deadline,max_score) VALUES(?,?,?,?)',clean(b.title,60,true),clean(b.rules,3000,true),b.deadline,b.max).lastInsertRowid;
+    audit(db,user.nickname,'创建赛事',null,{编号:id,标题:b.title,满分:b.max,截止:b.deadline});
+  }
+  const list=all(db,'SELECT *, (SELECT COUNT(*) FROM custom_entry WHERE event=e.id) entries FROM custom_event e ORDER BY id DESC');
+  const event=list.find(e=>e.id===b.event)??list[0];
+  if(!event)return {list,admin,judge};
+  const id=event.id;
+  if(['enter','grade','release'].includes(b.op))check(b.event===id&&!event.published,'赛事已结束或不存在',409);
+  if(b.op==='enter'){
+    check(!judge&&!admin&&now<event.deadline,'当前不可投稿',403);
+    run(db,'INSERT INTO custom_entry(event,author,body) VALUES(?,?,?) ON CONFLICT(event,author) DO UPDATE SET body=excluded.body',id,user.id,clean(b.body,6000,true));
+  }
+  if(b.op==='grade'){
+    check(judge&&now>=event.deadline,'尚未开放阅卷或无权限',403);
+    check(Number.isFinite(b.points)&&b.points>=0&&b.points<=event.max_score&&one(db,'SELECT 1 FROM custom_entry WHERE id=? AND event=? AND author<>?',b.entry,id,user.id),'评分或作品无效');
+    run(db,'INSERT OR REPLACE INTO custom_grade VALUES(?,?,?,?)',b.entry,user.id,b.points,clean(b.comment,1200));
+  }
+  const scores=all(db,`SELECT e.id,e.body,u.nickname,ROUND(AVG(g.points),2) score,COUNT(g.entry) count
+    FROM custom_entry e JOIN platform_user u ON u.id=e.author LEFT JOIN custom_grade g ON g.entry=e.id
+    WHERE e.event=? GROUP BY e.id ORDER BY score DESC,e.id`,id);
+  if(b.op==='release'){
+    check(admin&&now>=event.deadline,'不能公布',403);
+    check(scores.length&&scores.every(s=>s.count),'仍有作品未评分或无人参赛');
+    run(db,'UPDATE custom_event SET published=1 WHERE id=?',id);
+    event.published=1;
+    audit(db,user.nickname,'发布赛事成绩',null,{编号:id,作品:scores.length});
+  }
+  const mine=one(db,'SELECT body FROM custom_entry WHERE author=? AND event=?',user.id,id);
+  const blind=judge&&now>=event.deadline&&!event.published;
+  const entries=blind?all(db,'SELECT e.id,e.body,g.points,g.comment FROM custom_entry e LEFT JOIN custom_grade g ON e.id=g.entry AND g.judge=? WHERE e.event=? ORDER BY e.id',user.id,id)
+    :event.published||admin?scores.map(e=>({...e,reviews:all(db,'SELECT points,comment FROM custom_grade WHERE entry=?',e.id)})):[];
+  return {list,event,admin,judge,entries,mine:mine?.body||'',open:now<event.deadline};
+}
+function manage(db,user,b){
+  const round=one(db,'SELECT * FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1',b.match);
+  const autoReport=!!one(db,'SELECT 1 FROM report_config');
+  const logs=()=>all(db,'SELECT * FROM contest_audit ORDER BY id DESC LIMIT 60');
+  if(b.op==='autoReport'){
+    check(typeof b.enable==='boolean','请选择开关');
+    if(b.enable){
+      check(process.env.DEEPSEEK_API_KEY,'未配置 DeepSeek，仍可查看数据战报');
+      run(db,'INSERT OR IGNORE INTO report_config VALUES(1,?)',Date.now());
+    }else run(db,'DELETE FROM report_config');
+    audit(db,user.nickname,'自动战报',null,{状态:[autoReport,b.enable]});
+    return manage(db,user,{op:'manage',match:b.match});
+  }
+  if(!round){check(b.op==='manage','未开赛');return {logs:logs(),autoReport};}
+  const id=round.id,match=round.match_id;
+  const last=one(db,`SELECT g.id FROM game_round g JOIN settlement_history h ON g.id=h.round
+    WHERE g.match_id=? AND phase='settled' ORDER BY g.id DESC LIMIT 1`,match)?.id;
+  const players=()=>all(db,`SELECT r.id uid,r.nickname,p.cash,COALESCE(p.team_name,p.team_id) team
+    FROM game_player p JOIN registration r ON p.token=r.token WHERE p.match_id=? AND p.withdrawn_round IS NULL AND p.eliminated_round IS NULL ORDER BY r.id`,match);
+  const pending=()=>all(db,`SELECT DISTINCT u.id,r.nickname FROM assignment a JOIN game_player p ON p.token=a.player
+    JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=p.token JOIN registration r ON r.token=p.token
+    WHERE a.round=? AND (a.skill IS NULL OR a.confirmed=0) AND p.withdrawn_round IS NULL AND p.eliminated_round IS NULL`,id);
+  if(b.op!=='manage'){
+    check(id===b.round&&round.phase!=='finished'&&!one(db,'SELECT 1 FROM game_publication'),'轮次已变化或赛事结束，请刷新',409);
+    if(b.op==='adjust'){
+      const p=players().find(p=>p.uid===b.uid);
+      check(p&&p.cash===b.balance,'选手或余额已变化，请刷新',409);
+      const delta=b.delta,reason=clean(b.reason,100,true);
+      check(Number.isFinite(delta)&&delta!==0&&Math.abs(delta)<=1000000&&Math.abs(delta*100-Math.round(delta*100))<1e-6&&p.cash+delta>=0,'金额无效或余额不足');
+      run(db,'INSERT INTO game_cash_context VALUES(1,?,?)',id,'主办调整 · '+reason);
+      run(db,'UPDATE game_player SET cash=ROUND(cash+?,2) WHERE match_id=? AND token=(SELECT token FROM registration WHERE id=?)',delta,match,b.uid);
+      run(db,'DELETE FROM game_cash_context WHERE id=1');
+      audit(db,user.nickname,'资金调整',id,{选手:p.nickname,报名号:b.uid,余额:[p.cash,Number((p.cash+delta).toFixed(2))],原因:reason});
+    }else if(b.op==='remind'){
+      check(round.phase==='submission','当前未开放投稿');
+      const people=pending(),now=Date.now();
+      check(people.length&&now-(one(db,'SELECT sent FROM contest_reminder WHERE round=?',id)?.sent||0)>=600000,'无人待交或距上次提醒不足 10 分钟',409);
+      for(const p of people)run(db,`INSERT INTO system_notification(recipient_id,kind,title,snippet,link_tab,created_at)
+        VALUES(?,'contest','三角D · 投稿提醒',?,'contest',?)`,p.id,'第'+match+'局第'+((id-1)%30+1)+'轮还有未确认的作品，请到赛事工作台提交。',now);
+      run(db,'INSERT OR REPLACE INTO contest_reminder VALUES(?,?)',id,now);
+      audit(db,user.nickname,'催稿',id,{通知人数:people.length});
+    }else if(b.op==='rollback'){
+      check(last&&b.target===last,'没有可用快照',409);
+      rollback(db,last,match);
+      audit(db,user.nickname,'回滚结算',last,{阶段:['已结算','阅卷'],原因:clean(b.reason,100,true)});
+      return manage(db,user,{op:'manage',match});
+    }else check(false,'无效操作');
+  }
+  const judges=all(db,`SELECT j.name,COUNT(a.code) total,COUNT(s.code) done FROM account j
+    LEFT JOIN assignment a ON a.round=? AND a.skill IS NOT NULL AND a.confirmed=1
+    LEFT JOIN score s ON s.code=a.code AND s.judge=j.token WHERE j.role='judge' GROUP BY j.token ORDER BY j.name`,id);
+  return {autoReport,round:id,phase:round.phase,last,players:players(),judges,pending:round.phase==='submission'?pending().map(p=>p.nickname):[],logs:logs()};
+}
+const generating=new Set();
+// 只处理开启后新结算的数据，失败后由主办手动重试，避免循环调用模型。
+export async function processReports(db){
+  if(!process.env.DEEPSEEK_API_KEY||generating.size)return;
+  const h=one(db,`SELECT h.round FROM settlement_history h JOIN report_config c ON h.created>=c.enabled_since
+    JOIN game_round g ON g.id=h.round WHERE h.report IS NULL AND g.phase IN ('settled','finished')
+    AND NOT EXISTS(SELECT 1 FROM report_attempt a WHERE a.round=h.round)
+    ORDER BY h.created LIMIT 1`);
+  if(!h||!run(db,'INSERT OR IGNORE INTO report_attempt VALUES(?)',h.round).changes)return;
+  await toolbox(db,{role:'admin',nickname:'系统'},{op:'report',round:h.round});
+}
+export async function toolbox(db,user,b){
+  check(user,'请先登录',401);
+  check(typeof b.op==='string','无效操作');
+  if(['profile','decorate'].includes(b.op))return profile(db,user,b);
+  if(['events','create','enter','grade','release'].includes(b.op))return db.transaction(()=>events(db,user,b));
+  if(b.op==='watch'||b.op==='report'){
+    const rounds=all(db,`SELECT g.id,g.match_id AS match,((g.id-1)%30)+1 stage,h.report,h.created FROM game_round g
+      LEFT JOIN settlement_history h ON h.round=g.id WHERE g.phase IN ('settled','finished') ORDER BY h.created DESC,g.id DESC`);
+    const row=rounds.find(x=>x.id===b.round)||rounds[0];
+    const players=row?replay(db,row.id):[];
+    const teamNumbers=new Map();
+    for(const p of players)if(!teamNumbers.has(p.team))teamNumbers.set(p.team,teamNumbers.size+1);
+    if(b.op==='report'){
+      check(user.role==='admin'&&row&&row.id===b.round&&row.created,'仅主办可为新版结算轮次生成战报',403);
+      const id=row.id,apiKey=process.env.DEEPSEEK_API_KEY;
+      check(apiKey,'未配置 DeepSeek，仍可查看数据战报');
+      check(players.length,'没有可播报的行动记录');
+      check(!generating.has(id)&&!row.report,'战报已生成或生成中',409);
+      generating.add(id);
+      try{
+        const result=await callDeepSeek([{role:'system',content:'根据匿名赛况写一段150字内的中文赛事战报。只陈述数据中出现的移动、击倒、淘汰和净收益，编号用选手1等，不推测因果。'},
+          {role:'user',content:JSON.stringify(players.map(({name,team,...rest},i)=>({编号:i+1,队号:teamNumbers.get(team),...rest})))}],
+          {apiKey,model:process.env.DEEPSEEK_MODEL||'deepseek-chat',baseUrl:process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com',maxTokens:450,temperature:0.3});
+        row.report=clean(result,2000,true);
+        check(run(db,'UPDATE settlement_history SET report=? WHERE round=? AND created=? AND report IS NULL',row.report,id,row.created).changes,'轮次已变化',409);
+        audit(db,user.nickname,'生成战报',id,{});
+      }finally{generating.delete(id);}
+    }
+    return {rounds:rounds.map(({id,match,stage})=>({id,match,stage})),row,players,admin:user.role==='admin'};
+  }
+  check(user.role==='admin','需要主办权限',403);
+  return b.op==='manage'?manage(db,user,b):db.transaction(()=>manage(db,user,b));
+}

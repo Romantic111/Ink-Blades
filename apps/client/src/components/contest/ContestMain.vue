@@ -7,6 +7,8 @@ import ContestMapPanel from './ContestMapPanel.vue';
 import ContestOperatorsPanel from './ContestOperatorsPanel.vue';
 import ContestPeoplePanel from './ContestPeoplePanel.vue';
 import ContestTeamPublicationPanel from './ContestTeamPublicationPanel.vue';
+import CustomEvents from './CustomEvents.vue';
+import ReplayPanel from './ReplayPanel.vue';
 import ContestResultsPanel from './ContestResultsPanel.vue';
 import ContestRulesPanel from './ContestRulesPanel.vue';
 import type { ContestSection } from './ContestSidebar.vue';
@@ -136,6 +138,7 @@ function navigateSection(target: ContestNavTarget): void {
       <div class="mx-auto max-w-5xl space-y-[var(--space-2)]">
         <!-- 1. 赛事概览（公告日程 + 主办评委名片） -->
         <div v-if="section === 'overview'" class="space-y-[var(--space-2)]">
+          <CustomEvents />
           <ContestAnnouncementsPanel @navigate="navigateSection" />
           <ContestPeoplePanel embedded />
         </div>
@@ -209,7 +212,10 @@ function navigateSection(target: ContestNavTarget): void {
         </div>
 
         <!-- 5. 赛事成绩 -->
-        <ContestResultsPanel v-else-if="section === 'results'" />
+        <template v-else-if="section === 'results'">
+          <ReplayPanel />
+          <ContestResultsPanel />
+        </template>
 
         <!-- 6. 多届赛事与历届档案馆 -->
         <ContestArchivePanel

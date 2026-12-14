@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OperationsPanel from './OperationsPanel.vue';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { AlertTriangle, Clock, Download, RefreshCw, X } from 'lucide-vue-next';
 import WorkstationMatchView from './WorkstationMatchView.vue';
@@ -693,6 +694,7 @@ onUnmounted(() => {
       {{ statusMessage }}
     </div>
 
+    <OperationsPanel :match="selectedMatch" @refresh="loadGame()" />
     <!-- 管理分区 -->
     <div class="flex flex-wrap gap-1.5">
       <AppButton :variant="activeTab === 'match' ? 'primary' : 'secondary'" @click="activeTab = 'match'">局内查看</AppButton>

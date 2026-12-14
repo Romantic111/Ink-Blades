@@ -1,0 +1,118 @@
+<script setup lang="ts">
+import {ref,watch,computed,onUnmounted} from 'vue';
+import {z} from 'zod';
+import {useTools} from '@/api/tools';
+const props=defineProps<{match:number}>();
+const emit=defineEmits<{refresh:[]}>();
+const schema=z.object({
+  autoReport:z.boolean(),round:z.number().optional(),phase:z.string().optional(),last:z.number().optional(),
+  players:z.array(z.object({uid:z.number(),nickname:z.string(),team:z.string(),cash:z.number()})).optional(),
+  pending:z.string().array().optional(),judges:z.array(z.object({name:z.string(),done:z.number(),total:z.number()})).optional(),
+  logs:z.array(z.object({id:z.number(),actor:z.string(),event:z.string(),detail:z.string(),created:z.number(),round:z.number().nullable()}))
+});
+const data=ref<z.infer<typeof schema>>(),uid=ref(0),delta=ref<number>(),reason=ref(''),expanded=ref(false);
+const {busy,message,send}=useTools(schema);
+const chosen=computed(()=>data.value?.players?.find(p=>p.uid===uid.value));
+const names:Record<string,string>={gameStart:'开赛 / 补队',gameDeadline:'选格截止',setSubmissionDeadline:'投稿截止',lock:'锁稿',gameSettle:'手动结算',gameNext:'推进轮次',gamePublish:'公示成绩',gameHeartMark:'非洲之心标记',saveQuestionBank:'更新题库',manualScores:'主办评分',grantSubmissionEdit:'增加投稿次数',cancelContestTeam:'取消队伍',organizerAddMember:'补录成员'};
+function describe(raw:string){
+  const render=(v:unknown):string=>{
+    if(v==null)return '无';
+    if(Array.isArray(v))return v.map(render).join('、')||'无';
+    if(typeof v==='object')return Object.entries(v).map(([k,x])=>k+' '+render(x)).join(' · ');
+    if(typeof v==='number'&&v>1000000000000)return new Date(v).toLocaleString();
+    if(typeof v==='boolean')return v?'开启':'关闭';
+    return String(v);
+  };
+  return Object.entries(JSON.parse(raw)).map(([k,v])=>k+' '+(Array.isArray(v)&&v.length===2?v.map(render).join(' → '):render(v))).join(' / ');
+}
+const label=(r:number)=>'第'+Math.ceil(r/30)+'局 · 第'+((r-1)%30+1)+'轮';
+const dialog=ref<HTMLDialogElement>(),prompt=ref('');
+let pending:Record<string,unknown>|undefined;
+function toggle(e:Event){
+  expanded.value=(e.target as HTMLDetailsElement).open;
+  if(expanded.value)void refresh();
+}
+async function refresh(){
+  const result=await send({op:'manage',match:props.match});
+  if(result)data.value=result;
+}
+function confirmAction(op:string){
+  const p=chosen.value,r=data.value;
+  if(op==='autoReport'){
+    pending={op,match:props.match,enable:!r?.autoReport};
+    prompt.value=r?.autoReport?'关闭全场自动战报？':'所有场次新结算后，自动将匿名战况交给 DeepSeek 并公开生成的战报，可能产生模型费用。确认开启？';
+    dialog.value?.showModal();return;
+  }
+  if(!r?.round)return;
+  pending={op,match:props.match,round:r.round,uid:p?.uid,balance:p?.cash,delta:delta.value,reason:reason.value,target:r.last};
+  prompt.value=op==='adjust'?p?.nickname+' · '+p?.cash+' → '+Number(((p?.cash||0)+Number(delta.value)).toFixed(2))+' w · '+reason.value:
+    op==='remind'?'向 '+r.pending?.length+' 名未交齐作品的选手发送站内提醒？':
+    '恢复'+label(r.last!)+'结算前的余额与战况，保留评分，撤销空白下一轮。之后需要手动结算。原因：'+reason.value;
+  dialog.value?.showModal();
+}
+async function apply(){
+  if(!pending||busy.value)return;
+  const payload=pending;pending=undefined;dialog.value?.close();
+  const result=await send(payload,'操作完成');
+  if(result){data.value=result;reason.value='';delta.value=undefined;emit('refresh')}
+}
+watch(()=>props.match,()=>{dialog.value?.close();data.value=undefined;uid.value=0;reason.value='';delta.value=undefined;if(expanded.value)void refresh()});
+const timer=setInterval(()=>{if(expanded.value&&!busy.value&&!document.hidden&&!dialog.value?.open&&!reason.value&&!delta.value)void refresh()},20000);
+onUnmounted(()=>clearInterval(timer));
+</script>
+<template>
+<details class="tools" @toggle="toggle">
+  <summary>赛事管理 · 评委进度 / 催稿 / 资金 / 回滚 / 日志</summary>
+  <div class="line"><strong>第 {{ match }} 局</strong><button :disabled="busy" @click="refresh">刷新</button><span class="text-accent" role="status">{{message}}</span></div>
+  <div v-if="data" class="line">
+    <button :disabled="busy" @click="confirmAction('autoReport')">{{data.autoReport?'关闭':'开启'}}全场自动战报</button>
+    <small>仅处理开启后的新结算轮次 · 未开启时仍有数据摘要</small>
+  </div>
+  <template v-if="data?.round">
+    <article>
+      <b>本轮阅卷</b>
+      <div v-for="(j,i) in data.judges" :key="i" class="line"><span>{{j.name}}</span><progress :value="j.done" :max="j.total||1" />已评 {{j.done}} / {{j.total}} · 剩余 {{j.total-j.done}}</div>
+      <div v-if="data.phase==='submission'" class="line">
+        <button :disabled="busy||!data.pending?.length" @click="confirmAction('remind')">一键催稿 · {{data.pending?.length}} 人</button>
+        <small>{{data.pending?.join('、') || '已全部交齐'}} · 每局每轮间隔 10 分钟</small>
+      </div>
+    </article>
+    <article v-if="data.phase!=='finished'">
+      <b>局内物资调整</b>
+      <div class="line">
+        <select v-model="uid" aria-label="选手"><option :value="0">选择选手</option><option v-for="p in data.players" :value="p.uid" :key="p.uid">{{p.team}} · {{p.nickname}} #{{p.uid}} · {{p.cash}} w</option></select>
+        <input v-model.number="delta" type="number" step="0.01" placeholder="补发为正，扣除为负" />
+      </div>
+      <div class="line">
+        <input v-model="reason" class="flex-1" maxlength="100" placeholder="调整或回滚原因（必填）" />
+        <button :disabled="busy||!chosen||!delta||!reason.trim()" @click="confirmAction('adjust')">调整资金</button>
+        <button v-if="data.last" :disabled="busy||!reason.trim()" @click="confirmAction('rollback')">回滚第 {{(data.last-1)%30+1}} 轮结算</button>
+      </div>
+      <small>仅支持新版快照。下一轮已行动、跨场奖励或后续资金发生变化时将拒绝回滚。</small>
+    </article>
+  </template>
+  <details v-if="data"><summary>全场操作日志 · 最近 60 条</summary>
+    <article v-for="l in data.logs" :key="l.id"><small>{{new Date(l.created).toLocaleString()}} · {{l.actor}} · {{l.round?label(l.round):'全局'}}</small>
+      <p>{{names[l.event]||l.event}} {{describe(l.detail)}}</p>
+    </article>
+  </details>
+  <dialog ref="dialog" class="m-auto max-w-sm rounded-xl bg-surface text-ink-1 p-5">
+    <strong>确认赛事操作</strong><p>{{prompt}}</p>
+    <div class="line"><button @click="dialog?.close()">取消</button><button class="active" :disabled="busy" @click="apply">确认执行</button></div>
+  </dialog>
+</details>
+</template>
+<style scoped>
+.tools{padding:var(--space-3);border:1px solid var(--hairline);border-radius:var(--radius-md);background:var(--surface);color:var(--ink-1);font-size:var(--text-sm);overflow-wrap:anywhere}
+.tools summary{font-weight:700;cursor:pointer}
+.tools .line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.tools :is(button,select,input,textarea){min-width:0;max-width:100%;background:var(--well);color:inherit;border:1px solid var(--hairline);border-radius:var(--radius-sm);padding:8px 12px}
+.tools :is(button,select){cursor:pointer}
+.tools button:hover,.tools button.active{color:var(--accent);border-color:var(--accent)}
+.tools button:disabled{opacity:.5;cursor:default}
+.tools textarea{width:100%;display:block;margin:8px 0}
+.tools small{color:var(--ink-2)}
+.tools article{padding:12px 0;border-top:1px solid var(--hairline)}
+.tools p{white-space:pre-wrap;margin:8px 0}
+.tools progress{accent-color:var(--accent);max-width:100%}
+</style>

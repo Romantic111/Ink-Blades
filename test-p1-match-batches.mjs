@@ -355,7 +355,7 @@ assert.notEqual(secondSwitch,firstSwitch);
     UPDATE submission_deadline SET forfeit_incomplete=0 WHERE round=2740;`);
   assert.equal((await request('/review/api/gameStatus?match=91',{cookie:organizer})).json.phase,'submission');
   await request('/review/api/lock',{cookie:organizer,data:{round:firstDeadlineRound},status:409});
-  db.prepare('UPDATE submission_deadline SET deadline=? WHERE round IN (?,?)').run(Date.now()-1,firstDeadlineRound,secondDeadlineRound);
+  db.prepare('UPDATE submission_deadline SET deadline=? WHERE round IN (?,?)').run(Date.now()-60_000,firstDeadlineRound,secondDeadlineRound);
   await request('/review/api/submit',{cookie:player,data:{...design,round:firstDeadlineRound},status:409});
   const cutoff=await request('/review/api/gameStatus?match=91',{cookie:organizer});
   assert.equal(cutoff.json.phase,'review');

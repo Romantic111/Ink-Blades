@@ -1146,6 +1146,11 @@ export const botSettingsResponseSchema = z.object({
     postMin: z.number(),
     postMax: z.number(),
     mentionCooldown: z.number(),
+    chatPersona: z.string().default(''),
+    postPersona: z.string().default(''),
+    examples: z.string().default(''),
+    sleepFrom: z.number().default(0),
+    sleepTo: z.number().default(0),
   }),
 });
 export type BotSettings = z.infer<typeof botSettingsResponseSchema>['settings'];

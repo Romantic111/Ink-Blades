@@ -10,6 +10,8 @@
  */
 
 :root {
+  --profile-jade: #247961;
+  --profile-amber: #bb801e;
   color-scheme: light dark;
 
   /* 1 个强调色（Light / Dark 自适应） */

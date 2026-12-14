@@ -20,6 +20,7 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import MePortfolioPanel from './MePortfolioPanel.vue';
+import ProfileShowcase from '@/components/me/ProfileShowcase.vue';
 import ProfileArchiveWorks from './ProfileArchiveWorks.vue';
 import { platformApi } from '@/api/client';
 import type { FeedPost, UserProfile } from '@/api/schemas';
@@ -453,6 +454,7 @@ onMounted(() => {
             </div>
           </section>
 
+          <ProfileShowcase v-if="auth.user?.uid" :key="auth.user.uid" :uid="auth.user.uid" edit />
           <ProfileArchiveWorks :works="profile?.archiveWorks ?? []" />
 
           <!-- 荣誉勋章摘要卡 -->

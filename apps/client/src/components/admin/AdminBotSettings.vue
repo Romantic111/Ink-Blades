@@ -120,6 +120,23 @@ defineExpose({ load });
           />
         </label>
 
+        <label class="grid gap-2">聊天室人设补充
+          <textarea v-model="settings.chatPersona" maxlength="600" rows="3" class="rounded-lg bg-well p-3" placeholder="像群友一样接梗，不要逐句点评" />
+        </label>
+        <label class="grid gap-2">广场人设补充
+          <textarea v-model="settings.postPersona" maxlength="600" rows="3" class="rounded-lg bg-well p-3" placeholder="像老玩家试读新武将，举具体回合" />
+        </label>
+        <label class="grid gap-2">语气示例
+          <textarea v-model="settings.examples" maxlength="600" rows="3" class="rounded-lg bg-well p-3" placeholder="例如：等等，这个每回合一次，八人场岂不是能摸八张？" />
+        </label>
+        <div class="space-y-2">
+          <div>主动发言休息时段 · 北京时间</div>
+          <div class="flex gap-2 items-center">
+            <input v-model.number="settings.sleepFrom" type="number" min="0" max="23" aria-label="开始小时" class="w-16 bg-well p-2" /> 时至
+            <input v-model.number="settings.sleepTo" type="number" min="0" max="23" aria-label="结束小时" class="w-16 bg-well p-2" /> 时
+          </div>
+          <small>跨夜有效，同一小时表示不休息。休息期间仍按设置回复 @。</small>
+        </div>
         <fieldset
           v-for="channel in channels"
           :key="channel.mode"

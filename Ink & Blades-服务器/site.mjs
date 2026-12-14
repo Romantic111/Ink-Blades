@@ -8,6 +8,7 @@ import { feedApi } from "./community-feed.mjs";
 const blocked = new Set('E1 F1 E5 E6 E7 E8 E9 F5 F6 F7 F8 F9 G7 I9 J9 K9 L9 M9 M4 M5 M6 M7 M8 J8'.split(' '));
 const roles = {admin:'admin',lock:'admin',results:'admin',submissionDetails:'admin',manualScores:'admin',player:'player',submit:'player',review:'judge',score:'judge',registrations:'admin',cancelContestTeam:'admin',organizerAddMember:'admin',gameStart:'admin',gameMove:'player',gameSettle:'admin',gameNext:'admin'};
 const methods = {me:'GET',admin:'GET',lock:'POST',results:'GET',submissionDetails:'GET',manualScores:'POST',player:'GET',submit:'POST',review:'GET',score:'POST',registrations:'GET',cancelContestTeam:'POST',organizerAddMember:'POST',gameStatus:'GET',gameStart:'POST',gameMove:'POST',gameSettle:'POST',gameNext:'POST'};
+import { toolbox, snapshot, recordSettlement, audit, controls, changes } from './community-tools.mjs';
 import { cashContext, clearCashContext, dropUsed, operationsAllowed, pickDrop, playerRecords, rankings, competitionApi, collectHeart, awardHeart } from './complete-rules.mjs';
 Object.assign(roles,{gameDeadline:'admin',gameDrop:'player',gamePublish:'admin',gameHeartMark:'admin',questionBank:'admin',saveQuestionBank:'admin',gameSwitch:'player',gameWithdraw:'player',gameRescue:'player'});
 Object.assign(methods,{gameDeadline:'POST',gameDrop:'POST',gamePublish:'POST',gameHeartMark:'POST',questionBank:'GET',saveQuestionBank:'POST',gameSwitch:'POST',gameWithdraw:'POST',gameRescue:'POST'});
@@ -337,6 +338,11 @@ export default {
         if(request.method!=='GET')fail(405,'不支持该请求方式。');
         return json(publishedTeams(env.DB.withSession('first-primary')));
       }
+      if(path==='/api/tools'&&request.method==='POST'){
+        if(request.headers.get('x-sjd-request')!=='1')fail(403,'请从本站操作');
+        const user=await platformIdentity(request,env);
+        return json(await toolbox(env.DB.withSession('first-primary'),user,await readBody(request,30000)));
+      }
       if(path==='/api/rankings'&&request.method==='GET'){
         const result=await rankings(env.DB.withSession('first-primary'));
         return json(result.published?{...result,heartClues}:result);
@@ -368,7 +374,21 @@ export default {
       }
       if(path==='/api/registration'
 ||path.startsWith('/api/registration/'))return json(await registrationApi(request,env,path));
-      if(path.startsWith('/review/api/'))return json(await reviewApi(request,env,path.slice(12)));
+      if(path.startsWith('/review/api/')){
+        const route=path.slice(12);
+        if(request.method==='POST'&&roles[route]==='admin'){
+          const actor=await platformIdentity(request,env);
+          if(actor?.role==='admin'){
+            const db=env.DB.withSession('first-primary');
+            const data=await readBody(request.clone()),before=controls(db,data.code);
+            const result=await reviewApi(request,env,route);
+            const {match,code,eligible}=data;
+            audit(db,actor.nickname,route,Number.isSafeInteger(data.round)?data.round:null,{match,code,eligible,...changes(before,controls(db,data.code))});
+            return json(result);
+          }
+        }
+        return json(await reviewApi(request,env,route));
+      }
       if(path==='/review')return new Response(null,{status:308,headers:{Location:'/review/'}});
       if(!['GET','HEAD'].includes(request.method))fail(405,'不支持该请求方式。');
       if(path==='/')path='/index.html';
@@ -773,7 +793,9 @@ async function settleGame(db,current){
   db.transaction(()=>{
     if(!db.prepare("SELECT 1 FROM game_round WHERE id=? AND phase='review'").bind(state.round).first())return;
     if(hasPendingGrades(db,state.round))fail(409,'还有作品未由所有评委评分。');
+    const before=snapshot(db,state.round,match);
     for(const statement of settlement)statement.run();
+    recordSettlement(db,state.round,match,before);
   });
 }
 

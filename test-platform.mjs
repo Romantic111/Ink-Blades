@@ -303,8 +303,30 @@ const token=name=>db.prepare('SELECT id FROM platform_user WHERE nickname=?').ge
 db.prepare("INSERT INTO game_move VALUES(1,?,'G7')").run(token('w'));
 const status=name=>request(review+'gameStatus',{cookie:accounts[name]}).then(r=>r.json);
 const adminAction=(route,round)=>request(review+route,{cookie:organizer,data:{round,match:1}});
+const toolsApi=async (cookie,op,data={},status=200)=>(await request('/api/tools',{cookie,data:{op,...data},status})).json;
+await toolsApi(b,'manage',{match:1},403);
+await toolsApi(cookie,'create',{},403);
+const custom=await toolsApi(organizer,'create',{title:'独立赛事',rules:'匿名设计',deadline:Date.now()+120000,max:10});
+const event=custom.event.id;
+await toolsApi(cookie,'enter',{event,body:'测试设计'});
+assert.equal((await toolsApi(b,'events',{event})).entries.length,0);
+db.prepare('UPDATE custom_event SET deadline=1 WHERE id=?').run(event);
+const entry=(await toolsApi(b,'events',{event})).entries[0];
+assert(!entry.nickname);
+await toolsApi(b,'grade',{event,entry:entry.id,points:11,comment:''},400);
+await toolsApi(b,'grade',{event,entry:entry.id,points:8,comment:'不错'});
+assert.equal((await toolsApi(organizer,'release',{event})).entries[0].score,8);
+await toolsApi(cookie,'enter',{event,body:'替换'},409);
 const designFields={generalName:'测试武将',hp:'4',skill:'技能'};
 async function settle(round,entries,heart=[]){
+  if(round===1){
+    await status('w');
+    const beforeReminder=await toolsApi(organizer,'manage',{match:1});
+    assert(beforeReminder.pending.length>0);
+    await toolsApi(organizer,'remind',{match:1,round});
+    await toolsApi(organizer,'remind',{match:1,round},409);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM system_notification WHERE title='三角D · 投稿提醒'").get().n,beforeReminder.pending.length);
+  }
   for(const [name,base,spirit] of entries){
     const current=await status(name);
     assert(current.questions.some(question=>question.kind==='normal'), name+' needs submission');
@@ -319,7 +341,20 @@ async function settle(round,entries,heart=[]){
   }
   await adminAction('gameSettle',round);
 }
+const fundsPlayer=db.prepare("SELECT id uid FROM registration WHERE nickname='w'").get();
+const adjustment={...fundsPlayer,round:1,match:1,balance:10,delta:5,reason:'测试'};
+await toolsApi(organizer,'adjust',adjustment);
+await toolsApi(organizer,'adjust',adjustment,409);
+await toolsApi(organizer,'adjust',{...adjustment,balance:15,delta:-5});
 await settle(1,[['w',5,2],['down',6,0],['u',7,0],['opp',6,0]]);
+const played=await toolsApi(cookie,'watch',{round:1});
+assert(played.players.length&&!played.players[0].token);
+const preUndo=await toolsApi(organizer,'manage',{match:1});
+assert(preUndo.judges[0].done>0&&preUndo.logs.length);
+await toolsApi(cookie,'rollback',{round:1,target:1,match:1,reason:'测试'},403);
+await toolsApi(organizer,'rollback',{round:1,target:1,match:1,reason:'测试'});
+assert.equal((await status('down')).phase,'review');
+await adminAction('gameSettle',1);
 assert((await status('down')).downed);
 assert.equal((await status('w')).recon,null);
 assert((await status('opp')).eliminated);
@@ -332,6 +367,7 @@ assert((await status('med')).allowed.includes('I7'));
 assert(!(await status('med')).allowed.includes('J7'));
 assert(!operatorMoves('G6',['G6','H6','I7'],c=>({G6:['G6','H6'],H6:['G6','H6','I7'],I7:['H6','I7']})[c],'蜂医',true).includes('I7'));
 await request(review+'gameMove',{cookie:accounts.helper,data:{round:2,cell:'G7'}});
+await toolsApi(organizer,'rollback',{round:2,target:1,match:1,reason:'下一轮已开始'},409);
 await request(review+'gameMove',{cookie:accounts.w,data:{round:2,cell:'F7'}});
 db.exec('UPDATE game_round SET deadline=0 WHERE id=2');
 await settle(2,[['helper',7,0]]);
@@ -477,6 +513,13 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
   addArchive.run(seasonId,updated.nickname,null,'尚未绑定的作品',Date.now());
   const medal={uid:member.uid,label:'测试荣誉',tier:'gold',seasonName:'测试赛事',reason:'优秀设计'};
   await request('/api/admin/medals/grant',{cookie:organizer,data:medal});
+  const uid=db.prepare('SELECT uid FROM platform_user WHERE qq=?').get(alice.qq).uid;
+  const showcase={uid,motto:'名片测试',tags:'机制流',theme:'青竹',memory:'喜欢短技能',medals:[],pinned:0};
+  await toolsApi(b,'decorate',showcase,403);
+  await toolsApi(cookie,'decorate',showcase);
+  const publicCard=await toolsApi(b,'profile',{uid});
+  assert.equal(publicCard.motto,showcase.motto);
+  assert(!('memory' in publicCard));
   const visitor=(await request(profilePath,{cookie:b})).json.profile;
   assert.equal(visitor.nickname,updated.nickname);
   assert.deepEqual(visitor.archiveWorks.map(work=>work.workTitle),['绑定作品']);
@@ -498,12 +541,15 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
   await request(path,{cookie:b,status:403});
   const state=(await request(path,{cookie:organizer})).json;
   assert.equal(state.providerReady,false);
-  const settings={...state.settings,persona:'测试人设',style:'一句话，说具体点',chatMode:'off',postMode:'off'};
+  const settings={...state.settings,persona:'测试人设',chatPersona:'闲聊口吻',postPersona:'评议口吻',sleepFrom:22,sleepTo:7,examples:'怎么触发呀',style:'一句话，说具体点',chatMode:'off',postMode:'off'};
   await request(save,{cookie:b,data:settings,status:403});
   await request(save,{cookie:organizer,data:settings,csrf:false,status:403});
   await request(save,{cookie:organizer,data:{...settings,chatMin:30,chatMax:20},status:400});
   assert.deepEqual((await request(save,{cookie:organizer,data:settings})).json.settings,settings);
   assert.deepEqual((await request(path,{cookie:organizer})).json.settings,settings);
+  const {isResting}=await import('./Ink & Blades-服务器/ai-bot.mjs');
+  assert(isResting(settings,Date.parse('2026-12-14T23:30:00+08:00')));
+  assert(!isResting(settings,Date.parse('2026-12-14T07:00:00+08:00')));
   const realFetch=globalThis.fetch;
   const outbound=[];
   globalThis.fetch=async (url,options)=>{
@@ -511,6 +557,28 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
     outbound.push(JSON.parse(options.body));
     return Response.json({choices:[{message:{content:'可以先试一下这个触发时机。'}}]});
   };
+  const {processReports}=await import('./Ink & Blades-服务器/community-tools.mjs');
+  const reportDb={prepare(q){const stmt=db.prepare(q);return {bind(...a){return {
+    first:()=>stmt.get(...a),all:()=>({results:stmt.all(...a)}),run:()=>({meta:stmt.run(...a)})
+  }}}}};
+  const originalKey=process.env.DEEPSEEK_API_KEY,originalBase=process.env.DEEPSEEK_BASE_URL;
+  try{
+    process.env.DEEPSEEK_API_KEY='mock';
+    process.env.DEEPSEEK_BASE_URL='https://model.test';
+    await processReports(reportDb);
+    assert.equal(outbound.length,0);
+    db.exec('INSERT INTO report_config VALUES(1,1)');
+    await processReports(reportDb);
+    assert.equal(outbound.length,1);
+    const summary=JSON.parse(outbound[0].messages[1].content);
+    assert(summary.length&&!('team' in summary[0])&&!('name' in summary[0]));
+    assert.equal((await toolsApi(cookie,'watch',{round:1})).row.report,'可以先试一下这个触发时机。');
+    outbound.length=0;
+  }finally{
+    db.exec('DELETE FROM report_config');
+    if(originalKey===undefined)delete process.env.DEEPSEEK_API_KEY;else process.env.DEEPSEEK_API_KEY=originalKey;
+    if(originalBase===undefined)delete process.env.DEEPSEEK_BASE_URL;else process.env.DEEPSEEK_BASE_URL=originalBase;
+  }
   const bot=startDaqiaoBot(db,{DEEPSEEK_API_KEY:'fixture-key',DEEPSEEK_BASE_URL:'https://model.test',DAQIAO_MENTION_POLL_MS:'500'});
   try{
     const userId=db.prepare('SELECT id FROM platform_user WHERE qq=?').get(alice.qq).id;
@@ -529,11 +597,14 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
     for(let i=0;i<30&&!latest();i++)await delay(100);
     assert.equal(outbound.length,1);
     assert.match(outbound[0].messages[0].content,/测试人设[\s\S]*一句话，说具体点/);
+    assert.match(outbound[0].messages[0].content,/闲聊口吻/);
+    assert.match(outbound[0].messages[1].content,/喜欢短技能/);
     assert.equal(latest(),'可以先试一下这个触发时机。');
   }finally{
     bot.stop();
     globalThis.fetch=realFetch;
   }
+  console.log('PASS 个人名片隐私、主动发言时段、单次提及只调用一次模型、独立办赛、催稿防重、余额校验、回滚保护与观战。');
   const legacyScript=await (await fetch('http://127.0.0.1:18769/review/app.js')).text();
   assert.doesNotThrow(()=>new Script(legacyScript));
   const legacyReview=await (await fetch('http://127.0.0.1:18769/review/')).text();

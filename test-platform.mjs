@@ -621,7 +621,11 @@ db.prepare("INSERT INTO game_cash_log(round,player,delta,balance,reason) VALUES(
 const balance=()=>db.prepare('SELECT cash FROM game_player WHERE token=?').get(testPlayer).cash;
 correctRoundTwo(db);
 assert.equal(balance(),350);
-correctRoundTwo(db,true);
+db.exec('INSERT OR REPLACE INTO action_reward_setting VALUES(1,20,300)');
+correctRoundTwo(db,true,true);
+assert.equal(db.prepare('SELECT minimum*1000+maximum AS limits FROM action_reward_setting WHERE id=1').get().limits,10100);
+assert.equal(db.prepare('SELECT cash FROM action_record WHERE round=32 AND player=?').get(testPlayer).cash,100);
+assert.deepEqual(correctRoundTwo(db,true,true),[]);
 assert.equal(balance(),150);
 correctRoundTwo(db,true);
 assert.equal(balance(),150);

@@ -509,8 +509,8 @@ async function handleSaveBank(): Promise<void> {
   errorText.value = '';
   statusMessage.value = '';
   try {
-    const minVal = bankForm.minimum.trim() === '' ? null : Number(bankForm.minimum);
-    const maxVal = bankForm.maximum.trim() === '' ? null : Number(bankForm.maximum);
+    const minVal = String(bankForm.minimum).trim() === '' ? null : Number(bankForm.minimum);
+    const maxVal = String(bankForm.maximum).trim() === '' ? null : Number(bankForm.maximum);
     const res = await platformApi.reviewPost<{ count: number }>('saveQuestionBank', {
       紫: bankForm.紫,
       金: bankForm.金,

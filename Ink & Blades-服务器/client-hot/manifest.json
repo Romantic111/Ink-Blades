@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.48",
+  "uiVersion": "1.0.49",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "5ff789d1dc71eb33",
-  "notes": "貂蝉分场景人设与作息、设计师名片、赛事管理工具、观战回放与自定义设计赛",
-  "publishedAt": 1797251426219
+  "hash": "d61d48c5ee97b352",
+  "notes": "修复手机端行动报酬数值保存失败",
+  "publishedAt": 1797253534442
 }

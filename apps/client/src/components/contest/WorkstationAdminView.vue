@@ -4,7 +4,6 @@ import { AlertTriangle, Clock, Download, RefreshCw, X } from 'lucide-vue-next';
 import WorkstationMatchView from './WorkstationMatchView.vue';
 import { platformApi } from '@/api/client';
 import type {
-  AdminAppealItem,
   AdminAssignmentRow,
   AdminRegistrationRow,
   GameStatusResponse,
@@ -18,8 +17,7 @@ const emit = defineEmits<{
   navigate: [section: 'results'];
 }>();
 
-type AdminTab = 'match' | 'registrations' | 'assignments' | 'appeals' | 'bank' | 'judges';
-type AppealFilter = 'all' | 'pending' | 'resolved';
+type AdminTab = 'match' | 'registrations' | 'assignments' | 'publication' | 'bank' | 'judges';
 
 const OPERATORS = ['威龙', '骇爪', '乌鲁鲁', '蜂医'] as const;
 const PHASES: Record<string, string> = {
@@ -92,10 +90,6 @@ const judgeEdits = reactive<
   >
 >({});
 
-// 复核与公示
-const appeals = ref<AdminAppealItem[]>([]);
-const appealFilter = ref<AppealFilter>('all');
-const appealReplies = reactive<Record<number, string>>({});
 
 // 题库与报酬
 const bankForm = reactive({
@@ -228,14 +222,6 @@ const filteredAssignments = computed(() => {
   );
 });
 
-const pendingAppealsCount = computed(() => appeals.value.filter((a) => !a.reply).length);
-
-const filteredAppeals = computed(() => {
-  if (appealFilter.value === 'pending') return appeals.value.filter((a) => !a.reply);
-  if (appealFilter.value === 'resolved') return appeals.value.filter((a) => Boolean(a.reply));
-  return appeals.value;
-});
-
 const bankCounts = computed(() => ({
   紫: bankForm.紫.split('\n').map((s) => s.trim()).filter(Boolean).length,
   金: bankForm.金.split('\n').map((s) => s.trim()).filter(Boolean).length,
@@ -274,11 +260,6 @@ async function loadAdmin(): Promise<void> {
 async function loadRegistrations(): Promise<void> {
   const res = await platformApi.getReviewRegistrations();
   registrations.value = res.registrations;
-}
-
-async function loadAppeals(): Promise<void> {
-  const res = await platformApi.getReviewAppeals();
-  appeals.value = res.appeals;
 }
 
 async function loadQuestionBank(): Promise<void> {
@@ -330,7 +311,7 @@ async function executePhaseAction(): Promise<void> {
       statusMessage.value = '赛事结果已正式公示。';
     }
     confirmPhaseAction.value = null;
-    await Promise.all([loadAdmin(), loadGame(), loadAppeals(), ...(action === 'gameStart' ? [loadRegistrations()] : [])]);
+    await Promise.all([loadAdmin(), loadGame(), ...(action === 'gameStart' ? [loadRegistrations()] : [])]);
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '操作执行失败。';
   } finally {
@@ -522,25 +503,6 @@ async function handleExportExcel(): Promise<void> {
   }
 }
 
-async function handleResolveAppeal(id: number, accepted: boolean): Promise<void> {
-  const reply = (appealReplies[id] ?? '').trim();
-  if (!reply) {
-    errorText.value = '请先填写复核处理结论。';
-    return;
-  }
-  busy.value = true;
-  errorText.value = '';
-  try {
-    await platformApi.reviewPost('gameResolveAppeal', { id, accepted, body: reply });
-    await loadAppeals();
-    statusMessage.value = '复核结论已保存。';
-  } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '处理失败。';
-  } finally {
-    busy.value = false;
-  }
-}
-
 async function handleSaveBank(): Promise<void> {
   busy.value = true;
   errorText.value = '';
@@ -580,7 +542,7 @@ async function handleGrantJudge(): Promise<void> {
 }
 
 onMounted(() => {
-  void Promise.all([loadAdmin(), loadRegistrations(), loadAppeals(), loadGame(), loadQuestionBank()]);
+  void Promise.all([loadAdmin(), loadRegistrations(), loadGame(), loadQuestionBank()]);
   clockTimer = setInterval(updatePhaseClock, 250);
   pollTimer = setInterval(() => {
     if (typeof document !== 'undefined' && !document.hidden) {
@@ -620,7 +582,7 @@ onUnmounted(() => {
         </label>
       </div>
       <p class="m-0 text-[length:var(--text-xs)] text-ink-2">
-        每局 6–8 队。选格限时由主办设置，超时未选留在原地。收齐落点和必交稿件后，本局自动推进；有作品的轮次待评委全部打分后，留 5 分钟供主办复核，随后自动结算。自动开启的新一轮默认限时 24 小时。
+        每局 6–8 队。选格限时由主办设置，超时未选留在原地。收齐落点和必交稿件后，本局自动推进；有作品的轮次待评委全部打分后，自动结算。非洲之心请在评分完成前标记。自动开启的新一轮默认限时 24 小时。
         <template v-if="gameState?.matches?.length">已入场 {{ gameState.matches.reduce((total, match) => total + match.teams, 0) }} 队。</template>
       </p>
 
@@ -714,7 +676,7 @@ onUnmounted(() => {
           <template v-else-if="confirmPhaseAction === 'lock'">确认锁稿？锁稿后选手不可再修改本轮投稿，并向评委开放阅卷。</template>
           <template v-else-if="confirmPhaseAction === 'gameSettle'">确认结算？将按当前评分结算本轮现金与物资奖励。</template>
           <template v-else-if="confirmPhaseAction === 'gameNext'">确认关闭操作窗口？将结算丢包撤离与救援、发放侦察情报并推进轮次。</template>
-          <template v-else-if="confirmPhaseAction === 'gamePublish'">确认公布榜单与奖金？确认后将公开所有榜单并关闭复核提交入口。</template>
+          <template v-else-if="confirmPhaseAction === 'gamePublish'">确认公布榜单与奖金？确认后将公开所有榜单。</template>
         </span>
         <div class="flex gap-1.5">
           <AppButton size="sm" :loading="busy" @click="executePhaseAction">确认执行</AppButton>
@@ -755,11 +717,10 @@ onUnmounted(() => {
       <button
         type="button"
         class="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-sm)] font-medium cursor-pointer"
-        :class="activeTab === 'appeals' ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink-2'"
-        @click="activeTab = 'appeals'"
+        :class="activeTab === 'publication' ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink-2'"
+        @click="activeTab = 'publication'"
       >
-        <span>复核与公示</span>
-        <AppBadge variant="neutral" :label="pendingAppealsCount ? `${pendingAppealsCount} 待办` : String(appeals.length)" />
+        <span>成绩公示</span>
       </button>
       <button
         type="button"
@@ -976,73 +937,19 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- Tab 3: 复核与公示 -->
-    <section v-else-if="activeTab === 'appeals'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
+    <!-- Tab 3: 成绩公示 -->
+    <section v-else-if="activeTab === 'publication'" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
       <div class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)]">
         <div>
           <h4 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">终局榜单与奖金公示</h4>
           <p class="m-0 mt-0.5 text-[length:var(--text-xs)] text-ink-2">
-            所有场次结束并完成复核后，可一键公开个人榜、小队榜、奖金与非洲之心隐藏条件。
+            所有场次结束后，可一键公开个人榜、小队榜、奖金与非洲之心隐藏条件。
           </p>
         </div>
         <div class="flex flex-wrap gap-1.5">
           <AppButton variant="secondary" size="sm" @click="emit('navigate', 'results')">查看成绩公示页</AppButton>
           <AppButton size="sm" @click="confirmPhaseAction = 'gamePublish'">公布榜单与奖金</AppButton>
         </div>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex gap-1.5">
-          <AppButton
-            v-for="[k, lbl] in [['all', '全部'], ['pending', '待处理'], ['resolved', '已处理']] as const"
-            :key="k"
-            :variant="appealFilter === k ? 'primary' : 'secondary'"
-            size="sm"
-            @click="appealFilter = k"
-          >
-            {{ lbl }}
-          </AppButton>
-        </div>
-        <AppButton variant="secondary" size="sm" @click="loadAppeals">刷新复核</AppButton>
-      </div>
-
-      <p v-if="!filteredAppeals.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">
-        当前筛选条件下暂无复核申请。
-      </p>
-
-      <div class="space-y-2">
-        <article
-          v-for="entry in filteredAppeals"
-          :key="entry.id"
-          class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-2"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <strong class="text-[length:var(--text-sm)] text-ink-1">
-              {{ matchLabel(entry.round) }} · 选手 #{{ entry.playerId }} · {{ entry.kind }}复核
-            </strong>
-            <AppBadge
-              :variant="entry.reply && entry.accepted ? 'accent' : 'neutral'"
-              :label="entry.reply ? (entry.accepted ? '已采纳' : '未采纳') : '待处理'"
-            />
-          </div>
-          <p class="m-0 text-[length:var(--text-sm)] text-ink-1">{{ entry.body }}</p>
-          <p v-if="entry.reply" class="m-0 text-[length:var(--text-xs)] text-accent">
-            处理结论：{{ entry.reply }}
-          </p>
-          <template v-else>
-            <textarea
-              v-model="appealReplies[entry.id]"
-              rows="2"
-              maxlength="2000"
-              placeholder="填写复核处理结论与说明..."
-              class="w-full rounded-[var(--radius-sm)] border border-line bg-surface p-2 text-[length:var(--text-sm)] text-ink-1"
-            />
-            <div class="flex gap-1.5">
-              <AppButton size="sm" :loading="busy" @click="handleResolveAppeal(entry.id, true)">采纳申诉</AppButton>
-              <AppButton variant="danger" size="sm" :loading="busy" @click="handleResolveAppeal(entry.id, false)">不采纳</AppButton>
-            </div>
-          </template>
-        </article>
       </div>
     </section>
 

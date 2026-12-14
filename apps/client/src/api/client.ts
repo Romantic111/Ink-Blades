@@ -70,7 +70,6 @@ import {
   reportResponseSchema,
   repostResponseSchema,
   reviewAdminResponseSchema,
-  reviewAppealsResponseSchema,
   reviewJudgeResponseSchema,
   reviewMeSchema,
   reviewPlayerResponseSchema,
@@ -900,14 +899,6 @@ export const platformApi = {
     return apiRequest('/review/api/questionBank', {
       method: 'GET',
       schema: reviewQuestionBankResponseSchema,
-    });
-  },
-
-  /** 主办获取所有复核申诉记录 */
-  getReviewAppeals() {
-    return apiRequest('/review/api/gameAppeals', {
-      method: 'GET',
-      schema: reviewAppealsResponseSchema,
     });
   },
 

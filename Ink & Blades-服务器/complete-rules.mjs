@@ -2,7 +2,6 @@ const sql = (db,query,...args)=>db.prepare(query).bind(...args);
 const rows = async (db,query,...args)=>(await sql(db,query,...args).all()).results;
 const one = (db,query,...args)=>sql(db,query,...args).first();
 const guard="EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='settled')";
-const unpublished="NOT EXISTS(SELECT 1 FROM game_publication)";
 export const cashContext=(db,round,reason)=>sql(db,'INSERT OR REPLACE INTO game_cash_context VALUES(1,?,?)',round,reason);
 export const clearCashContext=db=>sql(db,'DELETE FROM game_cash_context WHERE id=1');
 export const dropUsed=(db,match)=>one(db,'SELECT 1 FROM game_drop_winner WHERE match_id=?',match);
@@ -38,7 +37,6 @@ export async function playerRecords(db,player,phase,round){
       FROM assignment a JOIN score s ON s.code=a.code JOIN account j ON j.token=s.judge
       WHERE a.player=? AND a.round<=? ORDER BY a.round DESC,a.kind,j.name`,player.token,visibility),
     ledger: await rows(db,'SELECT round,delta,balance,reason FROM game_cash_log WHERE player=? ORDER BY id DESC',player.token),
-    appeals: await rows(db,'SELECT id,round,kind,body,reply,accepted FROM game_appeal WHERE player=? ORDER BY id DESC',player.token),
     dropRequested:Boolean(await one(db,'SELECT 1 FROM game_drop_request WHERE round=? AND player=?',round,player.token)),
     carried:player.carried,
     published:Boolean(await one(db,"SELECT 1 FROM game_publication")),
@@ -161,30 +159,12 @@ export async function rankings(db) {
   return {published,people,teams,live};
 }
 export async function competitionApi(db,route,token,data={}){
-  if(route==='gameAppeals')return {appeals:await rows(db,`SELECT a.id,a.match_id AS match,a.round,a.kind,a.body,a.reply,a.accepted,r.id AS playerId
-    FROM game_appeal a LEFT JOIN registration r ON r.token=a.player ORDER BY a.id DESC`)};
   const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
-  const content=typeof data.body==='string'?data.body.trim():'';
-  if(route==='gameAppeal'){
-    if(!['评分','移动','结算'].includes(data.kind)||!content||content.length>2000||!Number.isSafeInteger(data.round))fail(400,'请选择复核类型和轮次，并填写 1–2000 字说明。');
-    const result=await sql(db,`INSERT INTO game_appeal(player,match_id,round,kind,body)
-      SELECT p.token,p.match_id,g.id,?,? FROM game_player p JOIN game_round g ON g.match_id=p.match_id
-      WHERE p.token=? AND g.id=? AND g.phase<>'move' AND ${unpublished}`,data.kind,content,token,data.round).run();
-    if(!result.meta.changes)fail(409,'该轮不可申请复核或赛事结果已公布。');
-    return {};
-  }
-  if(route==='gameResolveAppeal'){
-    if(!Number.isSafeInteger(data.id)||typeof data.accepted!=='boolean'||!content||content.length>2000)fail(400,'请选择处理结果并填写 1–2000 字说明。');
-    const result=await sql(db,`UPDATE game_appeal SET reply=?,accepted=? WHERE id=? AND reply IS NULL AND ${unpublished}`,content,Number(data.accepted),data.id).run();
-    if(!result.meta.changes)fail(409,'复核已处理或赛事结果已公布。');
-    return {};
-  }
   if(route==='gamePublish'){
     const result=await sql(db,`INSERT OR IGNORE INTO game_publication
       SELECT 1,? WHERE EXISTS(SELECT 1 FROM game_round)
-      AND NOT EXISTS(SELECT 1 FROM game_round g WHERE g.id=(SELECT MAX(id) FROM game_round WHERE match_id=g.match_id) AND g.phase<>'finished')
-      AND NOT EXISTS(SELECT 1 FROM game_appeal WHERE reply IS NULL)`,Date.now()).run();
-    if(!result.meta.changes)fail(409,'请先结束所有场次并处理全部复核。');
+      AND NOT EXISTS(SELECT 1 FROM game_round g WHERE g.id=(SELECT MAX(id) FROM game_round WHERE match_id=g.match_id) AND g.phase<>'finished')`,Date.now()).run();
+    if(!result.meta.changes)fail(409,'请先结束所有场次。');
     return {};
   }
   if(route==='gameHeartMark'){

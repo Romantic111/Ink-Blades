@@ -342,11 +342,10 @@ assert(!(await status('helper')).rescueTargets.length);
 assert((await status('helper')).scores.some(x=>x.base===7));
 assert(!(await status('helper')).ledger.some(x=>x.reason==='首步题级奖励'));
 assert(!(await status('helper')).searched.some(x=>x.cell==='G7'));
-await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'评分',body:'请核对第 2 轮评分。'}});
-assert.equal((await status('helper')).appeals.length,1);
-const appeal=(await request(review+'gameAppeals',{cookie:organizer})).json.appeals[0];
-await request(review+'gameResolveAppeal',{cookie:organizer,data:{id:appeal.id,accepted:false,body:'已核对评分。'}});
-assert.equal((await status('helper')).appeals[0].reply,'已核对评分。');
+await request(review+'gameAppeal',{cookie:accounts.helper,data:{},status:404});
+await request(review+'gameAppeals',{cookie:organizer,status:404});
+await request(review+'gameResolveAppeal',{cookie:organizer,data:{},status:404});
+db.prepare("INSERT INTO game_appeal(player,match_id,round,kind,body) VALUES(?,1,2,'评分','历史记录')").run(token('helper'));
 const preRanking=(await request('/api/rankings')).json;
 assert.equal(preRanking.published,false);
 assert.equal(preRanking.live.limit,20);
@@ -436,7 +435,6 @@ await request(review+'gamePublish',{cookie:organizer,data:{}});
 const ranking=(await request('/api/rankings')).json;
 assert(ranking.published&&ranking.heartClues.length===4&&ranking.live&&ranking.live.prodigy.length<=20);
 assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314)/2);
-await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'评分',body:'已结束。'},status:409});
 
 {
   const nicknamePath=p+'nickname';
@@ -556,7 +554,7 @@ correctRoundTwo(db,true);
 assert.equal(balance(),150);
 correctRoundTwo(db,true);
 assert.equal(balance(),150);
-console.log('PASS profile, avatar, UID, XP, lookout, rescue, all operators, independent E5 switch task, withdrawal +3 rounds, drop, cross-match Heart, repeat protection, appeals and publication.');
+console.log('PASS profile, avatar, UID, XP, lookout, rescue, all operators, independent E5 switch task, withdrawal +3 rounds, drop, cross-match Heart, repeat protection, retired appeals and publication.');
 for(const path of ['/','/review/','/chat.html','/platform-client.js','/profile.html','/map.html','/rules.html','/team.html','/friends.html','/member.html','/recruitment.html','/feed.html','/compose.html']){
   const response=await fetch('http://127.0.0.1:18769'+path);
   assert.equal(response.status,200);

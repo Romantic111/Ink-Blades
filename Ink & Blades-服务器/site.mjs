@@ -9,8 +9,8 @@ const blocked = new Set('E1 F1 E5 E6 E7 E8 E9 F5 F6 F7 F8 F9 G7 I9 J9 K9 L9 M9 M
 const roles = {admin:'admin',lock:'admin',results:'admin',submissionDetails:'admin',manualScores:'admin',player:'player',submit:'player',review:'judge',score:'judge',registrations:'admin',cancelContestTeam:'admin',organizerAddMember:'admin',gameStart:'admin',gameMove:'player',gameSettle:'admin',gameNext:'admin'};
 const methods = {me:'GET',admin:'GET',lock:'POST',results:'GET',submissionDetails:'GET',manualScores:'POST',player:'GET',submit:'POST',review:'GET',score:'POST',registrations:'GET',cancelContestTeam:'POST',organizerAddMember:'POST',gameStatus:'GET',gameStart:'POST',gameMove:'POST',gameSettle:'POST',gameNext:'POST'};
 import { cashContext, clearCashContext, dropUsed, operationsAllowed, pickDrop, playerRecords, rankings, competitionApi, collectHeart, awardHeart } from './complete-rules.mjs';
-Object.assign(roles,{gameDeadline:'admin',gameDrop:'player',gameAppeal:'player',gameAppeals:'admin',gameResolveAppeal:'admin',gamePublish:'admin',gameHeartMark:'admin',questionBank:'admin',saveQuestionBank:'admin',gameSwitch:'player',gameWithdraw:'player',gameRescue:'player'});
-Object.assign(methods,{gameDeadline:'POST',gameDrop:'POST',gameAppeal:'POST',gameAppeals:'GET',gameResolveAppeal:'POST',gamePublish:'POST',gameHeartMark:'POST',questionBank:'GET',saveQuestionBank:'POST',gameSwitch:'POST',gameWithdraw:'POST',gameRescue:'POST'});
+Object.assign(roles,{gameDeadline:'admin',gameDrop:'player',gamePublish:'admin',gameHeartMark:'admin',questionBank:'admin',saveQuestionBank:'admin',gameSwitch:'player',gameWithdraw:'player',gameRescue:'player'});
+Object.assign(methods,{gameDeadline:'POST',gameDrop:'POST',gamePublish:'POST',gameHeartMark:'POST',questionBank:'GET',saveQuestionBank:'POST',gameSwitch:'POST',gameWithdraw:'POST',gameRescue:'POST'});
 roles.grantSubmissionEdit='admin';
 methods.grantSubmissionEdit='POST';
 roles.setSubmissionDeadline='admin';
@@ -95,7 +95,7 @@ async function reviewApi(request,env,route){
 
   if(roles[route]&&roles[route]!==account.role)fail(403,'当前账号没有这个权限。');
   if(route==='gameStatus'&&!['admin','player'].includes(account.role))fail(403,'当前账号没有这个权限。');
-  if(['gameAppeal','gameAppeals','gameResolveAppeal','gamePublish','gameHeartMark'].includes(route)){
+  if(['gamePublish','gameHeartMark'].includes(route)){
     return competitionApi(db,route,token,request.method==='POST'?await readBody(request):{});
   }
   if(route.startsWith('game'))return gameApi(request,db,route,account,token);
@@ -227,7 +227,6 @@ async function reviewApi(request,env,route){
         AND EXISTS(SELECT 1 FROM game_round g WHERE g.id=assignment.round AND g.phase IN ('move','submission','review'))
         RETURNING round`,data.code).first();
       if(!target)fail(409,'仅可为未结算且已经确认的投稿增加次数。');
-      sql('UPDATE game_round_automation SET ready_at=NULL WHERE round=?',target.round).run();
     });
     return {};
   }
@@ -300,7 +299,6 @@ async function reviewApi(request,env,route){
           AND EXISTS (SELECT 1 FROM game_round WHERE id=? AND phase IN ('move','submission','review'))`,rawGeneralName,rawHp,title,rawSkill,faq,designIdea,token,round,kind,round).run();
         if(!result.meta.changes)fail(409,'该轮已结算或修改机会已用完，无法修改。');
         sql('DELETE FROM score WHERE code=?',existing.code).run();
-        sql('UPDATE game_round_automation SET ready_at=NULL WHERE round=?',round).run();
       }else{
         const result=sql(`UPDATE assignment SET general_name=?,hp=?,title=?,skill=?,faq=?,design_idea=?,explanation='',example='',confirmed=1
           WHERE player=? AND round=? AND kind=? AND confirmed=0
@@ -868,16 +866,10 @@ async function runAutomaticRound(db,match){
     });
     round=sql('SELECT * FROM game_round WHERE id=?',id).first();
   }
-  const automation=sql('SELECT ready_at FROM game_round_automation WHERE round=?',id).first();
+  const automation=sql('SELECT 1 FROM game_round_automation WHERE round=?',id).first();
   if(!automation)return;
   if(round.phase==='review'){
     if(hasPendingGrades(db,id))return;
-    if(sql('SELECT 1 FROM assignment WHERE round=? AND skill IS NOT NULL LIMIT 1',id).first()){
-      const readyAt=automation.ready_at??Date.now();
-      if(automation.ready_at===null)sql('UPDATE game_round_automation SET ready_at=? WHERE round=? AND ready_at IS NULL',readyAt,id).run();
-      // 评委评分完成后，保留五分钟供主办核对评分及标记非洲之心。
-      if(Date.now()-readyAt<5*60_000)return;
-    }
     await settleGame(db,round);
     round=sql('SELECT * FROM game_round WHERE id=?',id).first();
   }
@@ -1045,7 +1037,6 @@ function reconcileRoundTasks(db,current){
     if(replacements.length&&latest.phase==='review'){
       sql("UPDATE game_round SET phase='submission' WHERE id=?",id).run();
       sql('UPDATE review_round SET locked=0 WHERE id=?',id).run();
-      sql('UPDATE game_round_automation SET ready_at=NULL WHERE round=?',id).run();
     }
     return true;
   });

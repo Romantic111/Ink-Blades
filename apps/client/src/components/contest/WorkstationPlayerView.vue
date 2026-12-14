@@ -54,13 +54,7 @@ const workForm = reactive({
 });
 const confirmSubmitOpen = ref(false);
 
-const recordTab = ref<'scores' | 'ledger' | 'appeals'>('scores');
-const appealForm = reactive({
-  round: 1,
-  kind: '评分',
-  body: '',
-});
-
+const recordTab = ref<'scores' | 'ledger'>('scores');
 const confirmAction = ref<null | { type: 'switch' | 'drop' | 'withdraw' | 'rescue'; targetId?: number }>(null);
 
 let pendingLoad: Promise<void> | null = null;
@@ -183,23 +177,6 @@ const switchStatusText = computed(() => {
       : `双闸已拉下 · F6 撤离点将于第 ${s.opens} 轮结算后开放。`;
   }
   return `拉闸进度：已拉下 ${s.pulled.length} / 2 闸${s.pulled.length ? `（${s.pulled.join('、')}）` : ''}`;
-});
-
-const appealRounds = computed(() => {
-  const s = state.value;
-  if (!s || !s.enrolled) return [];
-  const list: Array<{ round: number; label: string }> = [];
-  for (let i = 1; i <= s.roundIndex; i++) {
-    if (i === s.roundIndex && s.phase === 'move') break;
-    list.push({ round: (s.match - 1) * 30 + i, label: `第 ${i} 轮` });
-  }
-  return list.reverse();
-});
-
-watch(appealRounds, (list) => {
-  if (list.length && !list.some((r) => r.round === appealForm.round)) {
-    appealForm.round = list[0].round;
-  }
 });
 
 async function syncSubmissionForm(force = false): Promise<void> {
@@ -378,30 +355,6 @@ async function executeConfirmedAction(): Promise<void> {
     await loadGame(true);
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '操作执行失败。';
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function handleSubmitAppeal(): Promise<void> {
-  if (!appealForm.body.trim()) {
-    errorText.value = '请填写情况说明。';
-    return;
-  }
-  busy.value = true;
-  errorText.value = '';
-  statusMessage.value = '';
-  try {
-    await platformApi.reviewPost('gameAppeal', {
-      round: appealForm.round,
-      kind: appealForm.kind,
-      body: appealForm.body,
-    });
-    appealForm.body = '';
-    await loadGame(true);
-    statusMessage.value = '复核申请已提交，请等待主办处理。';
-  } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '提交复核失败。';
   } finally {
     busy.value = false;
   }
@@ -952,13 +905,13 @@ onUnmounted(() => {
       </section>
     </div>
 
-    <!-- 个人记录与复核 -->
+    <!-- 个人记录 -->
     <section
       v-if="state.enrolled"
       class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">个人记录与复核</h3>
+        <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">个人记录</h3>
         <AppButton
           v-if="state.published || state.phase === 'finished'"
           variant="secondary"
@@ -985,14 +938,6 @@ onUnmounted(() => {
           @click="recordTab = 'ledger'"
         >
           现金流水（{{ state.ledger.length }}）
-        </button>
-        <button
-          type="button"
-          class="rounded-[var(--radius-sm)] px-3 py-1 text-[length:var(--text-sm)] font-medium cursor-pointer"
-          :class="recordTab === 'appeals' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
-          @click="recordTab = 'appeals'"
-        >
-          复核申诉（{{ state.appeals.length }}）
         </button>
       </div>
 
@@ -1047,72 +992,6 @@ onUnmounted(() => {
             </tr>
           </tbody>
         </table>
-      </div>
-
-      <!-- 复核申诉 -->
-      <div v-else class="space-y-[var(--space-2)]">
-        <form
-          v-if="appealRounds.length && !state.published"
-          class="grid gap-[var(--space-1)] rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] sm:grid-cols-2"
-          @submit.prevent="handleSubmitAppeal"
-        >
-          <label class="space-y-1">
-            <span class="block text-[length:var(--text-xs)] text-ink-2">申诉轮次</span>
-            <select
-              v-model.number="appealForm.round"
-              class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 text-[length:var(--text-sm)] text-ink-1"
-            >
-              <option v-for="r in appealRounds" :key="r.round" :value="r.round">{{ r.label }}</option>
-            </select>
-          </label>
-          <label class="space-y-1">
-            <span class="block text-[length:var(--text-xs)] text-ink-2">复核类型</span>
-            <select
-              v-model="appealForm.kind"
-              class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 text-[length:var(--text-sm)] text-ink-1"
-            >
-              <option value="评分">评分</option>
-              <option value="移动">移动</option>
-              <option value="结算">结算</option>
-            </select>
-          </label>
-          <label class="space-y-1 sm:col-span-2">
-            <span class="block text-[length:var(--text-xs)] text-ink-2">情况说明</span>
-            <textarea
-              v-model="appealForm.body"
-              rows="2"
-              maxlength="2000"
-              placeholder="请写明具体问题与核对依据（最多 2000 字）..."
-              class="w-full rounded-[var(--radius-sm)] border border-line bg-surface p-2 text-[length:var(--text-sm)] text-ink-1"
-            />
-          </label>
-          <div class="sm:col-span-2">
-            <AppButton type="submit" size="sm" :loading="busy">提交复核申请</AppButton>
-          </div>
-        </form>
-
-        <div class="space-y-2">
-          <p v-if="!state.appeals.length" class="m-0 text-[length:var(--text-sm)] text-ink-3">还没有提交过复核</p>
-          <article
-            v-for="item in state.appeals"
-            :key="item.id"
-            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-1"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <strong class="text-[length:var(--text-sm)] text-ink-1">
-                {{ matchLabel(item.round) }} · {{ item.kind }}复核
-              </strong>
-              <AppBadge
-                :variant="item.reply && item.accepted ? 'accent' : 'neutral'"
-                :label="item.reply ? (item.accepted ? '已采纳' : '未采纳') : '待主办处理'"
-              />
-            </div>
-            <p class="m-0 text-[length:var(--text-sm)] text-ink-1">{{ item.body }}</p>
-            <p v-if="item.reply" class="m-0 text-[length:var(--text-xs)] text-accent">
-              主办回复：{{ item.reply }}
-            </p>
-          </article>
-        </div>
       </div>
     </section>
 

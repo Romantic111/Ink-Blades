@@ -213,15 +213,16 @@ assert.equal((await request(details,{cookie:organizer})).json.submission.skill,d
 assert.equal((await request(details,{cookie:organizer})).json.submission.generalName,design.generalName);
 await request(details,{cookie:player,status:403});
 // 该场其余选手退出后，应独立推进，其他场次继续等待选格。
+db.prepare("UPDATE assignment SET confirmed=1 WHERE code=?").run(other.code);
 db.prepare("UPDATE game_player SET withdrawn_round=? WHERE match_id=5 AND token<>'captain'").run(first.round);
 const review=await playerState();
 assert.equal(review.phase,'review');
 await request('/review/api/submit',{cookie:player,data:design,status:409});
-db.prepare("UPDATE assignment SET confirmed=1 WHERE code=?").run(other.code);
+
 db.prepare("UPDATE registration SET operator='骇爪' WHERE token=?").run(second);
 const otherJudgeItem=(await request('/review/api/review',{cookie:judgeCookie})).json.entries.find(entry=>entry.code===other.code);
 assert.equal(otherJudgeItem.canScoreSpirit,0);
-await request('/review/api/score',{cookie:judgeCookie,data:{code:other.code,decision:'disqualified',base:0,spirit:0,comment:'测试未通过'}});
+
 assert.equal((await playerState()).phase,'review');
 const grantEdit='/review/api/grantSubmissionEdit';
 await request(grantEdit,{cookie:judgeCookie,data:{code:captainJudgeItem.code},status:403});
@@ -233,14 +234,14 @@ await request('/review/api/submit',{cookie:player,data:{...design,skill:'锁稿�
 assert.equal(db.prepare('SELECT extra_edits FROM assignment WHERE code=?').get(captainJudgeItem.code).extra_edits,0);
 assert.equal(db.prepare('SELECT COUNT(*) AS count FROM score WHERE code=?').get(captainJudgeItem.code).count,0);
 await request('/review/api/submit',{cookie:player,data:design,status:409});
+await request('/review/api/score',{cookie:judgeCookie,data:{code:other.code,decision:'disqualified',base:0,spirit:0,comment:'测试未通过'}});
 await request('/review/api/score',{cookie:judgeCookie,data:{code:captainJudgeItem.code,decision:'qualified',base:9.25,spirit:0,comment:''}});
 assert.equal(db.prepare('SELECT base FROM score WHERE code=?').get(captainJudgeItem.code).base,9.25);
-db.prepare('UPDATE game_round_automation SET ready_at=? WHERE round=?').run(Date.now()-301_000,first.round);
 const nextRound=await playerState();
 assert.equal(nextRound.round,first.round+1);
 assert.equal(nextRound.phase,'move');
 assert.equal(nextRound.extraFields,true,'下轮起应自动启用 FAQ 与设计思路');
-assert(nextRound.ledger.some(row=>row.reason==='首步题级奖励'&&row.delta===locked.questions[0].cash));
+assert.equal(nextRound.ledger.some(row=>row.reason==='首步题级奖励'),9.25>=locked.questions[0].materialFloor);
 await request(grantEdit,{cookie:organizer,data:{code:captainJudgeItem.code},status:409});
 db.prepare('INSERT INTO review_round(id) VALUES (?)').run(901);
 db.prepare("INSERT INTO assignment(player,round,cell,prompt,code,skill,confirmed) VALUES ('captain',901,'I7','旧轮题目','legacy-judge-entry','旧稿技能',1)").run();

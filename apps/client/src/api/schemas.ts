@@ -892,15 +892,6 @@ export const gameStatusLedgerItemSchema = z.object({
   reason: z.string(),
 });
 
-export const gameStatusAppealItemSchema = z.object({
-  id: z.number(),
-  round: z.number(),
-  kind: z.string(),
-  body: z.string(),
-  reply: z.string().nullable().optional(),
-  accepted: z.union([z.boolean(), z.number(), z.null()]).optional(),
-});
-
 export const gameStatusAdminMatchSchema = z.object({
   id: z.number(),
   players: z.number(),
@@ -1004,7 +995,6 @@ export const gameStatusResponseSchema = z
     searched: z.array(z.object({ cell: z.string(), round: z.number() })).default([]),
     scores: z.array(gameStatusScoreItemSchema).default([]),
     ledger: z.array(gameStatusLedgerItemSchema).default([]),
-    appeals: z.array(gameStatusAppealItemSchema).default([]),
   })
   .passthrough();
 export type GameStatusResponse = z.infer<typeof gameStatusResponseSchema>;
@@ -1103,22 +1093,6 @@ export const reviewQuestionBankResponseSchema = z.object({
     .nullable()
     .optional(),
   heartClues: z.array(z.string()).default([]),
-});
-
-export const adminAppealItemSchema = z.object({
-  id: z.number(),
-  match: z.number().default(1),
-  round: z.number(),
-  kind: z.string(),
-  body: z.string(),
-  reply: z.string().nullable().optional(),
-  accepted: z.union([z.boolean(), z.number(), z.null()]).optional(),
-  playerId: z.number().nullable().optional(),
-});
-export type AdminAppealItem = z.infer<typeof adminAppealItemSchema>;
-
-export const reviewAppealsResponseSchema = z.object({
-  appeals: z.array(adminAppealItemSchema).default([]),
 });
 
 export const reviewDesignScoreSchema = z.object({

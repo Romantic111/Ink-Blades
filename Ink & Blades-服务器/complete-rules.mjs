@@ -127,6 +127,21 @@ export async function rankings(db) {
       LIMIT 20`),
   ]);
 
+  // 仅返回已结算上榜作品的公开字段，评委按序号展示。
+  const details = await rows(db, `SELECT a.code,a.skill,a.hp,a.faq,a.design_idea AS designIdea,
+    a.explanation,a.example,s.base,s.comment,
+    CASE WHEN r.operator='威龙' THEN s.spirit END AS spirit
+    FROM assignment a JOIN score s ON s.code=a.code
+    JOIN game_round g ON g.id=a.round LEFT JOIN registration r ON r.token=a.player
+    WHERE a.code IN (SELECT value FROM json_each(?)) AND g.phase IN ('settled','finished')
+    ORDER BY a.code,s.judge`, JSON.stringify(prodigyRows.map(item => item.code)));
+  const byCode = new Map(prodigyRows.map(item => [item.code,item]));
+  for (const {code,base,comment,spirit,...design} of details) {
+    const item = byCode.get(code);
+    item.design ??= {...design, reviews: []};
+    item.design.reviews.push({base,comment,spirit});
+  }
+
   const live = {
     updatedAt: Date.now(),
     limit: 20,

@@ -314,7 +314,7 @@ async function settle(round,entries,heart=[]){
   await adminAction('lock',round);
   for(const [name,base,spirit] of entries){
     const {code}=db.prepare('SELECT code FROM assignment WHERE round=? AND player=?').get(round,token(name));
-    await request(review+'score',{cookie:b,data:{code,decision:'qualified',base,spirit,comment:''}});
+    await request(review+'score',{cookie:b,data:{code,decision:'qualified',base,spirit,comment:'测试评语'}});
     if(heart.includes(name))await request(review+'gameHeartMark',{cookie:organizer,data:{code,eligible:true}});
   }
   await adminAction('gameSettle',round);
@@ -340,8 +340,8 @@ await request(review+'gameRescue',{cookie:accounts.helper,data:{round:2,target}}
 assert(!(await status('down')).downed);
 assert(!(await status('helper')).rescueTargets.length);
 assert((await status('helper')).scores.some(x=>x.base===7));
-assert((await status('helper')).ledger.some(x=>x.reason==='首步题级奖励'));
-assert((await status('helper')).searched.some(x=>x.cell==='G7'));
+assert(!(await status('helper')).ledger.some(x=>x.reason==='首步题级奖励'));
+assert(!(await status('helper')).searched.some(x=>x.cell==='G7'));
 await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'评分',body:'请核对第 2 轮评分。'}});
 assert.equal((await status('helper')).appeals.length,1);
 const appeal=(await request(review+'gameAppeals',{cookie:organizer})).json.appeals[0];
@@ -355,6 +355,10 @@ assert(preRanking.live.teamSupplies.length>0&&preRanking.live.teamSupplies.lengt
 assert(preRanking.live.wealth.length>0&&preRanking.live.wealth.length<=20);
 assert.equal(preRanking.live.prodigy[0].totalScore,7);
 assert.equal(preRanking.live.prodigy[0].rank,1);
+assert.equal(preRanking.live.prodigy[0].design.skill,'技能');
+assert.equal(preRanking.live.prodigy[0].design.reviews[0].comment,'测试评语');
+assert.equal(preRanking.live.prodigy[0].design.reviews[0].base,7);
+assert(!('judge' in preRanking.live.prodigy[0].design.reviews[0]));
 assert(preRanking.live.teamSupplies[0].harvest>=preRanking.live.teamSupplies.at(-1).harvest);
 assert(preRanking.live.wealth[0].harvest>=preRanking.live.wealth.at(-1).harvest);
 await request(review+'gamePublish',{cookie:organizer,data:{},status:409});
@@ -378,12 +382,14 @@ for(const name of ['helper','w']){
     await request(review+'submit',{cookie:accounts[name],data:{...designFields,round:3,kind:task.kind,prompt:task.prompt}});
   }
 }
+const redCode=db.prepare("UPDATE assignment SET rarity='红',reward=NULL WHERE round=3 AND kind='normal' AND player=? RETURNING code").get(token('helper')).code;
 await adminAction('lock',3);
 for(const {code} of db.prepare('SELECT code FROM assignment WHERE round=3 AND skill IS NOT NULL').all()){
-  await request(review+'score',{cookie:b,data:{code,decision:'qualified',base:6,spirit:0,comment:'结构紧凑，节奏明快'}});
+  await request(review+'score',{cookie:b,data:{code,decision:'qualified',base:code===redCode?9:6,spirit:0,comment:'结构紧凑，节奏明快'}});
 }
 assert.equal((await request('/api/rankings')).json.live.prodigy.some(item=>item.round===3),false,'盲审中的第 3 轮不得提前泄露到天骄榜');
 await adminAction('gameSettle',3);
+assert.equal(db.prepare("SELECT cash FROM material_award WHERE round=3 AND cell='E5'").get().cash,50);
 assert.equal((await request('/api/rankings')).json.live.prodigy.some(item=>item.round===3),true,'第 3 轮结算后应立即计入天骄榜');
 const exportedResults=(await request(review+'results',{cookie:organizer})).json;
 assert(exportedResults.judges.includes('评委B'));
@@ -537,6 +543,19 @@ await request(review+'gameAppeal',{cookie:accounts.helper,data:{round:2,kind:'�
   console.log('PASS 平台版主机器人人设、权限与发言模式即时生效。');
 }
 
+const {correctRoundTwo}=await import('./Ink & Blades-服务器/correct-round-two.mjs');
+db.exec("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(32,0,'settled',2,2,2)");
+const testPlayer=token('helper');
+db.prepare('UPDATE game_player SET match_id=2, cash=350, carried=NULL, withdrawn_round=NULL, eliminated_round=NULL WHERE token=?').run(testPlayer);
+db.prepare("INSERT OR REPLACE INTO action_record(round,player,cell,cash,acted) VALUES(32,?,'E5',300,1)").run(testPlayer);
+db.prepare("INSERT INTO game_cash_log(round,player,delta,balance,reason) VALUES(32,?,300,300,'行动报酬')").run(testPlayer);
+const balance=()=>db.prepare('SELECT cash FROM game_player WHERE token=?').get(testPlayer).cash;
+correctRoundTwo(db);
+assert.equal(balance(),350);
+correctRoundTwo(db,true);
+assert.equal(balance(),150);
+correctRoundTwo(db,true);
+assert.equal(balance(),150);
 console.log('PASS profile, avatar, UID, XP, lookout, rescue, all operators, independent E5 switch task, withdrawal +3 rounds, drop, cross-match Heart, repeat protection, appeals and publication.');
 for(const path of ['/','/review/','/chat.html','/platform-client.js','/profile.html','/map.html','/rules.html','/team.html','/friends.html','/member.html','/recruitment.html','/feed.html','/compose.html']){
   const response=await fetch('http://127.0.0.1:18769'+path);

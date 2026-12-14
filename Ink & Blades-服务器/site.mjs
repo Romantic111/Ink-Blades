@@ -414,6 +414,7 @@ const boards={
 };
 const spawnCells=['D8','E1','A2','A4','H2','J1','K3','J5'];
 const rewards=[['紫',5],['金',10],['红',50]];
+const materialFloor = "CASE COALESCE(a.rarity,q.rarity) WHEN '紫' THEN 15 WHEN '金' THEN 12 WHEN '红' THEN 9 ELSE 0 END";
 const rarityCash=`CASE a.rarity ${rewards.map(([rarity,cash])=>`WHEN '${rarity}' THEN ${cash}`).join(' ')} END`;
 function shuffle(values){
   const list=[...values];
@@ -545,7 +546,7 @@ async function gameApi(request,db,route,account,token){
     const team=await db.prepare(`SELECT SUM(p.cash) AS cash FROM game_player p WHERE p.team_id=?
       AND NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)`).bind(player.team_id).first();
     const move=await db.prepare('SELECT cell FROM game_move WHERE player=? AND round=?').bind(token,state.round).first();
-    const {results:questions}=phase==='move'&&!moveLocked?{results:[]}:await db.prepare(`SELECT a.kind,a.prompt,COALESCE(a.rarity,q.rarity) AS rarity,a.kind='normal' AND a.reward IS NOT NULL AS firstTask,
+    const {results:questions}=phase==='move'&&!moveLocked?{results:[]}:await db.prepare(`SELECT a.kind,a.prompt,COALESCE(a.rarity,q.rarity) AS rarity,a.kind='normal' AND a.reward IS NOT NULL AS firstTask,${materialFloor} AS materialFloor,
       COALESCE(a.reward,${rarityCash},q.cash) AS cash FROM assignment a LEFT JOIN game_question q
       ON a.round=q.round AND a.cell=q.cell AND a.kind='normal' WHERE a.player=? AND a.round=? ORDER BY a.kind`).bind(token,state.round).all();
     const {results:revisions}=db.prepare("SELECT kind,prompt,COALESCE(general_name,'') AS generalName,COALESCE(hp,'') AS hp,COALESCE(title,'') AS title,skill,COALESCE(faq,'') AS faq,COALESCE(design_idea,'') AS designIdea,explanation,example FROM question_revision WHERE round=? AND player=? ORDER BY replaced_at").bind(state.round,token).all();
@@ -745,7 +746,7 @@ async function settleGame(db,current){
     ...(modern?[materialSettlement(db,current),collectHeart(db,state.round)]:[]),
     db.prepare(`UPDATE game_player SET cash=cash+COALESCE((
       SELECT SUM(total) FROM (
-        SELECT SUM(s.base)+CASE WHEN a.kind='switch' THEN a.reward WHEN a.reward IS NOT NULL THEN 0 ELSE ${material} END AS total
+        SELECT SUM(s.base)+CASE WHEN ROUND(SUM(s.base),2)<${materialFloor} THEN 0 WHEN a.kind='switch' THEN a.reward WHEN a.reward IS NOT NULL THEN 0 ELSE ${material} END AS total
         FROM assignment a LEFT JOIN game_question q ON q.round=a.round AND q.cell=a.cell
         JOIN score s ON s.code=a.code WHERE a.player=game_player.token AND a.round=? GROUP BY a.code,q.cash
         HAVING SUM(CASE WHEN s.decision='qualified' THEN 0 ELSE 1 END)=0
@@ -755,7 +756,8 @@ async function settleGame(db,current){
     db.prepare(`UPDATE game_player SET cash=cash+a.reward FROM assignment a
       WHERE a.player=game_player.token AND a.round=? AND a.kind='normal' AND a.reward IS NOT NULL
       AND EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='review')
-      AND EXISTS(SELECT 1 FROM score s WHERE s.code=a.code)
+      AND EXISTS(SELECT 1 FROM score s LEFT JOIN game_question q ON q.round=a.round AND q.cell=a.cell
+        WHERE s.code=a.code GROUP BY s.code HAVING ROUND(SUM(s.base),2)>=${materialFloor})
       AND NOT EXISTS(SELECT 1 FROM score s WHERE s.code=a.code AND s.decision<>'qualified')`).bind(state.round,state.round),
     cashContext(db,state.round,'对决与淘汰'),
     ...(modern?await settleField(db,state.round,match):[]),
@@ -1178,6 +1180,7 @@ function materialSettlement(db,current){
       JOIN game_player p ON p.token=a.player JOIN (SELECT match_id,COUNT(*) AS count FROM game_player GROUP BY match_id) n ON n.match_id=p.match_id
       JOIN score s ON s.code=a.code WHERE a.round=? AND a.kind='normal' AND (a.reward IS NOT NULL OR a.rarity IS NOT NULL OR q.cash IS NOT NULL)
       GROUP BY a.code HAVING SUM(CASE WHEN s.decision='qualified' THEN 0 ELSE 1 END)=0
+        AND ROUND(SUM(s.base),2)>=${materialFloor}
     ) WHERE rank=1 AND EXISTS(SELECT 1 FROM game_round WHERE id=? AND phase='review')
     ON CONFLICT(match_id,cell) DO NOTHING`).bind(current.match_id,current.id,current.id,current.id);
 }

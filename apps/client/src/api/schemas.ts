@@ -735,6 +735,11 @@ export const rankingTeamSchema = z.object({
 });
 
 export const liveProdigyItemSchema = z.object({
+  design: z.object({
+    skill: z.string(), hp: z.string().nullish(), faq: z.string().nullish(),
+    designIdea: z.string().nullish(), explanation: z.string().nullish(), example: z.string().nullish(),
+    reviews: z.array(z.object({ base: z.number().nullable(), spirit: z.number().nullable(), comment: z.string() })),
+  }).optional(),
   rank: z.number(),
   code: z.string(),
   match: z.number(),
@@ -865,6 +870,7 @@ export const gameStatusQuestionSchema = z.object({
   prompt: z.string(),
   rarity: z.string().nullable().optional(),
   cash: z.number().nullable().optional(),
+  materialFloor: z.number().optional(),
   firstTask: z.union([z.boolean(), z.number()]).transform(Boolean).optional(),
 });
 

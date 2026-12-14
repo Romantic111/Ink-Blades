@@ -738,7 +738,8 @@ onUnmounted(() => {
             <AppBadge :label="currentQuestion.kind === 'switch' ? '独立拉闸题' : currentQuestion.firstTask ? '首步题' : '格位题'" variant="neutral" />
             <AppBadge v-if="currentQuestion.rarity" :label="`${currentQuestion.rarity}题`" variant="accent" />
             <span v-if="currentQuestion.cash" class="text-[length:var(--text-xs)] text-ink-2 font-[family-name:var(--font-mono)]">
-              {{ currentQuestion.firstTask ? '合格后首步资金' : '合格物资' }} {{ funds(currentQuestion.cash) }}
+              <template v-if="currentQuestion.materialFloor">基础总分 ≥ {{ currentQuestion.materialFloor }} 分 · </template>
+              {{ currentQuestion.firstTask ? '首步资金' : '物资' }} {{ funds(currentQuestion.cash) }}
             </span>
           </div>
           <p class="m-0 whitespace-pre-wrap text-[length:var(--text-sm)] text-ink-1">

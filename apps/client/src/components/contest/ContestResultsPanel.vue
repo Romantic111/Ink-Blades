@@ -2,9 +2,17 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Award, Coins, Crown, RefreshCw, Search, Users } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
-import type { RankingsResponse } from '@/api/schemas';
+import type { LiveProdigyItem, RankingsResponse } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+
+const detailDialog = ref<HTMLDialogElement>();
+const selected = ref<LiveProdigyItem>();
+function openDesign(item: LiveProdigyItem) {
+  selected.value = item;
+  detailDialog.value?.showModal();
+  detailDialog.value?.scrollTo(0, 0);
+}
 
 type LiveTabKey = 'prodigy' | 'teamSupplies' | 'wealth';
 
@@ -155,6 +163,37 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <dialog ref="detailDialog" aria-label="设计与评审详情" @close="selected = undefined"
+    class="m-auto max-h-[84dvh] w-[min(92vw,42rem)] overflow-y-auto rounded-xl border border-line bg-canvas p-0 text-ink-1">
+    <template v-if="selected?.design">
+      <header class="sticky top-0 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
+        <div class="min-w-0 break-words">
+          <strong class="text-lg">{{ selected.generalName || selected.prompt }}</strong>
+          <div class="text-sm text-ink-2"><template v-if="selected.title">{{ selected.title }} ·</template> {{ selected.nickname }} · 第 {{ selected.round }} 轮</div>
+        </div>
+        <button type="button" autofocus class="shrink-0 p-2 text-accent" @click="detailDialog?.close()">关闭</button>
+      </header>
+      <div class="space-y-4 p-5 [overflow-wrap:anywhere]">
+        <template v-for="(body, label) in { 题目: selected.prompt, 体力: selected.design.hp, 技能: selected.design.skill,
+          设计思路: selected.design.designIdea, 常见问题: selected.design.faq, 说明: selected.design.explanation, 示例: selected.design.example }" :key="label">
+          <section v-if="body">
+            <div class="mb-1 text-sm text-ink-3">{{ label }}</div>
+            <div class="whitespace-pre-wrap leading-relaxed">{{ body }}</div>
+          </section>
+        </template>
+        <div class="flex justify-between border-t border-line pt-4 font-bold">
+          <span>评审明细</span><span class="text-accent">基础总分 {{ scoreText(selected.totalScore) }}</span>
+        </div>
+        <section v-for="(review, index) in selected.design.reviews" :key="index" class="rounded-lg border border-line p-3">
+          <div class="flex flex-wrap gap-3 text-sm font-medium">
+            <span>评委 {{ index + 1 }}</span><span>{{ scoreText(review.base) }} 分</span>
+            <span v-if="review.spirit != null">豪意值 {{ review.spirit }}</span>
+          </div>
+          <div class="mt-2 whitespace-pre-wrap text-ink-2">{{ review.comment || '未填写评语' }}</div>
+        </section>
+      </div>
+    </template>
+  </dialog>
   <div class="space-y-[var(--space-2)]" data-testid="contest-results-panel">
     <!-- 顶部横幅与实时状态 -->
     <section class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]">
@@ -290,6 +329,8 @@ onUnmounted(() => {
                   {{ scoreText(item.totalScore) }} 分
                 </span>
                 <div class="text-[11px] text-ink-3">{{ item.judgeCount }} 位评委</div>
+                <button v-if="item.design" type="button" class="mt-1 text-sm text-accent hover:underline"
+                  @click="openDesign(item)">查看设计与评语</button>
               </td>
             </tr>
           </tbody>

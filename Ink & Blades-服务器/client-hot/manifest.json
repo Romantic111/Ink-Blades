@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.45",
+  "uiVersion": "1.0.46",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "1fa41e4fde43c2f9",
-  "notes": "天骄榜隐藏格位展示",
-  "publishedAt": 1797161855470
+  "hash": "112fcc594e7c5b89",
+  "notes": "三角D题目物资增加基础分门槛，天骄榜可查看设计、评分与评语",
+  "publishedAt": 1797247256059
 }

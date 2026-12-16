@@ -750,6 +750,7 @@ export const liveProdigyItemSchema = z.object({
   generalName: z.string().default(''),
   title: z.string().default(''),
   playerId: z.union([z.number(), z.string()]).nullable().optional(),
+  uid: z.number().nullable().optional(),
   nickname: z.string(),
   team: z.string().default(''),
   totalScore: z.number().default(0),
@@ -775,6 +776,7 @@ export const liveWealthItemSchema = z.object({
   rank: z.number(),
   match: z.number(),
   playerId: z.union([z.number(), z.string()]).nullable().optional(),
+  uid: z.number().nullable().optional(),
   nickname: z.string(),
   team: z.string().default(''),
   operator: z.string().default(''),
@@ -1571,3 +1573,101 @@ export const issueResetCodeResponseSchema = z.object({
   expiresAt: z.number(),
 });
 export type IssueResetCodeResponse = z.infer<typeof issueResetCodeResponseSchema>;
+
+export const strengthStanceSchema = z.enum(['weak', 'balanced', 'strong', 'op']);
+export type StrengthStance = z.infer<typeof strengthStanceSchema>;
+
+export const postStrengthSchema = z.object({
+  weak: z.number().default(0),
+  balanced: z.number().default(0),
+  strong: z.number().default(0),
+  op: z.number().default(0),
+  total: z.number().default(0),
+  viewerStance: strengthStanceSchema.nullable().default(null),
+});
+export type PostStrength = z.infer<typeof postStrengthSchema>;
+
+export const postSkillNoteSchema = z.object({
+  id: z.number(),
+  postId: z.number(),
+  skillIndex: z.number(),
+  skillName: z.string(),
+  body: z.string(),
+  adopted: z.boolean(),
+  createdAt: z.number(),
+  authorUid: z.number(),
+  authorNickname: z.string(),
+  authorHasAvatar: z.boolean(),
+});
+export type PostSkillNote = z.infer<typeof postSkillNoteSchema>;
+
+export const plazaPostDiyMetaSchema = z.object({
+  strength: postStrengthSchema,
+  skillNotes: z.array(postSkillNoteSchema).default([]),
+});
+export type PlazaPostDiyMeta = z.infer<typeof plazaPostDiyMetaSchema>;
+
+export const plazaDiyMetaResponseSchema = z.object({
+  ok: z.literal(true),
+  byPost: z.record(z.string(), plazaPostDiyMetaSchema).default({}),
+});
+export type PlazaDiyMetaResponse = z.infer<typeof plazaDiyMetaResponseSchema>;
+
+export const strengthVoteResponseSchema = z.object({
+  ok: z.literal(true),
+  postId: z.number(),
+  strength: postStrengthSchema,
+});
+
+export const createSkillNoteResponseSchema = z.object({
+  ok: z.literal(true),
+  note: postSkillNoteSchema,
+});
+
+export const adoptSkillNoteResponseSchema = z.object({
+  ok: z.literal(true),
+  noteId: z.number(),
+  adopted: z.boolean(),
+  xpAwarded: z.number().default(0),
+  medalGranted: z.boolean().default(false),
+});
+
+export const deleteSkillNoteResponseSchema = z.object({
+  ok: z.literal(true),
+  noteId: z.number(),
+});
+
+export const diyCheckResponseSchema = z.object({
+  ok: z.literal(true),
+  terms: z.array(z.string()).default([]),
+  matches: z.object({
+    official: z.array(z.object({
+      kind: z.enum(['general', 'skill']),
+      name: z.string(),
+      exact: z.boolean(),
+    })).default([]),
+    archive: z.array(z.object({
+      id: z.number(),
+      title: z.string(),
+      author: z.string(),
+      authorUid: z.number().nullable(),
+      seasonName: z.string(),
+      score: z.string(),
+    })).default([]),
+    library: z.array(z.object({
+      id: z.number(),
+      title: z.string(),
+      author: z.string(),
+      ownerUid: z.number().nullable(),
+    })).default([]),
+    portfolio: z.array(z.object({
+      id: z.number(),
+      title: z.string(),
+      faction: z.string(),
+      author: z.string(),
+      authorUid: z.number().nullable(),
+    })).default([]),
+  }),
+  totalMatches: z.number().default(0),
+});
+export type DiyCheckResponse = z.infer<typeof diyCheckResponseSchema>;

@@ -1,4 +1,5 @@
 import {callDeepSeek} from './ai-bot.mjs';
+import {awardCommunityXp} from './diy-xp.mjs';
 import {existsSync,writeFileSync} from 'node:fs';
 import {freemem,totalmem} from 'node:os';
 const requireOk=(ok,message='参数无效',status=400)=>{if(!ok)throw Object.assign(Error(message),{status})};
@@ -61,7 +62,7 @@ export function hub(db,user,b){
    allowed(admin&&existsSync('/etc/ink-web-operations'));
    requireOk(['update','backup','rollback'].includes(title)&&b.confirm===title);
    writeFileSync('/var/lib/sjd-action/.ink-'+title,'',{flag:'wx',mode:0o600});
-   return {ok:true};
+   return xpAwarded?{ok:true,xpAwarded}:{ok:true};
  }
  if(op==='ops'){
    allowed(can('monitor'));
@@ -85,6 +86,7 @@ export function hub(db,user,b){
    return callDeepSeek([{role:'system',content:prompt},...context,{role:'user',content:body}],{apiKey:process.env.DEEPSEEK_API_KEY,baseUrl:process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com',model:bot?.extra.model||process.env.DEEPSEEK_MODEL||'deepseek-chat',maxTokens:700,usage:db}).then(answer=>({answer}));
  }
  return db.transaction(()=>{
+  let xpAwarded=0;
   if(['work','draft'].includes(op)){
     allowed(!policy.noWorks||admin);
     requireOk(op==='draft'||(title&&body),'请填写武将名与设计正文');
@@ -105,12 +107,21 @@ export function hub(db,user,b){
     if(op==='poll')requireOk(options.length>=2&&options.length<=12,'投票需 2 至 12 个不同选项');
     if(op==='share')allowed(visible&&item.kind==='work');
     save(op,uid,op==='share'?t:0,title,body,{options,tag});
+    if(op==='daily'){
+      const todayKey=String(Math.floor((now+28800000)/day));
+      const res=awardCommunityXp(db,{userId:user.id,kind:'daily',refKey:todayKey,xp:10,now});
+      xpAwarded=res.xp;
+    }
   }else if(['review','vote','save','comment','weekly'].includes(op)){
     allowed(visible);
     if(op==='review'){
       allowed(item.kind==='work'&&item.owner!==uid);
       requireOk(Array.isArray(b.marks)&&b.marks.length===4&&b.marks.every(n=>Number.isInteger(n)&&n>0&&n<=5));
       save(op,uid,t,'评鉴',body,{marks:b.marks});
+      if(Array.from(body).length>=30){
+        const res=awardCommunityXp(db,{userId:user.id,kind:'review',refKey:String(t),xp:8,now});
+        xpAwarded=res.xp;
+      }
     }else if(op==='vote'){
       requireOk(item.kind==='poll'&&item.extra.options.includes(title));
       save(op,uid,t,title);
@@ -156,6 +167,6 @@ export function hub(db,user,b){
     allowed(admin);requireOk(t>0&&Number.isInteger(t)&&t<=20&&body&&title&&tag);
     save(op,0,t,title,string(body,2000),{model:tag,avatar:string(b.avatar||'',200)});
   }else requireOk(false,'未知操作');
-  return {ok:true};
+  return xpAwarded?{ok:true,xpAwarded}:{ok:true};
  });
 }

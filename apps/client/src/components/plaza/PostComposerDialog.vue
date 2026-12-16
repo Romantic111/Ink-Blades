@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue';
 import { BookOpen, Hash, ImagePlus, Send, X } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
+import SgsLintPanel from '@/components/diy/SgsLintPanel.vue';
 import type { ColumnItem, PlazaTopic } from '@/api/schemas';
 import { compressImageToJpeg } from '@/utils/imageCompress';
 
@@ -187,6 +188,8 @@ onMounted(() => {
         data-testid="post-composer-textarea"
         class="w-full resize-y rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
       />
+
+      <SgsLintPanel :text="body" @apply-fix="body = $event" />
 
       <!-- 话题标签设置 -->
       <div class="space-y-[var(--space-1)]">

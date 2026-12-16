@@ -5,6 +5,9 @@ import { platformApi } from '@/api/client';
 import type { LiveProdigyItem, RankingsResponse } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import { useProfileModalStore } from '@/stores/profileModal';
+
+const profileModal = useProfileModalStore();
 
 const detailDialog = ref<HTMLDialogElement>();
 const selected = ref<LiveProdigyItem>();
@@ -317,7 +320,15 @@ onUnmounted(() => {
               </td>
               <td class="py-2 pr-3">
                 <div class="font-medium text-ink-1">
-                  {{ item.nickname }}
+                  <button
+                    v-if="item.uid"
+                    type="button"
+                    class="cursor-pointer font-medium text-ink-1 hover:text-accent hover:underline"
+                    @click.stop="profileModal.open(item.uid)"
+                  >
+                    {{ item.nickname }}
+                  </button>
+                  <template v-else>{{ item.nickname }}</template>
                   <span v-if="item.playerId" class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
                     #{{ item.playerId }}
                   </span>
@@ -408,7 +419,15 @@ onUnmounted(() => {
               </td>
               <td class="py-2 pr-3">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="font-semibold text-ink-1">{{ item.nickname }}</span>
+                  <button
+                    v-if="item.uid"
+                    type="button"
+                    class="cursor-pointer font-semibold text-ink-1 hover:text-accent hover:underline"
+                    @click.stop="profileModal.open(item.uid)"
+                  >
+                    {{ item.nickname }}
+                  </button>
+                  <span v-else class="font-semibold text-ink-1">{{ item.nickname }}</span>
                   <span v-if="item.playerId" class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
                     #{{ item.playerId }}
                   </span>

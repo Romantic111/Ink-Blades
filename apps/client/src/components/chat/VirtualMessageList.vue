@@ -6,6 +6,9 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBubble from '@/components/ui/AppBubble.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import type { ChatBubbleMessage } from '@/stores/conversations';
+import { useProfileModalStore } from '@/stores/profileModal';
+
+const profileModal = useProfileModalStore();
 
 const props = withDefaults(
   defineProps<{
@@ -294,17 +297,37 @@ defineExpose({
               :pinned="pinnedIds.has((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
               :highlighted="highlightedMsgId === (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id"
               :mentions-me="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mentionsMe"
+              :sender-clickable="Boolean((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid)"
               :receipt-label="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.receiptLabel"
               :read-by-names="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.readByNames"
               @recall="emit('recall', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
               @mention="emit('mention', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
               @quote="emit('quote', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
               @pin="emit('pin', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+              @click-sender="
+                (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid &&
+                  profileModal.open((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid!)
+              "
               @jump-to-message="scrollToMessage($event)"
               @preview-image="emit('previewImage', $event)"
             >
               <template #avatar>
+                <button
+                  v-if="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid"
+                  type="button"
+                  class="shrink-0 cursor-pointer rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-accent"
+                  aria-label="查看发送者主页"
+                  @click.stop="profileModal.open((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid!)"
+                >
+                  <AppAvatar
+                    size="sm"
+                    :src="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.avatarPath"
+                    :has-image="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.hasAvatar"
+                    :name="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
+                  />
+                </button>
                 <AppAvatar
+                  v-else
                   size="sm"
                   :src="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.avatarPath"
                   :has-image="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.hasAvatar"

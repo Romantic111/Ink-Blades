@@ -1,5 +1,68 @@
-// 阶段 3 公开广场增强接口：话题聚合、转发、举报、元信息聚合
+// 阶段 3 公开广场增强接口：话题聚合、转发、举报、元信息聚合、DIY 体检查重与逐条批注
 import { platformIdentity } from './platform.mjs';
+import { awardCommunityXp, maybeGrantReviewerMedal } from './diy-xp.mjs';
+
+const STRENGTH_STANCES = new Set(['weak', 'balanced', 'strong', 'op']);
+
+// 内置常见官方三国杀武将与经典技能词典，供 DIY 撞名与机制检索参考
+const OFFICIAL_GENERALS = [
+  '曹操', '司马懿', '夏侯惇', '张辽', '许褚', '郭嘉', '甄姬', '典韦', '夏侯渊', '曹仁', '曹丕', '张郃', '徐晃', '邓艾', '钟会', '曹植', '于禁', '乐进', '李典', '荀彧', '荀攸', '贾诩', '郭淮', '曹休', '曹真', '曹彰', '郝昭', '王异', '辛宪英', '羊祜', '司马昭', '司马师',
+  '刘备', '关羽', '张飞', '诸葛亮', '赵云', '马超', '黄月英', '黄忠', '魏延', '庞统', '姜维', '法正', '徐庶', '关平', '马谡', '廖化', '简雍', '糜竺', '刘禅', '刘封', '张苞', '关兴', '王平', '费祎', '蒋琬',
+  '孙权', '甘宁', '吕蒙', '黄盖', '周瑜', '大乔', '陆逊', '孙尚香', '周泰', '孙坚', '太史慈', '鲁肃', '张昭', '张纮', '凌统', '徐盛', '朱然', '朱桓', '陆抗', '诸葛瑾', '诸葛恪', '步练师', '孙策', '小乔', '吴国太',
+  '华佗', '吕布', '貂蝉', '袁绍', '颜良', '文丑', '董卓', '贾诩', '庞德', '张角', '于吉', '左慈', '蔡文姬', '孟获', '祝融', '袁术', '公孙瓒', '陈宫', '高顺', '李儒', '华雄', '卢植', '皇甫嵩', '刘焉', '张鲁',
+  '神关羽', '神吕蒙', '神周瑜', '神诸葛亮', '神曹操', '神吕布', '神赵云', '神司马懿', '神陆逊', '神刘备', '神张辽', '神甘宁', '神郭嘉', '神荀彧', '神太史慈', '神孙策', '神姜维', '神马超',
+];
+
+const OFFICIAL_SKILLS = [
+  '奸雄', '护驾', '反馈', '鬼才', '刚烈', '突袭', '裸衣', '天妒', '遗计', '倾国', '洛神', '驱虎', '节命', '行殇', '放逐', '颂威', '巧变', '断粮', '屯田', '凿险', '排异', '权计', '自立', '落英', '酒诗', '节钺', '镇军', '镇骨',
+  '仁德', '激将', '武圣', '咆哮', '观星', '空城', '龙胆', '马术', '铁骑', '集智', '奇才', '烈弓', '狂骨', '连环', '涅槃', '挑衅', '志继', '无言', '举荐', '恩怨', '眩惑', '享乐', '放权', '若愚', '绝境', '龙魂',
+  '制衡', '救援', '奇袭', '克己', '苦肉', '英姿', '反间', '国色', '流离', '谦逊', '连营', '结姻', '枭姬', '激昂', '魂姿', '英魂', '天香', '红颜', '不屈', '奋威', '好施', '缔盟', '直谏', '固政', '旋风', '破军', '疑城', '安恤', '追忆', '甘露', '补益', '协穆', '纳蛮', '清忠',
+  '急救', '青囊', '无双', '离间', '闭月', '乱击', '血裔', '双雄', '酒池', '肉林', '崩坏', '暴虐', '完杀', '乱武', '帷幕', '雷击', '鬼道', '黄天', '蛊惑', '化身', '新生', '悲歌', '断肠', '祸水', '倾城', '义从', '明策', '智迟', '陷阵', '禁酒', '绝策', '灭计', '焚城', '恃勇', '耀武', '图射', '立牧',
+  '武魂', '涉猎', '攻心', '琴音', '业炎', '七星', '狂风', '大雾', '归心', '飞影', '狂暴', '无谋', '无前', '神愤', '忍戒', '拜印', '极略', '连破', '军略', '摧克', '绽火', '龙印', '结营', '夺锐', '止啼', '魄袭', '劫营', '慧识', '天翊', '佐定', '定汉', '天算', '天佐', '灵策',
+];
+
+function summarizeStrength(db, postId, viewer) {
+  const counts = { weak: 0, balanced: 0, strong: 0, op: 0 };
+  const statRows = rows(
+    db,
+    'SELECT stance, COUNT(*) AS n FROM post_strength_vote WHERE post_id=? GROUP BY stance',
+    postId,
+  );
+  for (const r of statRows) {
+    if (STRENGTH_STANCES.has(r.stance)) {
+      counts[r.stance] = Number(r.n || 0);
+    }
+  }
+  const total = counts.weak + counts.balanced + counts.strong + counts.op;
+  let viewerStance = null;
+  if (viewer) {
+    const mine = first(
+      db,
+      'SELECT stance FROM post_strength_vote WHERE post_id=? AND user_id=?',
+      postId,
+      viewer,
+    );
+    if (mine?.stance && STRENGTH_STANCES.has(mine.stance)) {
+      viewerStance = mine.stance;
+    }
+  }
+  return { ...counts, total, viewerStance };
+}
+
+function serializeSkillNote(r) {
+  return {
+    id: Number(r.id),
+    postId: Number(r.postId ?? r.post_id),
+    skillIndex: Number(r.skillIndex ?? r.skill_index ?? 0),
+    skillName: String(r.skillName ?? r.skill_name ?? ''),
+    body: String(r.body ?? ''),
+    adopted: Boolean(r.adopted),
+    createdAt: Number(r.createdAt ?? r.created_at ?? 0),
+    authorUid: Number(r.authorUid ?? r.uid ?? 0),
+    authorNickname: String(r.authorNickname ?? r.nickname ?? ''),
+    authorHasAvatar: Boolean(r.authorHasAvatar ?? r.hasAvatar),
+  };
+}
 
 const BAD_CHARS = /[\p{Cc}]|(?![\u200D\uFE0E\uFE0F])\p{Cf}/u;
 const LEVEL_EXPR = 'CASE WHEN u.uid=8888 THEN 99 ELSE MIN(99, 1 + u.xp/100) END';
@@ -346,6 +409,222 @@ export async function plazaEnhancementsApi(db, request, env, url) {
       });
     }
 
+    // GET /api/plaza/diy-check?terms=...&q=... — DIY 武将名与技能名撞名查重（只读检索）
+    if (request.method === 'GET' && route === 'diy-check') {
+      if (!viewer) fail(401, '请先登录平台账号。', 'UNAUTHORIZED');
+      const rawList = [
+        ...(params.get('terms') ?? '').split(','),
+        params.get('q') ?? '',
+      ];
+      const terms = [];
+      const seenTerm = new Set();
+      for (const raw of rawList) {
+        const clean = raw.trim().replace(/[%_]/g, '');
+        const len = Array.from(clean).length;
+        if (len < 1 || len > 24 || seenTerm.has(clean)) continue;
+        seenTerm.add(clean);
+        terms.push(clean);
+        if (terms.length >= 6) break;
+      }
+
+      if (!terms.length) {
+        return jsonResponse({
+          ok: true,
+          terms: [],
+          matches: { official: [], archive: [], library: [], portfolio: [] },
+          totalMatches: 0,
+        });
+      }
+
+      // 1. 检索内置官方武将与技能名
+      const official = [];
+      const seenOfficial = new Set();
+      for (const term of terms) {
+        for (const name of OFFICIAL_GENERALS) {
+          if (name.includes(term) || term.includes(name)) {
+            const key = `general:${name}`;
+            if (!seenOfficial.has(key)) {
+              seenOfficial.add(key);
+              official.push({ kind: 'general', name, exact: name === term });
+            }
+          }
+        }
+        for (const name of OFFICIAL_SKILLS) {
+          if (name.includes(term) || term.includes(name)) {
+            const key = `skill:${name}`;
+            if (!seenOfficial.has(key)) {
+              seenOfficial.add(key);
+              official.push({ kind: 'skill', name, exact: name === term });
+            }
+          }
+        }
+      }
+      official.sort((a, b) => Number(b.exact) - Number(a.exact));
+      const officialOut = official.slice(0, 8);
+
+      // 2. 构造 SQL LIKE 条件，分别检索荣誉殿堂、设计库与作品集
+      const likeArgs = terms.map((t) => `%${t}%`);
+      const archiveCond = terms.map(() => '(e.work_title LIKE ? OR e.summary LIKE ?)').join(' OR ');
+      const archiveBind = likeArgs.flatMap((l) => [l, l]);
+      const archiveOut = rows(
+        db,
+        `SELECT e.id, e.work_title AS title, e.author_name AS author, e.author_uid AS authorUid,
+          e.score, s.name AS seasonName
+        FROM contest_archive_entry e
+        LEFT JOIN contest_season s ON s.id = e.season_id
+        WHERE ${archiveCond}
+        ORDER BY e.id DESC
+        LIMIT 8`,
+        ...archiveBind,
+      ).map((r) => ({
+        id: Number(r.id),
+        title: r.title,
+        author: r.author || '',
+        authorUid: r.authorUid ? Number(r.authorUid) : null,
+        seasonName: r.seasonName || '',
+        score: r.score || '',
+      }));
+
+      const libCond = terms.map(() => '(i.title LIKE ? OR i.body LIKE ?)').join(' OR ');
+      const libraryOut = rows(
+        db,
+        `SELECT i.id, i.title, i.owner AS ownerUid, COALESCE(u.nickname, '') AS author
+        FROM ib_item i
+        LEFT JOIN platform_user u ON u.uid = i.owner
+        WHERE i.kind = 'work' AND (${libCond})
+        ORDER BY i.updated DESC
+        LIMIT 8`,
+        ...archiveBind,
+      ).map((r) => ({
+        id: Number(r.id),
+        title: r.title || '',
+        author: r.author || '',
+        ownerUid: Number(r.ownerUid || 0) || null,
+      }));
+
+      const portCond = terms.map(() => '(c.title LIKE ? OR c.general_name LIKE ? OR c.skills LIKE ?)').join(' OR ');
+      const portBind = likeArgs.flatMap((l) => [l, l, l]);
+      const portfolioOut = rows(
+        db,
+        `SELECT c.id, COALESCE(NULLIF(c.general_name, ''), c.title) AS title, c.faction, u.nickname AS author, u.uid AS authorUid
+        FROM user_portfolio_card c
+        JOIN platform_user u ON u.id = c.user_id
+        WHERE ${portCond}
+        ORDER BY c.id DESC
+        LIMIT 8`,
+        ...portBind,
+      ).map((r) => ({
+        id: Number(r.id),
+        title: r.title || '',
+        faction: r.faction || '',
+        author: r.author || '',
+        authorUid: Number(r.authorUid || 0) || null,
+      }));
+
+      const totalMatches = officialOut.length + archiveOut.length + libraryOut.length + portfolioOut.length;
+      return jsonResponse({
+        ok: true,
+        terms,
+        matches: {
+          official: officialOut,
+          archive: archiveOut,
+          library: libraryOut,
+          portfolio: portfolioOut,
+        },
+        totalMatches,
+      });
+    }
+
+    // GET /api/plaza/diy-meta?postIds=1,2,3 — 批量加载强度快评与技能逐条批注
+    if (request.method === 'GET' && route === 'diy-meta') {
+      const rawIds = (params.get('postIds') ?? params.get('ids') ?? '')
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isSafeInteger(n) && n >= 1);
+      const ids = [...new Set(rawIds)].slice(0, 50);
+      if (!ids.length) {
+        return jsonResponse({ ok: true, byPost: {} });
+      }
+      const placeholders = ids.map(() => '?').join(',');
+      const visiblePosts = rows(
+        db,
+        `SELECT p.id FROM feed_post p
+        WHERE p.id IN (${placeholders})
+          AND (p.scope='blog' OR p.author=? OR EXISTS(
+            SELECT 1 FROM platform_friend f WHERE f.accepted=1
+            AND f.low=min(p.author,?) AND f.high=max(p.author,?)))`,
+        ...ids,
+        viewer,
+        viewer,
+        viewer,
+      );
+      const visibleIds = visiblePosts.map((r) => Number(r.id));
+      const byPost = {};
+      if (!visibleIds.length) {
+        return jsonResponse({ ok: true, byPost });
+      }
+
+      const vPlaceholders = visibleIds.map(() => '?').join(',');
+      for (const pid of visibleIds) {
+        byPost[String(pid)] = {
+          strength: { weak: 0, balanced: 0, strong: 0, op: 0, total: 0, viewerStance: null },
+          skillNotes: [],
+        };
+      }
+
+      const voteRows = rows(
+        db,
+        `SELECT post_id AS postId, stance, COUNT(*) AS n
+        FROM post_strength_vote
+        WHERE post_id IN (${vPlaceholders})
+        GROUP BY post_id, stance`,
+        ...visibleIds,
+      );
+      for (const r of voteRows) {
+        const entry = byPost[String(r.postId)];
+        if (!entry || !STRENGTH_STANCES.has(r.stance)) continue;
+        entry.strength[r.stance] = Number(r.n || 0);
+        entry.strength.total += Number(r.n || 0);
+      }
+
+      if (viewer) {
+        const myVotes = rows(
+          db,
+          `SELECT post_id AS postId, stance
+          FROM post_strength_vote
+          WHERE user_id=? AND post_id IN (${vPlaceholders})`,
+          viewer,
+          ...visibleIds,
+        );
+        for (const r of myVotes) {
+          const entry = byPost[String(r.postId)];
+          if (entry && STRENGTH_STANCES.has(r.stance)) {
+            entry.strength.viewerStance = r.stance;
+          }
+        }
+      }
+
+      const noteRows = rows(
+        db,
+        `SELECT n.id, n.post_id AS postId, n.skill_index AS skillIndex, n.skill_name AS skillName,
+          n.body, n.adopted, n.created_at AS createdAt,
+          u.uid AS authorUid, u.nickname AS authorNickname, u.avatar IS NOT NULL AS authorHasAvatar
+        FROM post_skill_note n
+        JOIN platform_user u ON u.id = n.author_id
+        WHERE n.post_id IN (${vPlaceholders})
+        ORDER BY n.adopted DESC, n.skill_index ASC, n.id ASC`,
+        ...visibleIds,
+      );
+      for (const r of noteRows) {
+        const entry = byPost[String(r.postId)];
+        if (entry) {
+          entry.skillNotes.push(serializeSkillNote(r));
+        }
+      }
+
+      return jsonResponse({ ok: true, byPost });
+    }
+
     if (request.method !== 'POST') {
       fail(405, '不支持该请求方式。', 'METHOD_NOT_ALLOWED');
     }
@@ -476,6 +755,180 @@ export async function plazaEnhancementsApi(db, request, env, url) {
         Date.now(),
       );
       return jsonResponse({ ok: true, id: Number(res.lastInsertRowid) });
+    }
+
+    // POST /api/plaza/strength-vote — DIY 强度体感投票（再次点击同立场可取消）
+    if (route === 'strength-vote') {
+      const postId = parsePositiveInt(body.postId, '动态编号');
+      const stance = typeof body.stance === 'string' ? body.stance.trim() : '';
+      if (stance !== '' && !STRENGTH_STANCES.has(stance)) {
+        fail(400, '强度立场参数无效。', 'INVALID_STANCE');
+      }
+      const post = first(db, `SELECT id FROM feed_post p WHERE p.id=:id AND ${VISIBLE_SQL}`, { id: postId, viewer });
+      if (!post) fail(404, '动态不存在或无权操作。', 'POST_NOT_FOUND');
+
+      const now = Date.now();
+      return db.transaction(() => {
+        const existing = first(
+          db,
+          'SELECT stance FROM post_strength_vote WHERE post_id=? AND user_id=?',
+          postId,
+          viewer,
+        );
+        if (!stance || existing?.stance === stance) {
+          run(db, 'DELETE FROM post_strength_vote WHERE post_id=? AND user_id=?', postId, viewer);
+        } else {
+          run(
+            db,
+            `INSERT INTO post_strength_vote(post_id, user_id, stance, created_at)
+             VALUES(?, ?, ?, ?)
+             ON CONFLICT(post_id, user_id) DO UPDATE SET stance=excluded.stance, created_at=excluded.created_at`,
+            postId,
+            viewer,
+            stance,
+            now,
+          );
+        }
+        return jsonResponse({ ok: true, postId, strength: summarizeStrength(db, postId, viewer) });
+      });
+    }
+
+    // POST /api/plaza/skill-note — 发布技能逐条批注并通知作者
+    if (route === 'skill-note') {
+      const postId = parsePositiveInt(body.postId, '动态编号');
+      const skillIndex = Number(body.skillIndex);
+      if (!Number.isSafeInteger(skillIndex) || skillIndex < 0 || skillIndex > 20) {
+        fail(400, '技能序号无效。', 'INVALID_SKILL_INDEX');
+      }
+      const skillName = typeof body.skillName === 'string' ? body.skillName.trim() : '';
+      const noteBody = typeof body.body === 'string' ? body.body.trim() : '';
+      const nameLen = Array.from(skillName).length;
+      const bodyLen = Array.from(noteBody).length;
+      if (nameLen < 1 || nameLen > 24 || BAD_CHARS.test(skillName)) {
+        fail(400, '技能名称需为 1–24 字。', 'INVALID_SKILL_NAME');
+      }
+      if (bodyLen < 2 || bodyLen > 300 || BAD_CHARS.test(noteBody)) {
+        fail(400, '批注内容需为 2–300 字。', 'INVALID_NOTE_BODY');
+      }
+
+      const post = first(
+        db,
+        `SELECT id, author FROM feed_post p WHERE p.id=:id AND ${VISIBLE_SQL}`,
+        { id: postId, viewer },
+      );
+      if (!post) fail(404, '动态不存在或无权批注。', 'POST_NOT_FOUND');
+
+      const now = Date.now();
+      return db.transaction(() => {
+        const res = run(
+          db,
+          `INSERT INTO post_skill_note(post_id, skill_index, skill_name, author_id, body, adopted, created_at)
+           VALUES(?, ?, ?, ?, ?, 0, ?)`,
+          postId,
+          skillIndex,
+          skillName,
+          viewer,
+          noteBody,
+          now,
+        );
+        const noteId = Number(res.lastInsertRowid);
+        if (post.author !== viewer) {
+          run(
+            db,
+            `INSERT INTO system_notification(recipient_id, kind, title, snippet, link_tab, link_target, read, created_at)
+             VALUES(?, 'system', ?, ?, 'plaza', ?, 0, ?)`,
+            post.author,
+            `${user.nickname} 批注了你的技能【${skillName}】`,
+            Array.from(noteBody).slice(0, 80).join(''),
+            String(postId),
+            now,
+          );
+        }
+        const created = first(
+          db,
+          `SELECT n.id, n.post_id AS postId, n.skill_index AS skillIndex, n.skill_name AS skillName,
+            n.body, n.adopted, n.created_at AS createdAt,
+            u.uid AS authorUid, u.nickname AS authorNickname, u.avatar IS NOT NULL AS authorHasAvatar
+          FROM post_skill_note n
+          JOIN platform_user u ON u.id = n.author_id
+          WHERE n.id = ?`,
+          noteId,
+        );
+        return jsonResponse({ ok: true, note: serializeSkillNote(created) });
+      });
+    }
+
+    // POST /api/plaza/skill-note/adopt — 帖子作者采纳批注（+15 XP，满 5 次授予「审稿达人」勋章）
+    if (route === 'skill-note/adopt') {
+      const noteId = parsePositiveInt(body.noteId, '批注编号');
+      const note = first(
+        db,
+        `SELECT n.id, n.post_id AS postId, n.skill_name AS skillName, n.author_id AS authorId,
+          n.body, n.adopted, p.author AS postAuthor
+        FROM post_skill_note n
+        JOIN feed_post p ON p.id = n.post_id
+        WHERE n.id = ?`,
+        noteId,
+      );
+      if (!note) fail(404, '技能批注不存在。', 'NOTE_NOT_FOUND');
+      if (note.postAuthor !== viewer) fail(403, '仅原作作者可采纳技能批注。', 'FORBIDDEN');
+      if (note.authorId === note.postAuthor) fail(400, '不能采纳自己发布的批注。', 'CANNOT_ADOPT_SELF');
+
+      const now = Date.now();
+      return db.transaction(() => {
+        let xpAwarded = 0;
+        let medalGranted = false;
+        if (!note.adopted) {
+          run(
+            db,
+            'UPDATE post_skill_note SET adopted=1, adopted_at=? WHERE id=? AND adopted=0',
+            now,
+            noteId,
+          );
+          const xpRes = awardCommunityXp(db, {
+            userId: note.authorId,
+            kind: 'note_adopted',
+            refKey: String(noteId),
+            xp: 15,
+            now,
+          });
+          xpAwarded = xpRes.xp;
+          medalGranted = maybeGrantReviewerMedal(db, note.authorId, now);
+          run(
+            db,
+            `INSERT INTO system_notification(recipient_id, kind, title, snippet, link_tab, link_target, read, created_at)
+             VALUES(?, 'system', ?, ?, 'plaza', ?, 0, ?)`,
+            note.authorId,
+            xpAwarded > 0
+              ? `你的技能批注被作者采纳（+${xpAwarded} XP）`
+              : '你的技能批注被作者采纳',
+            `技能【${note.skillName}】：${Array.from(note.body).slice(0, 60).join('')}`,
+            String(note.postId),
+            now,
+          );
+        }
+        return jsonResponse({ ok: true, noteId, adopted: true, xpAwarded, medalGranted });
+      });
+    }
+
+    // POST /api/plaza/skill-note/delete — 删除技能批注（批注作者、原帖作者或管理员/版主）
+    if (route === 'skill-note/delete') {
+      const noteId = parsePositiveInt(body.noteId, '批注编号');
+      const note = first(
+        db,
+        `SELECT n.id, n.post_id AS postId, n.author_id AS authorId, p.author AS postAuthor
+        FROM post_skill_note n
+        JOIN feed_post p ON p.id = n.post_id
+        WHERE n.id = ?`,
+        noteId,
+      );
+      if (!note) fail(404, '技能批注不存在。', 'NOTE_NOT_FOUND');
+      const isModOrAdmin = user.role === 'admin' || Boolean(user.isModerator);
+      if (note.authorId !== viewer && note.postAuthor !== viewer && !isModOrAdmin) {
+        fail(403, '无权删除该技能批注。', 'FORBIDDEN');
+      }
+      run(db, 'DELETE FROM post_skill_note WHERE id=?', noteId);
+      return jsonResponse({ ok: true, noteId });
     }
 
     fail(404, '广场增强接口不存在。', 'NOT_FOUND');

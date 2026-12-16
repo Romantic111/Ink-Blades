@@ -15,6 +15,7 @@ import type {
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useAuthStore } from '@/stores/auth';
+import { useProfileModalStore } from '@/stores/profileModal';
 
 const props = defineProps<{
   seasonId?: number | null;
@@ -27,6 +28,7 @@ const emit = defineEmits<{
 }>();
 
 const auth = useAuthStore();
+const profileModal = useProfileModalStore();
 const isOwner = computed(() => auth.user?.role === 'admin');
 
 const seasons = ref<ContestSeason[]>([]);
@@ -521,13 +523,23 @@ onMounted(() => {
                 <Trophy v-if="item.rank <= 3" class="size-3" />
                 <span>#{{ item.rank }}</span>
               </span>
-              <span class="text-[length:var(--text-sm)] font-bold text-ink-1">{{ item.authorName }}</span>
-              <span
+              <button
                 v-if="item.authorUid"
-                class="rounded-[var(--radius-sm)] border border-line bg-surface px-1.5 py-0.5 text-[11px] text-ink-3"
+                type="button"
+                class="cursor-pointer text-[length:var(--text-sm)] font-bold text-ink-1 hover:text-accent hover:underline"
+                @click.stop="profileModal.open(item.authorUid)"
+              >
+                {{ item.authorName }}
+              </button>
+              <span v-else class="text-[length:var(--text-sm)] font-bold text-ink-1">{{ item.authorName }}</span>
+              <button
+                v-if="item.authorUid"
+                type="button"
+                class="cursor-pointer rounded-[var(--radius-sm)] border border-line bg-surface px-1.5 py-0.5 text-[11px] text-ink-3 hover:border-accent hover:text-accent"
+                @click.stop="profileModal.open(item.authorUid)"
               >
                 UID {{ item.authorUid }}
-              </span>
+              </button>
               <AppBadge
                 v-if="item.seasonCount > 1"
                 variant="accent"
@@ -687,7 +699,16 @@ onMounted(() => {
                     <strong class="text-ink-1">血量：</strong>{{ formatArchiveHp(entry.hp) }}
                   </span>
                   <span>
-                    <strong class="text-ink-1">Des：</strong>{{ entry.authorName }}
+                    <strong class="text-ink-1">Des：</strong>
+                    <button
+                      v-if="entry.authorUid"
+                      type="button"
+                      class="cursor-pointer text-ink-1 hover:text-accent hover:underline"
+                      @click.stop="profileModal.open(entry.authorUid)"
+                    >
+                      {{ entry.authorName }}
+                    </button>
+                    <template v-else>{{ entry.authorName }}</template>
                   </span>
                   <span>
                     <strong class="text-ink-1">总分：</strong>

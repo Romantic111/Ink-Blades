@@ -53,7 +53,13 @@ import {
   notificationsResponseSchema,
   okResponseSchema,
   plazaMetaResponseSchema,
+  plazaDiyMetaResponseSchema,
   plazaTopicsResponseSchema,
+  strengthVoteResponseSchema,
+  createSkillNoteResponseSchema,
+  adoptSkillNoteResponseSchema,
+  deleteSkillNoteResponseSchema,
+  diyCheckResponseSchema,
   portfolioResponseSchema,
   publicChatResponseSchema,
   rankingsResponseSchema,
@@ -591,6 +597,59 @@ export const platformApi = {
       method: 'POST',
       body: payload,
       schema: reportResponseSchema,
+    });
+  },
+
+  /** 批量获取广场动态 DIY 强度快评与技能逐条批注 */
+  getPlazaDiyMeta(postIds: number[]) {
+    return apiRequest(`/api/plaza/diy-meta?postIds=${postIds.join(',')}`, {
+      method: 'GET',
+      schema: plazaDiyMetaResponseSchema,
+    });
+  },
+
+  /** 对广场 DIY 动态投出或取消强度体感 */
+  votePostStrength(payload: { postId: number; stance: 'weak' | 'balanced' | 'strong' | 'op' | '' }) {
+    return apiRequest('/api/plaza/strength-vote', {
+      method: 'POST',
+      body: payload,
+      schema: strengthVoteResponseSchema,
+    });
+  },
+
+  /** 对广场 DIY 技能发表逐条批注 */
+  addPostSkillNote(payload: { postId: number; skillIndex: number; skillName: string; body: string }) {
+    return apiRequest('/api/plaza/skill-note', {
+      method: 'POST',
+      body: payload,
+      schema: createSkillNoteResponseSchema,
+    });
+  },
+
+  /** 作者采纳技能批注（给予批注者 +15 XP） */
+  adoptPostSkillNote(noteId: number) {
+    return apiRequest('/api/plaza/skill-note/adopt', {
+      method: 'POST',
+      body: { noteId },
+      schema: adoptSkillNoteResponseSchema,
+    });
+  },
+
+  /** 删除技能批注 */
+  deletePostSkillNote(noteId: number) {
+    return apiRequest('/api/plaza/skill-note/delete', {
+      method: 'POST',
+      body: { noteId },
+      schema: deleteSkillNoteResponseSchema,
+    });
+  },
+
+  /** 武将名与技能名撞名查重 */
+  checkDiyDuplicate(terms: string[]) {
+    const qs = new URLSearchParams({ terms: terms.join(',') }).toString();
+    return apiRequest(`/api/plaza/diy-check?${qs}`, {
+      method: 'GET',
+      schema: diyCheckResponseSchema,
     });
   },
 

@@ -70,6 +70,7 @@ export async function rankings(db) {
       COALESCE(a.general_name,'') AS generalName,
       COALESCE(a.title,'') AS title,
       r.id AS playerId,
+      MAX(u.uid) AS uid,
       COALESCE(r.nickname,p.name) AS nickname,
       COALESCE(gp.team_name,gp.team_id,r.team,'') AS team,
       ROUND(SUM(COALESCE(s.base,0)),2) AS totalScore,
@@ -78,6 +79,7 @@ export async function rankings(db) {
       JOIN game_round g ON g.id=a.round
       JOIN score s ON s.code=a.code
       JOIN account p ON p.token=a.player
+      LEFT JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=a.player
       LEFT JOIN registration r ON r.token=a.player
       LEFT JOIN game_player gp ON gp.token=a.player
       WHERE a.skill IS NOT NULL
@@ -107,6 +109,7 @@ export async function rankings(db) {
     // 富豪榜：个人局内实时收获前 20
     rows(db,`SELECT p.match_id AS match,
       r.id AS playerId,
+      u.uid AS uid,
       COALESCE(r.nickname,a.name) AS nickname,
       COALESCE(p.team_name,p.team_id,r.team,'') AS team,
       COALESCE(r.operator,'') AS operator,
@@ -119,6 +122,7 @@ export async function rankings(db) {
       END AS status
       FROM game_player p
       JOIN account a ON a.token=p.token
+      LEFT JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=p.token
       LEFT JOIN registration r ON r.token=p.token
       WHERE NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)
       ORDER BY harvest DESC, COALESCE(r.id,999999999) ASC, a.name ASC

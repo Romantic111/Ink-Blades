@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import {onMounted,ref,reactive} from 'vue';
+import {computed,onMounted,ref,reactive} from 'vue';
 import JudgePicker from './JudgePicker.vue';
 import ArchiveImport from './ArchiveImport.vue';
+import SgsLintPanel from '@/components/diy/SgsLintPanel.vue';
+import { applySafeSgsFixes } from '@/utils/sgsLinter';
 const props=defineProps<{expanded?:boolean}>();
 const importer=ref<InstanceType<typeof ArchiveImport>>();
 const editing=ref(false);
@@ -26,6 +28,10 @@ const awards=reactive({label:'优秀设计师',top:1,xp:50}),judges=reactive<Rec
 const panel=ref<number[]>([]);
 const blank=()=>({name:'',hp:'',title:'',skills:[''],idea:'',faq:''});
 const design=ref(blank());
+const combinedSkillsText=computed(()=>design.value.skills.join('\n'));
+function applyDesignSkillFixes(){
+  design.value.skills=design.value.skills.map(s=>applySafeSgsFixes(s).text);
+}
 const form=reactive({format:'general',retry:0,panel:[] as number[],dimensions:'',title:'',rules:'',end:endAt(7),max:10});
 const {send,busy,message}=useTools(schema);
 async function run(op='events',args:Record<string,unknown>={}){
@@ -163,11 +169,15 @@ onMounted(()=>{if(props.expanded&&!data.value)void run()});
           <textarea required v-model="design.skills[i]" rows="4" maxlength="1500" placeholder="【技能名】技能描述"/>
         </div>
         <button type="button" v-if="data.config.format==='general'&&design.skills.length<12" @click="design.skills.push('')">＋ 添加技能</button>
+        <SgsLintPanel :title="design.name" :text="combinedSkillsText" compact @apply-fix="applyDesignSkillFixes" />
         <label>设计思路（选填）<textarea rows="3" maxlength="2000" v-model="design.idea"/></label>
         <label>FAQ（选填）<textarea rows="3" maxlength="2000" v-model="design.faq"/></label>
         <small>请勿署名，含字段名称合计不超过 8000 字。</small>
       </fieldset>
-      <textarea v-else v-model.trim="body" required maxlength="6000" rows="6" placeholder="在此填写作品，请勿署名" />
+      <template v-else>
+        <textarea v-model.trim="body" required maxlength="6000" rows="6" placeholder="在此填写作品，请勿署名" />
+        <SgsLintPanel :text="body" compact @apply-fix="body = $event" />
+      </template>
       <button :disabled="busy">{{data.mine?'更新投稿':'提交作品'}}</button>
     </form>
     <p v-else-if="data.mine&&!data.event.published">我的投稿 · {{data.mine}}</p>

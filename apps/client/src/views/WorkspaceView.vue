@@ -58,6 +58,7 @@ import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-
 import GlassTabMenuNav from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
 import { useAuthStore } from '@/stores/auth';
+import { useProfileModalStore } from '@/stores/profileModal';
 import { useContactsStore } from '@/stores/contacts';
 import {
   formatQuotePrefix,
@@ -102,7 +103,7 @@ const groupDrawerOpen = ref(false);
 const chatSearchOpen = ref(false);
 const notificationDrawerOpen = ref(false);
 const globalSearchOpen = ref(false);
-const inspectPortfolioUid = ref<number | null>(null);
+const profileModal = useProfileModalStore();
 const groupMemberFilter = ref('');
 const chatDragActive = ref(false);
 const replyTarget = ref<{ id: number; sender: string; snippet: string } | null>(null);
@@ -186,7 +187,7 @@ function handleGlobalShortcut(event: KeyboardEvent): void {
     if (globalSearchOpen.value) { globalSearchOpen.value = false; return; }
     if (notificationDrawerOpen.value) { notificationDrawerOpen.value = false; return; }
     if (chatSearchOpen.value) { chatSearchOpen.value = false; return; }
-    if (inspectPortfolioUid.value) { inspectPortfolioUid.value = null; return; }
+    if (profileModal.uid) { profileModal.close(); return; }
   }
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
   const key = event.key;
@@ -492,8 +493,8 @@ onMounted(async () => {
       chatSearchOpen.value = false;
       return true;
     }
-    if (inspectPortfolioUid.value) {
-      inspectPortfolioUid.value = null;
+    if (profileModal.uid) {
+      profileModal.close();
       return true;
     }
     if (downloadModalOpen.value) {
@@ -1292,7 +1293,7 @@ onUnmounted(() => {
     <GlobalSearchModal
       :open="globalSearchOpen"
       @close="globalSearchOpen = false"
-      @open-user-portfolio="inspectPortfolioUid = $event"
+      @open-user-portfolio="profileModal.open($event, 'profile')"
       @open-post="handleGlobalSearchPost"
       @open-topic="
         switchTab('plaza');
@@ -1302,10 +1303,10 @@ onUnmounted(() => {
       @open-chat="handleGlobalSearchChat"
     />
 
-    <!-- 他人作品集与荣誉勋章查看弹窗 -->
+    <!-- 全站统一「点人直达主页」弹窗 -->
     <UserPortfolioModal
-      :uid="inspectPortfolioUid"
-      @close="inspectPortfolioUid = null"
+      @open-dm="openDmConversation"
+      @open-moments="openFriendMoments"
     />
 
     <!-- 网页端客户端下载弹窗 -->

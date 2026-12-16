@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import CommunityHub from '@/components/CommunityHub.vue';
 import { computed, onMounted, ref } from 'vue';
-import { Bell, BookOpen, Flame, Hash, PenSquare, RefreshCw, Search, Sparkles, X } from 'lucide-vue-next';
+import { z } from 'zod';
+import { Bell, BookOpen, Flame, Hash, PenSquare, RefreshCw, Search, Send, Sparkles, X } from 'lucide-vue-next';
+import { apiRequest } from '@/adapters/http';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
@@ -37,7 +39,63 @@ const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
   { key: 'following', label: '关注' },
   { key: 'bookmarks', label: '收藏' },
   { key: 'columns', label: '专栏' },
+  { key: 'library', label: '设计库' },
+  { key: 'drafts', label: '草稿' },
+  { key: 'interact', label: '一题' },
 ];
+
+const isHubChannel = computed(
+  () => !store.activeTopic && (store.channel === 'library' || store.channel === 'drafts' || store.channel === 'interact')
+);
+const hubTabForChannel = computed(() => {
+  if (store.channel === 'drafts') return '草稿箱';
+  if (store.channel === 'interact') return '互动';
+  return '设计库';
+});
+
+const dailyPrompt = ref('');
+const dailyExpanded = ref(false);
+const dailyDraft = ref('');
+const dailyBusy = ref(false);
+const dailyNotice = ref('');
+
+async function loadDailyPrompt(): Promise<void> {
+  try {
+    const res = await apiRequest('/api/tools', {
+      method: 'POST',
+      body: { op: 'hub', action: 'list' },
+      schema: z.object({ prompt: z.string().optional() }),
+      retries: 0,
+      timeoutMs: 12000,
+    });
+    if (res.prompt) dailyPrompt.value = res.prompt;
+  } catch {
+    // 静默忽略未登录或网络波动
+  }
+}
+
+async function submitDailyQuickReply(): Promise<void> {
+  const body = dailyDraft.value.trim();
+  if (!body || !dailyPrompt.value || dailyBusy.value) return;
+  dailyBusy.value = true;
+  dailyNotice.value = '';
+  try {
+    const res = await apiRequest('/api/tools', {
+      method: 'POST',
+      body: { op: 'hub', action: 'daily', title: dailyPrompt.value, body },
+      schema: z.object({ ok: z.boolean().optional(), xpAwarded: z.number().optional() }),
+      retries: 0,
+      timeoutMs: 15000,
+    });
+    dailyDraft.value = '';
+    dailyExpanded.value = false;
+    dailyNotice.value = res.xpAwarded ? `已参与今日一题（+${res.xpAwarded} XP）` : '已参与今日一题';
+  } catch (err) {
+    dailyNotice.value = err instanceof Error ? err.message : '提交失败。';
+  } finally {
+    dailyBusy.value = false;
+  }
+}
 
 const rankedColumns = computed(() =>
   [...store.columns]
@@ -159,7 +217,13 @@ async function handleOpenSpaceUpdates(): Promise<void> {
 }
 
 onMounted(async () => {
-  await Promise.all([store.loadFeed(), store.loadTopics(), store.loadColumns(), store.loadMyColumns()]);
+  await Promise.all([
+    store.loadFeed(),
+    store.loadTopics(),
+    store.loadColumns(),
+    store.loadMyColumns(),
+    loadDailyPrompt(),
+  ]);
 });
 
 defineExpose({ openComposer });
@@ -178,6 +242,9 @@ defineExpose({ openComposer });
           <template v-else-if="store.channel === 'following'">关注动态</template>
           <template v-else-if="store.channel === 'bookmarks'">我的收藏</template>
           <template v-else-if="store.channel === 'columns'">作者专栏</template>
+          <template v-else-if="store.channel === 'library'">设计库</template>
+          <template v-else-if="store.channel === 'drafts'">草稿箱</template>
+          <template v-else-if="store.channel === 'interact'">每日一题与互动</template>
           <template v-else>公开广场</template>
         </h2>
 
@@ -206,7 +273,6 @@ defineExpose({ openComposer });
       </form>
 
       <div class="flex shrink-0 items-center gap-[var(--space-1)]">
-        <CommunityHub compact highlight label="设计社区" />
         <AppButton size="sm" data-testid="open-composer-btn" @click="openComposer">
           <PenSquare class="size-4" />
           <span>发帖</span>
@@ -226,12 +292,12 @@ defineExpose({ openComposer });
 
     <!-- 移动端 Slate Marquee 4 段胶囊频道、搜索与热门话题条（< 768px 显示） -->
     <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="grid w-full grid-cols-5 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
+      <div class="flex items-center gap-1 overflow-x-auto rounded-[var(--radius-md)] bg-well p-1">
         <button
           v-for="ch in mobileChannels"
           :key="ch.key"
           type="button"
-          class="min-h-[32px] rounded-[var(--radius-sm)] px-1.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
+          class="min-h-[32px] shrink-0 rounded-[var(--radius-sm)] px-2.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
           :class="
             store.channel === ch.key && !store.activeTopic
               ? 'bg-surface text-accent font-semibold shadow-sm'
@@ -275,7 +341,7 @@ defineExpose({ openComposer });
     <PullToRefreshContainer
       ref="ptrRef"
       :threshold="70"
-      :disabled="store.channel === 'columns'"
+      :disabled="store.channel === 'columns' || isHubChannel"
       :on-refresh="handlePullRefresh"
       content-class="mobile-dock-scroll p-[var(--space-2)] md:p-[var(--space-3)]"
     >
@@ -293,7 +359,7 @@ defineExpose({ openComposer });
           </nav>
           <!-- 排序条 -->
           <div
-            v-if="store.channel !== 'columns'"
+            v-if="store.channel !== 'columns' && !isHubChannel"
             class="flex items-center justify-between rounded-[var(--radius-md)] border border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]"
           >
             <div class="flex items-center gap-1">
@@ -389,8 +455,57 @@ defineExpose({ openComposer });
             </div>
           </div>
 
+          <!-- 每日一题轻量化条幅（默认全站广场顶部展示） -->
+          <section
+            v-if="store.channel === 'blog' && !store.activeTopic && dailyPrompt"
+            class="rounded-[var(--radius-md)] border border-hairline bg-surface px-3 py-2 text-[length:var(--text-xs)]"
+            data-testid="plaza-daily-banner"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="shrink-0 rounded-[var(--radius-sm)] bg-accent-soft px-1.5 py-0.5 font-semibold text-accent">
+                  今日一题
+                </span>
+                <span class="truncate font-medium text-ink-1">{{ dailyPrompt }}</span>
+              </div>
+              <div class="flex shrink-0 items-center gap-2">
+                <span v-if="dailyNotice" class="font-medium text-[var(--profile-jade)]">{{ dailyNotice }}</span>
+                <button
+                  type="button"
+                  class="cursor-pointer rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2 py-0.5 font-medium text-ink-1 hover:border-accent hover:text-accent"
+                  @click="dailyExpanded = !dailyExpanded"
+                >
+                  {{ dailyExpanded ? '收起速答' : '速答 (+10 XP)' }}
+                </button>
+                <button
+                  type="button"
+                  class="cursor-pointer text-accent hover:underline"
+                  @click="store.selectChannel('interact')"
+                >
+                  看大家答案 →
+                </button>
+              </div>
+            </div>
+            <form v-if="dailyExpanded" class="mt-2 flex items-center gap-2" @submit.prevent="submitDailyQuickReply">
+              <input
+                v-model="dailyDraft"
+                type="text"
+                maxlength="500"
+                placeholder="用一句话写下你的思路，每日首次参与可获 +10 XP..."
+                class="h-8 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+              />
+              <AppButton type="submit" size="sm" :disabled="dailyBusy || !dailyDraft.trim()">
+                <Send class="size-3.5" />
+                <span>提交</span>
+              </AppButton>
+            </form>
+          </section>
+
+          <!-- 内联创作空间（设计库 / 草稿箱 / 每日一题与互动） -->
+          <CommunityHub v-if="isHubChannel" inline :initial-tab="hubTabForChannel" />
+
           <!-- 作者专栏列表 / 详情 -->
-          <ColumnsView v-if="store.channel === 'columns'" @open-post="handleFocusSinglePost" />
+          <ColumnsView v-else-if="store.channel === 'columns'" @open-post="handleFocusSinglePost" />
 
           <!-- 广场动态流：首屏骨架屏 -> 淡出切换真实内容 / 错误重试 / 空状态 -->
           <template v-else>

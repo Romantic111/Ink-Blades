@@ -8,13 +8,31 @@ import type {
   FeedPost,
   FeaturedSection,
   PlazaMetaResponse,
+  PlazaPostDiyMeta,
   PlazaPostFlag,
   PlazaRepostSource,
   PlazaTopic,
+  StrengthStance,
 } from '@/api/schemas';
 
-export type PlazaChannel = 'blog' | 'featured' | 'following' | 'bookmarks' | 'columns';
+export type PlazaChannel =
+  | 'blog'
+  | 'featured'
+  | 'following'
+  | 'bookmarks'
+  | 'columns'
+  | 'library'
+  | 'drafts'
+  | 'interact';
 export type PlazaSort = 'latest' | 'hot';
+type FeedApiScope = 'blog' | 'featured' | 'following' | 'bookmarks';
+
+const HUB_CHANNEL_SET = new Set<PlazaChannel>(['library', 'drafts', 'interact']);
+
+function toFeedScope(ch: PlazaChannel): FeedApiScope {
+  if (ch === 'featured' || ch === 'following' || ch === 'bookmarks') return ch;
+  return 'blog';
+}
 
 export const usePlazaStore = defineStore('plaza', () => {
   const channel = ref<PlazaChannel>('blog');
@@ -34,6 +52,7 @@ export const usePlazaStore = defineStore('plaza', () => {
   const repostSourceByPost = ref<Record<string, PlazaRepostSource>>({});
   const reportedPostIds = ref<number[]>([]);
   const postFlagsByPost = ref<Record<string, PlazaPostFlag>>({});
+  const diyMetaByPost = ref<Record<string, PlazaPostDiyMeta>>({});
 
   const columns = ref<ColumnItem[]>([]);
   const myColumns = ref<ColumnItem[]>([]);
@@ -81,10 +100,90 @@ export const usePlazaStore = defineStore('plaza', () => {
     for (let i = 0; i < ids.length; i += 50) {
       chunks.push(ids.slice(i, i + 50));
     }
-    const results = await Promise.all(chunks.map((chunk) => platformApi.getPlazaMeta(chunk)));
-    for (const meta of results) {
+    const [metaResults, diyResults] = await Promise.all([
+      Promise.all(chunks.map((chunk) => platformApi.getPlazaMeta(chunk))),
+      Promise.all(chunks.map((chunk) => platformApi.getPlazaDiyMeta(chunk).catch(() => null))),
+    ]);
+    for (const meta of metaResults) {
       mergeMeta(meta);
     }
+    const nextDiy = { ...diyMetaByPost.value };
+    for (const diy of diyResults) {
+      if (diy?.byPost) {
+        Object.assign(nextDiy, diy.byPost);
+      }
+    }
+    diyMetaByPost.value = nextDiy;
+  }
+
+  function ensureDiyMeta(postId: number): PlazaPostDiyMeta {
+    const key = String(postId);
+    if (!diyMetaByPost.value[key]) {
+      diyMetaByPost.value = {
+        ...diyMetaByPost.value,
+        [key]: {
+          strength: { weak: 0, balanced: 0, strong: 0, op: 0, total: 0, viewerStance: null },
+          skillNotes: [],
+        },
+      };
+    }
+    return diyMetaByPost.value[key];
+  }
+
+  async function voteStrength(postId: number, stance: StrengthStance): Promise<void> {
+    const current = ensureDiyMeta(postId).strength.viewerStance;
+    const nextStance = current === stance ? '' : stance;
+    const res = await platformApi.votePostStrength({ postId, stance: nextStance });
+    const prev = ensureDiyMeta(postId);
+    diyMetaByPost.value = {
+      ...diyMetaByPost.value,
+      [String(postId)]: {
+        ...prev,
+        strength: res.strength,
+      },
+    };
+  }
+
+  async function addSkillNote(payload: {
+    postId: number;
+    skillIndex: number;
+    skillName: string;
+    body: string;
+  }): Promise<void> {
+    const res = await platformApi.addPostSkillNote(payload);
+    const prev = ensureDiyMeta(payload.postId);
+    diyMetaByPost.value = {
+      ...diyMetaByPost.value,
+      [String(payload.postId)]: {
+        ...prev,
+        skillNotes: [...prev.skillNotes, res.note],
+      },
+    };
+  }
+
+  async function adoptSkillNote(postId: number, noteId: number): Promise<{ xpAwarded: number; medalGranted: boolean }> {
+    const res = await platformApi.adoptPostSkillNote(noteId);
+    const prev = ensureDiyMeta(postId);
+    diyMetaByPost.value = {
+      ...diyMetaByPost.value,
+      [String(postId)]: {
+        ...prev,
+        skillNotes: prev.skillNotes.map((n) => (n.id === noteId ? { ...n, adopted: true } : n)),
+      },
+    };
+    return { xpAwarded: res.xpAwarded, medalGranted: res.medalGranted };
+  }
+
+  async function deleteSkillNote(postId: number, noteId: number): Promise<void> {
+    await platformApi.deletePostSkillNote(noteId);
+    const prev = ensureDiyMeta(postId);
+    diyMetaByPost.value = {
+      ...diyMetaByPost.value,
+      [String(postId)]: {
+        ...prev,
+        skillNotes: prev.skillNotes.filter((n) => n.id !== noteId),
+      },
+    };
   }
 
   async function loadTopics(): Promise<void> {
@@ -147,6 +246,12 @@ export const usePlazaStore = defineStore('plaza', () => {
 
   async function loadFeed(): Promise<{ ok: boolean; updatedCount: number }> {
     const request = ++feedRequest;
+    if (HUB_CHANNEL_SET.has(channel.value) && !activeTopic.value) {
+      loadingFeed.value = false;
+      hasLoadedFeed.value = true;
+      feedError.value = '';
+      return { ok: true, updatedCount: 0 };
+    }
     if (channel.value === 'columns') {
       loadingFeed.value = false;
       await loadColumns();
@@ -165,7 +270,7 @@ export const usePlazaStore = defineStore('plaza', () => {
             sort: sort.value,
           })
         : await platformApi.getFeed({
-            scope: channel.value,
+            scope: toFeedScope(channel.value),
             sectionId: channel.value === 'featured' ? featuredSectionId.value ?? undefined : undefined,
             sort: sort.value,
             q: searchQuery.value.trim() || undefined,
@@ -192,7 +297,7 @@ export const usePlazaStore = defineStore('plaza', () => {
   }
 
   async function loadMoreFeed(): Promise<void> {
-    if (channel.value === 'columns' || loadingFeed.value || !hasMore.value || loadingMore.value || !posts.value.length) {
+    if (channel.value === 'columns' || HUB_CHANNEL_SET.has(channel.value) || loadingFeed.value || !hasMore.value || loadingMore.value || !posts.value.length) {
       return;
     }
     loadingMore.value = true;
@@ -208,7 +313,7 @@ export const usePlazaStore = defineStore('plaza', () => {
             offset,
           })
         : await platformApi.getFeed({
-            scope: channel.value,
+            scope: toFeedScope(channel.value),
             sectionId: channel.value === 'featured' ? featuredSectionId.value ?? undefined : undefined,
             sort: sort.value,
             q: searchQuery.value.trim() || undefined,
@@ -444,6 +549,7 @@ export const usePlazaStore = defineStore('plaza', () => {
     repostSourceByPost.value = {};
     reportedPostIds.value = [];
     postFlagsByPost.value = {};
+    diyMetaByPost.value = {};
     columns.value = [];
     myColumns.value = [];
     activeColumnDetail.value = null;
@@ -465,6 +571,7 @@ export const usePlazaStore = defineStore('plaza', () => {
     posts,
     sortedPosts,
     postFlagsByPost,
+    diyMetaByPost,
     hasMore,
     topics,
     topicsByPost,
@@ -500,6 +607,10 @@ export const usePlazaStore = defineStore('plaza', () => {
     toggleLike,
     toggleBookmark,
     toggleFollow,
+    voteStrength,
+    addSkillNote,
+    adoptSkillNote,
+    deleteSkillNote,
     deletePost,
     loadComments,
     addComment,

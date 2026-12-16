@@ -19,6 +19,7 @@ const props = withDefaults(
     canPin?: boolean;
     highlighted?: boolean;
     mentionsMe?: boolean;
+    senderClickable?: boolean;
     receiptLabel?: string;
     readByNames?: string[];
   }>(),
@@ -32,6 +33,7 @@ const props = withDefaults(
     canPin: false,
     highlighted: false,
     mentionsMe: false,
+    senderClickable: false,
     receiptLabel: '',
     readByNames: () => [],
   }
@@ -42,6 +44,7 @@ const emit = defineEmits<{
   mention: [];
   quote: [];
   pin: [];
+  clickSender: [];
   jumpToMessage: [msgId: number];
   copy: [];
   previewImage: [payload: { src: string; filename: string }];
@@ -197,7 +200,15 @@ function handleCopy(): void {
         class="flex items-center gap-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3"
         data-testid="chat-bubble-sender"
       >
-        <span class="font-medium text-ink-2">{{ sender }}</span>
+        <button
+          v-if="senderClickable"
+          type="button"
+          class="cursor-pointer font-medium text-ink-2 hover:text-accent hover:underline"
+          @click.stop="emit('clickSender')"
+        >
+          {{ sender }}
+        </button>
+        <span v-else class="font-medium text-ink-2">{{ sender }}</span>
         <AppBadge v-if="mentionsMe" variant="accent" label="@了我" />
       </div>
 

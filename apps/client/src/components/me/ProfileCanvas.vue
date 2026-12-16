@@ -10,8 +10,10 @@ import {
   Check,
   ChevronRight,
   MessageSquare,
+  MessageSquareText,
   Palette,
   Pencil,
+  Send,
   Sparkles,
   Trash2,
   Trophy,
@@ -23,6 +25,8 @@ import {
 import { apiRequest } from '@/adapters/http';
 import type { FriendCategory, UserProfile } from '@/api/schemas';
 import { useTools } from '@/api/tools';
+import { useAuthStore } from '@/stores/auth';
+import { useProfileModalStore } from '@/stores/profileModal';
 import CommunityHub from '@/components/CommunityHub.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
@@ -114,6 +118,99 @@ const showcaseSchema = z.object({
 
 const showcase = ref<z.infer<typeof showcaseSchema> | null>(null);
 const { send, busy: decorateBusy, message: decorateMessage } = useTools(showcaseSchema);
+
+const auth = useAuthStore();
+const profileModal = useProfileModalStore();
+
+interface WallItem {
+  id: number;
+  owner: number;
+  target: number;
+  nickname: string;
+  body: string;
+  updated: number;
+}
+const wallItems = ref<WallItem[]>([]);
+const wallLoading = ref(false);
+const wallBusy = ref(false);
+const wallDraft = ref('');
+const wallError = ref('');
+
+async function loadWallMessages(): Promise<void> {
+  if (!props.uid) return;
+  wallLoading.value = true;
+  wallError.value = '';
+  try {
+    const res = await apiRequest('/api/tools', {
+      method: 'POST',
+      body: { op: 'hub', action: 'list', uid: props.uid },
+      schema: z.object({ cards: z.array(z.any()).default([]) }),
+      retries: 0,
+      timeoutMs: 15000,
+    });
+    wallItems.value = (res.cards || [])
+      .filter((c: Record<string, unknown>) => c.kind === 'wall' && Number(c.target) === props.uid)
+      .map((c: Record<string, unknown>) => ({
+        id: Number(c.id),
+        owner: Number(c.owner),
+        target: Number(c.target),
+        nickname: String(c.nickname || `#${c.owner}`),
+        body: String(c.body || ''),
+        updated: Number(c.updated || 0),
+      }));
+  } catch (err) {
+    wallError.value = err instanceof Error ? err.message : '加载留言板失败。';
+  } finally {
+    wallLoading.value = false;
+  }
+}
+
+async function submitWallMessage(): Promise<void> {
+  const body = wallDraft.value.trim();
+  if (!body || wallBusy.value || props.isSelf) return;
+  wallBusy.value = true;
+  wallError.value = '';
+  try {
+    await apiRequest('/api/tools', {
+      method: 'POST',
+      body: { op: 'hub', action: 'wall', uid: props.uid, target: props.uid, body },
+      schema: z.record(z.string(), z.any()),
+      retries: 0,
+      timeoutMs: 15000,
+    });
+    wallDraft.value = '';
+    await loadWallMessages();
+  } catch (err) {
+    wallError.value = err instanceof Error ? err.message : '发送留言失败。';
+  } finally {
+    wallBusy.value = false;
+  }
+}
+
+async function deleteWallMessage(id: number): Promise<void> {
+  if (wallBusy.value) return;
+  wallBusy.value = true;
+  wallError.value = '';
+  try {
+    await apiRequest('/api/tools', {
+      method: 'POST',
+      body: { op: 'hub', action: 'delete', uid: props.uid, target: id },
+      schema: z.record(z.string(), z.any()),
+      retries: 0,
+      timeoutMs: 15000,
+    });
+    wallItems.value = wallItems.value.filter((item) => item.id !== id);
+  } catch (err) {
+    wallError.value = err instanceof Error ? err.message : '删除留言失败。';
+  } finally {
+    wallBusy.value = false;
+  }
+}
+
+function formatWallTime(ts: number): string {
+  if (!ts) return '';
+  return new Date(ts).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
 
 const themes = ['朱砂', '青竹', '玄墨', '琥珀'] as const;
 const frames = ['', '金环', '朱红'] as const;
@@ -300,7 +397,10 @@ watch(
     nicknameEditing.value = false;
     confirmRemoveFriend.value = false;
     featuredExpanded.value = false;
+    wallDraft.value = '';
+    wallError.value = '';
     void loadShowcase(false);
+    void loadWallMessages();
   },
   { immediate: true }
 );
@@ -435,7 +535,7 @@ watch(
             </AppButton>
           </template>
 
-          <CommunityHub :uid="uid" compact label="设计履历与留言" />
+          <CommunityHub :uid="uid" compact label="完整设计履历" />
         </div>
       </div>
 
@@ -787,6 +887,69 @@ watch(
             </span>
           </li>
         </ul>
+      </section>
+
+      <!-- 3.5 原生内联留言板（无需打开设计社区弹窗即可读/发/删留言） -->
+      <section class="px-4 sm:px-6 py-4 space-y-2.5" aria-label="留言板" data-testid="profile-guestbook">
+        <div class="flex items-center justify-between">
+          <h3 class="m-0 flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-ink-2">
+            <MessageSquareText class="size-3.5 text-accent" />
+            <span>留言板（{{ wallItems.length }}）</span>
+          </h3>
+          <span v-if="wallLoading" class="text-[length:var(--text-xs)] text-ink-3">加载中...</span>
+        </div>
+
+        <p v-if="wallError" class="m-0 text-[length:var(--text-xs)] text-accent">{{ wallError }}</p>
+
+        <ul v-if="wallItems.length" class="m-0 list-none divide-y divide-hairline p-0">
+          <li
+            v-for="item in wallItems"
+            :key="item.id"
+            class="flex items-start justify-between gap-2 py-2 first:pt-0.5 last:pb-0.5 text-[length:var(--text-xs)]"
+          >
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  class="cursor-pointer font-semibold text-ink-1 hover:text-accent hover:underline"
+                  @click="profileModal.open(item.owner)"
+                >
+                  {{ item.nickname }}
+                </button>
+                <span class="text-ink-3">{{ formatWallTime(item.updated) }}</span>
+              </div>
+              <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">{{ item.body }}</p>
+            </div>
+            <button
+              v-if="isSelf || item.owner === auth.user?.uid"
+              type="button"
+              :disabled="wallBusy"
+              class="shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-1.5 py-0.5 text-ink-3 transition-colors hover:bg-subtle hover:text-accent disabled:opacity-50"
+              aria-label="删除留言"
+              @click="deleteWallMessage(item.id)"
+            >
+              <Trash2 class="size-3.5" />
+            </button>
+          </li>
+        </ul>
+        <p v-else-if="!wallLoading" class="m-0 text-[length:var(--text-xs)] text-ink-3">
+          {{ isSelf ? '还没有好友给你留言。' : '还没有人在这里留过言，写一句打个招呼吧。' }}
+        </p>
+
+        <form v-if="!isSelf" class="flex items-center gap-2 pt-1" @submit.prevent="submitWallMessage">
+          <input
+            v-model="wallDraft"
+            type="text"
+            maxlength="500"
+            placeholder="给作者留一句话..."
+            data-testid="profile-wall-input"
+            class="h-8 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 text-[length:var(--text-xs)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+          />
+          <AppButton type="submit" size="sm" :disabled="wallBusy || !wallDraft.trim()" data-testid="profile-wall-submit">
+            <Send class="size-3.5" />
+            <span>留言</span>
+          </AppButton>
+        </form>
       </section>
 
       <!-- 4. 好友朋友圈预览（仅对好友展示） -->

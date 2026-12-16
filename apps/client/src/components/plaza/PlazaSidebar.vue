@@ -4,7 +4,10 @@ import {
   Bookmark,
   BookOpen,
   Compass,
+  Edit3,
   Hash,
+  Layers,
+  Sparkles,
   Users,
 } from 'lucide-vue-next';
 import AppBadge from '@/components/ui/AppBadge.vue';
@@ -18,6 +21,12 @@ const channels: Array<{ key: PlazaChannel; label: string }> = [
   { key: 'following', label: '关注动态' },
   { key: 'bookmarks', label: '我的收藏' },
   { key: 'columns', label: '作者专栏' },
+];
+
+const studioChannels: Array<{ key: PlazaChannel; label: string }> = [
+  { key: 'library', label: '设计库' },
+  { key: 'drafts', label: '草稿箱' },
+  { key: 'interact', label: '每日一题与互动' },
 ];
 
 onMounted(() => {
@@ -57,6 +66,33 @@ onMounted(() => {
             <Users v-else-if="ch.key === 'following'" class="size-4 shrink-0" />
             <Bookmark v-else-if="ch.key === 'bookmarks'" class="size-4 shrink-0" />
             <BookOpen v-else class="size-4 shrink-0" />
+            <span>{{ ch.label }}</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 创作空间（设计库 / 草稿箱 / 每日一题与互动直接融入广场） -->
+      <section class="space-y-[var(--space-1)]">
+        <h2 class="m-0 px-[var(--space-1)] text-[length:var(--text-xs)] font-semibold text-ink-3">
+          创作空间
+        </h2>
+        <div class="space-y-0.5">
+          <button
+            v-for="ch in studioChannels"
+            :key="ch.key"
+            type="button"
+            class="flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
+            :class="
+              store.channel === ch.key && !store.activeTopic
+                ? 'bg-accent-soft text-accent font-semibold'
+                : 'text-ink-1 hover:bg-subtle'
+            "
+            :data-testid="`plaza-channel-${ch.key}`"
+            @click="store.selectChannel(ch.key)"
+          >
+            <Layers v-if="ch.key === 'library'" class="size-4 shrink-0" />
+            <Edit3 v-else-if="ch.key === 'drafts'" class="size-4 shrink-0" />
+            <Sparkles v-else class="size-4 shrink-0" />
             <span>{{ ch.label }}</span>
           </button>
         </div>

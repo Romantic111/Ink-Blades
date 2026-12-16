@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import {ref,computed,reactive,onUnmounted,watch} from 'vue';
+import {ref,computed,reactive,onMounted,onUnmounted,watch} from 'vue';
 import {useAuthStore} from '@/stores/auth';
 const auth=useAuthStore();
+import {useProfileModalStore} from '@/stores/profileModal';
+const profileModal=useProfileModalStore();
 import {apiRequest} from '@/adapters/http';
 import {z} from 'zod';
 import {BookOpen,X} from 'lucide-vue-next';
-const props=defineProps<{uid?:number;admin?:boolean;compact?:boolean;label?:string;highlight?:boolean}>();
-const modal=ref<HTMLDialogElement>(),busy=ref(false),msg=ref(''),tab=ref('设计库');
+import SgsLintPanel from '@/components/diy/SgsLintPanel.vue';
+const props=defineProps<{uid?:number;admin?:boolean;compact?:boolean;label?:string;highlight?:boolean;inline?:boolean;initialTab?:string}>();
+const modal=ref<HTMLElement>(),busy=ref(false),msg=ref(''),tab=ref(props.initialTab||'设计库');
 type Row={id:number;kind:string;owner:number;target:number;title:string;body:string;nickname:string;extra:Record<string,any>;updated:number};
 const data=ref<Record<string,any>>({cards:[],rights:{}}),ops=ref<Record<string,any>>({}),cards=computed<Row[]>(()=>data.value.cards);
 const own=computed(()=>!props.uid||props.uid===data.value.uid);
@@ -37,12 +40,29 @@ async function task(cb:()=>Promise<void>){
  busy.value=true;msg.value='';
  try{await cb()}catch(e){msg.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}
 }
+async function syncInitialData(){
+ await refresh();
+ Object.assign(settings,data.value.policy);
+ input.memory=data.value.memory;
+ input.bg=profile.value?.body||'';
+ input.frame=profile.value?.extra.frame||'';
+ input.signature=profile.value?.title||'';
+}
 function open(){
- modal.value?.showModal();tab.value=props.admin?'管理':props.uid?'名片':'设计库';selected.value=undefined;
- void task(async()=>{await refresh();Object.assign(settings,data.value.policy);input.memory=data.value.memory;input.bg=profile.value?.body||'';input.frame=profile.value?.extra.frame||'';input.signature=profile.value?.title||''});
+ (modal.value as HTMLDialogElement|undefined)?.showModal?.();
+ tab.value=props.admin?'管理':props.uid?'名片':(props.initialTab||'设计库');
+ selected.value=undefined;
+ void task(syncInitialData);
 }
 function write(action:string,args:Record<string,unknown>={}){
- void task(async()=>{await call(action,args);await refresh();msg.value='已保存';input.reply='';if(action==='delete'){selected.value=undefined;if(args.target===draft.id){dirty.value=false;edit()}}});
+ void task(async()=>{
+  const res=await call(action,args);
+  await refresh();
+  const xp=Number(res?.xpAwarded||0);
+  msg.value=xp>0?`已保存（+${xp} XP）`:'已保存';
+  input.reply='';
+  if(action==='delete'){selected.value=undefined;if(args.target===draft.id){dirty.value=false;edit()}}
+ });
 }
 function systemJob(title:string){
  if(window.confirm('确认提交 '+title+'？更新和回退会重启服务，回退不覆盖赛事数据。')){
@@ -61,6 +81,7 @@ function changed(){
  dirty.value=true;clearTimeout(timer);
  if(draft.kind==='draft')timer=setTimeout(()=>{if(dirty.value){if(busy.value)changed();else save(false)}},1800);
 }
+onMounted(()=>{if(props.inline)void task(syncInitialData)});
 onUnmounted(()=>clearTimeout(timer));
 function save(publish:boolean){
  clearTimeout(timer);
@@ -80,13 +101,15 @@ function ask(text:string){
   history.value.push({role:'user',content:text},{role:'assistant',content:r.answer});input.prompt='';
  });
 }
-watch(()=>auth.user?.uid,()=>{clearTimeout(timer);modal.value?.close();history.value=[];data.value={cards:[],rights:{}};dirty.value=false;edit();for(const k of Object.keys(input))delete input[k]});
+watch(()=>props.initialTab,(next)=>{if(props.inline&&next){tab.value=next;selected.value=undefined;msg.value='';search.value=''}});
+watch(()=>auth.user?.uid,()=>{clearTimeout(timer);(modal.value as HTMLDialogElement|undefined)?.close?.();history.value=[];data.value={cards:[],rights:{}};dirty.value=false;edit();for(const k of Object.keys(input))delete input[k]});
 watch(bot,()=>history.value=[]);
 const dims=['创意','强度','契合度','可玩性'];
 const price=computed(()=>{const [a,b]=String(settings.price||'').split(',').map(Number);return (ops.value.calls||[]).reduce((s:number,r:any)=>s+(r.ip*a+r.op*b)/1000000,0)});
 </script>
 <template>
 <button
+  v-if="!inline"
   type="button"
   :class="highlight
     ? 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-accent/50 bg-accent-soft px-3 text-[length:var(--text-xs)] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink'
@@ -96,11 +119,11 @@ const price=computed(()=>{const [a,b]=String(settings.price||'').split(',').map(
   @click="open"
 >
   <BookOpen class="size-3.5" :class="highlight ? '' : 'text-accent'" />
-  <span>{{ label || (admin ? '运营中心' : uid ? '设计履历与留言' : '设计社区') }}</span>
+  <span>{{ label || (admin ? '运营中心' : uid ? '完整设计履历' : '设计社区') }}</span>
 </button>
-<Teleport to="body">
-<dialog ref="modal" class="hub" aria-labelledby="hub-dialog-title" :closedby="busy ? 'none' : 'any'" @cancel="busy && $event.preventDefault()">
-<header><h2 id="hub-dialog-title" class="m-0 text-[length:var(--text-md)] font-bold">{{data.profile?.nickname||'Ink & Blades'}} · {{tab}}</h2><button type="button" aria-label="关闭" :disabled="busy" @click="modal?.close()"><X class="size-4"/></button></header>
+<Teleport to="body" :disabled="Boolean(inline)">
+<component :is="inline ? 'div' : 'dialog'" ref="modal" :class="inline ? 'hub hub-inline' : 'hub'" :aria-labelledby="inline ? undefined : 'hub-dialog-title'" :closedby="inline ? undefined : (busy ? 'none' : 'any')" @cancel="!inline && busy && $event.preventDefault()">
+<header><h2 id="hub-dialog-title" class="m-0 text-[length:var(--text-md)] font-bold">{{data.profile?.nickname||'Ink & Blades'}} · {{tab}}</h2><button v-if="!inline" type="button" aria-label="关闭" :disabled="busy" @click="(modal as HTMLDialogElement|undefined)?.close?.()"><X class="size-4"/></button></header>
 <nav><button v-for="k in tabs" :key="k" :class="{chosen:tab===k}" @click="tab=k;selected=undefined;msg='';search=''">{{k}}</button></nav>
 <div role="status">{{busy?'处理中…':msg}}</div>
 <fieldset :disabled="busy">
@@ -125,7 +148,7 @@ const price=computed(()=>{const [a,b]=String(settings.price||'').split(',').map(
 </template>
 <template v-else>
 <button @click="selected=undefined">← 返回列表</button>
-<section><small>{{active.nickname}} #{{active.owner}} · {{date(active.updated)}}</small><h2>{{active.title}}</h2><p>{{active.body}}</p>
+<section><small><button type="button" class="underline-offset-2 hover:underline" @click="profileModal.open(active.owner)">{{active.nickname}} #{{active.owner}}</button> · {{date(active.updated)}}</small><h2>{{active.title}}</h2><p>{{active.body}}</p>
 <button v-if="active.kind==='share'" @click="selected=active.target">查看原作</button>
 <div v-if="active.kind==='poll'" class="row"><button v-for="opt in active.extra.options" :key="opt" :class="{chosen:rows('vote',active.id).some(v=>v.owner===data.uid&&v.title===opt)}" @click="write('vote',{target:active.id,title:opt})">{{opt}} · {{rows('vote',active.id).filter(v=>v.title===opt).length}} 票</button></div>
 <div class="row"><input v-model="input.folder" placeholder="收藏夹名称"/><button @click="write('save',{target:active.id,title:input.folder})">收藏 / 移动</button>
@@ -147,6 +170,7 @@ const price=computed(()=>{const [a,b]=String(settings.price||'').split(',').map(
 <div class="row"><button @click="edit()">＋ 新稿</button><button v-if="draft.id&&draft.kind==='draft'" @click="remove(draft.id)">删除当前草稿</button><button v-for="r in rows('draft')" :key="r.id" @click="edit(r)">{{r.title||'未命名'}} · {{date(r.updated)}}</button></div>
 <section @input="changed"><div class="row"><input v-model="draft.title" placeholder="武将名"/><input v-model="draft.faction" placeholder="势力"/><input v-model="draft.tag" placeholder="机制标签"/></div>
 <textarea v-model="draft.body" rows="10" maxlength="12000" placeholder="体力、技能和设计思路"/>
+<SgsLintPanel :title="draft.title" :text="draft.body" compact @apply-fix="draft.body = $event; changed()" />
 </section>
 <div class="row"><button v-if="draft.kind==='draft'" @click="save(false)">存草稿</button><button class="main" @click="save(true)">公开发布</button><button @click="tab='智能助手';input.prompt=draft.body">带入 AI 评审</button><small>{{dirty?'尚未保存':draft.kind==='draft'?'停止输入后自动保存':'已发布，修改后需手动发布'}}</small></div>
 <details v-for="r in versions" :key="r.id"><summary>{{date(r.updated)}} · {{r.title}}</summary><div class="gridList"><p>{{r.body}}</p><p>{{draft.body}}</p></div><button @click="Object.assign(draft,{title:r.title,body:r.body,...r.extra});changed()">恢复此版</button></details>
@@ -197,10 +221,11 @@ const price=computed(()=>{const [a,b]=String(settings.price||'').split(',').map(
 <p v-for="g in ops.grants" :key="g.target">#{{g.target}} · {{g.extra}}</p></section>
 </template></template>
 <template v-if="tab==='反馈'||tab==='管理'"><section v-for="r in rows('ticket')" :key="r.id"><b>{{r.nickname}} · {{r.title}}</b><p>{{r.body}}</p><p>{{r.extra.reply||'待处理'}}</p><div v-if="tab==='管理'&&(data.admin||data.rights.tickets)" class="row"><input v-model="input['reply'+r.id]" placeholder="处理说明"/><button @click="write('reply',{target:r.id,body:input['reply'+r.id]})">答复</button></div></section></template>
-</fieldset></dialog></Teleport>
+</fieldset></component></Teleport>
 </template>
 <style scoped>
 .hub{margin:auto;width:min(920px,96vw);height:min(820px,92dvh);overflow:auto;color:var(--ink-1);background:var(--surface);border:1px solid var(--hairline);border-radius:18px;padding:clamp(12px,3vw,28px);font-size:var(--text-sm);overflow-wrap:anywhere}
+.hub-inline{margin:0;width:100%;height:auto;border-radius:var(--radius-md);padding:clamp(12px,2vw,20px)}
 .hub::backdrop{background:color-mix(in srgb,var(--ink-1) 18%,transparent);backdrop-filter:blur(5px)}
 header,nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
 header{justify-content:space-between;font-size:var(--text-lg)}

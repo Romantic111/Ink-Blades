@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import {
+  Award,
   Bookmark,
   BookOpen,
+  Check,
   Flag,
   Heart,
   MessageCircle,
   Pin,
   Repeat2,
+  Send,
   Trash2,
   UserCheck,
   UserPlus,
@@ -16,9 +19,11 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import PostCommentsPanel from './PostCommentsPanel.vue';
-import type { FeedPost, PlazaRepostSource } from '@/api/schemas';
+import type { FeedPost, PlazaRepostSource, PostSkillNote, StrengthStance } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { usePlazaStore } from '@/stores/plaza';
+import { useProfileModalStore } from '@/stores/profileModal';
+import { parseSgsSkills } from '@/utils/sgsLinter';
 
 const props = defineProps<{
   post: FeedPost;
@@ -50,7 +55,101 @@ async function blockAuthor(uid:number){
 }
 const auth = useAuthStore();
 const store = usePlazaStore();
+const profileModal = useProfileModalStore();
 const canModerate = computed(() => auth.user?.role === 'admin' || Boolean(auth.user?.isModerator));
+
+const parsedSkills = computed(() => parseSgsSkills(props.post.body));
+const diyMeta = computed(() => store.diyMetaByPost[String(props.post.id)]);
+const showStrengthBar = computed(
+  () => parsedSkills.value.length > 0 || (diyMeta.value?.strength.total ?? 0) > 0
+);
+const strengthOptions: Array<{ key: StrengthStance; label: string }> = [
+  { key: 'weak', label: '偏弱' },
+  { key: 'balanced', label: '平衡' },
+  { key: 'strong', label: '偏强' },
+  { key: 'op', label: '超模' },
+];
+const strengthBusy = ref(false);
+const activeSkillIdx = ref<number | null>(null);
+const noteDraft = ref('');
+const noteBusy = ref(false);
+const noteFeedback = ref('');
+
+const activeSkill = computed(() =>
+  activeSkillIdx.value === null
+    ? null
+    : parsedSkills.value.find((s) => s.index === activeSkillIdx.value) ?? null
+);
+
+function notesForSkill(idx: number, name: string): PostSkillNote[] {
+  const all = diyMeta.value?.skillNotes ?? [];
+  return all.filter((n) => n.skillIndex === idx || n.skillName === name);
+}
+
+async function handleVoteStrength(stance: StrengthStance): Promise<void> {
+  if (strengthBusy.value) return;
+  strengthBusy.value = true;
+  try {
+    await store.voteStrength(props.post.id, stance);
+  } finally {
+    strengthBusy.value = false;
+  }
+}
+
+function toggleSkillPanel(idx: number): void {
+  activeSkillIdx.value = activeSkillIdx.value === idx ? null : idx;
+  noteFeedback.value = '';
+}
+
+async function handleSubmitSkillNote(): Promise<void> {
+  const skill = activeSkill.value;
+  const body = noteDraft.value.trim();
+  if (!skill || !body || noteBusy.value) return;
+  noteBusy.value = true;
+  noteFeedback.value = '';
+  try {
+    await store.addSkillNote({
+      postId: props.post.id,
+      skillIndex: skill.index,
+      skillName: skill.name,
+      body,
+    });
+    noteDraft.value = '';
+  } catch (err) {
+    noteFeedback.value = err instanceof Error ? err.message : '发送批注失败。';
+  } finally {
+    noteBusy.value = false;
+  }
+}
+
+async function handleAdoptNote(noteId: number): Promise<void> {
+  if (noteBusy.value) return;
+  noteBusy.value = true;
+  noteFeedback.value = '';
+  try {
+    const res = await store.adoptSkillNote(props.post.id, noteId);
+    noteFeedback.value = res.xpAwarded
+      ? `已采纳，已为批注者发放 +${res.xpAwarded} XP${res.medalGranted ? ' 并授予「审稿达人」勋章' : ''}`
+      : '已采纳该条批注';
+  } catch (err) {
+    noteFeedback.value = err instanceof Error ? err.message : '采纳失败。';
+  } finally {
+    noteBusy.value = false;
+  }
+}
+
+async function handleDeleteNote(noteId: number): Promise<void> {
+  if (noteBusy.value) return;
+  noteBusy.value = true;
+  noteFeedback.value = '';
+  try {
+    await store.deleteSkillNote(props.post.id, noteId);
+  } catch (err) {
+    noteFeedback.value = err instanceof Error ? err.message : '删除批注失败。';
+  } finally {
+    noteBusy.value = false;
+  }
+}
 const commentsOpen = ref(false);
 const confirmDelete = ref(false);
 const confirmModDelete = ref(false);
@@ -144,18 +243,28 @@ async function handleDeletePost(): Promise<void> {
     <!-- 顶部作者信息与关注/删除/举报 -->
     <div class="flex flex-wrap items-center justify-between gap-x-[var(--space-2)] gap-y-[var(--space-1)]">
       <div class="flex min-w-[160px] flex-1 items-center gap-[var(--space-1)]">
-        <AppAvatar
-          size="md"
-          class="shrink-0"
-          :src="post.hasAvatar ? `/api/platform/avatar/${post.uid}` : null"
-          :has-image="post.hasAvatar"
-          :name="post.nickname"
-        />
+        <button
+          type="button"
+          class="shrink-0 cursor-pointer rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-accent"
+          aria-label="查看作者主页"
+          @click.stop="profileModal.open(post.uid)"
+        >
+          <AppAvatar
+            size="md"
+            :src="post.hasAvatar ? `/api/platform/avatar/${post.uid}` : null"
+            :has-image="post.hasAvatar"
+            :name="post.nickname"
+          />
+        </button>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
-            <span class="truncate text-[length:var(--text-base)] font-semibold text-ink-1">
+            <button
+              type="button"
+              class="cursor-pointer truncate text-left text-[length:var(--text-base)] font-semibold text-ink-1 hover:text-accent hover:underline"
+              @click.stop="profileModal.open(post.uid)"
+            >
               {{ post.nickname }}
-            </span>
+            </button>
             <span
               v-if="pinned"
               class="shrink-0 rounded-[var(--radius-sm)] bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink"
@@ -368,6 +477,146 @@ async function handleDeletePost(): Promise<void> {
           :img-class="post.images.length === 1 ? 'max-h-80 w-full object-cover' : 'size-full object-cover'"
         />
       </button>
+    </div>
+
+    <!-- DIY 强度体感快评与技能逐条批注（自动识别武将技能文本） -->
+    <div
+      v-if="showStrengthBar || parsedSkills.length"
+      class="space-y-2 border-t border-hairline pt-2"
+      data-testid="plaza-diy-review-strip"
+    >
+      <div v-if="showStrengthBar" class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
+        <span class="text-ink-3">强度体感</span>
+        <button
+          v-for="opt in strengthOptions"
+          :key="opt.key"
+          type="button"
+          :disabled="strengthBusy"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-0.5 transition-colors disabled:opacity-50"
+          :class="
+            diyMeta?.strength.viewerStance === opt.key
+              ? 'border-accent bg-accent-soft font-semibold text-accent'
+              : 'border-hairline bg-canvas text-ink-2 hover:border-accent/50 hover:text-ink-1'
+          "
+          :data-testid="`strength-vote-${post.id}-${opt.key}`"
+          @click="handleVoteStrength(opt.key)"
+        >
+          <span>{{ opt.label }}</span>
+          <span v-if="(diyMeta?.strength[opt.key] ?? 0) > 0" class="font-[family-name:var(--font-mono)] tabular-nums">
+            {{ diyMeta?.strength[opt.key] }}
+          </span>
+        </button>
+      </div>
+
+      <div v-if="parsedSkills.length" class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
+        <span class="text-ink-3">技能批注</span>
+        <button
+          v-for="sk in parsedSkills"
+          :key="sk.index"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-0.5 transition-colors"
+          :class="
+            activeSkillIdx === sk.index
+              ? 'border-accent bg-accent-soft font-semibold text-accent'
+              : 'border-hairline bg-well text-ink-1 hover:border-accent/50'
+          "
+          :data-testid="`skill-note-pill-${post.id}-${sk.index}`"
+          @click="toggleSkillPanel(sk.index)"
+        >
+          <span>【{{ sk.name }}】</span>
+          <span v-if="notesForSkill(sk.index, sk.name).length > 0" class="text-accent font-[family-name:var(--font-mono)]">
+            {{ notesForSkill(sk.index, sk.name).length }}
+          </span>
+        </button>
+      </div>
+
+      <!-- 展开的单技能逐条批注面板 -->
+      <div
+        v-if="activeSkill"
+        class="rounded-[var(--radius-sm)] border border-hairline bg-canvas p-2.5 space-y-2 text-[length:var(--text-xs)]"
+        :data-testid="`skill-note-drawer-${post.id}-${activeSkill.index}`"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-semibold text-ink-1">针对【{{ activeSkill.name }}】的逐条批注</span>
+          <button type="button" class="cursor-pointer text-ink-3 hover:text-ink-1" @click="activeSkillIdx = null">
+            收起
+          </button>
+        </div>
+
+        <p v-if="noteFeedback" class="m-0 font-medium text-[var(--profile-jade)]">{{ noteFeedback }}</p>
+
+        <ul
+          v-if="notesForSkill(activeSkill.index, activeSkill.name).length"
+          class="m-0 list-none divide-y divide-hairline p-0"
+        >
+          <li
+            v-for="note in notesForSkill(activeSkill.index, activeSkill.name)"
+            :key="note.id"
+            class="flex items-start justify-between gap-2 py-1.5 first:pt-0 last:pb-0"
+          >
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  class="cursor-pointer font-semibold text-ink-1 hover:text-accent hover:underline"
+                  @click.stop="profileModal.open(note.authorUid)"
+                >
+                  {{ note.authorNickname }}
+                </button>
+                <span
+                  v-if="note.adopted"
+                  class="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent"
+                >
+                  <Award class="size-3" />
+                  <span>作者已采纳</span>
+                </span>
+                <span class="text-ink-3">{{ formatPosted(note.createdAt) }}</span>
+              </div>
+              <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] text-ink-1">{{ note.body }}</p>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-1">
+              <button
+                v-if="post.mine && !note.adopted && note.authorUid !== auth.user?.uid"
+                type="button"
+                :disabled="noteBusy"
+                class="inline-flex cursor-pointer items-center gap-0.5 rounded-[var(--radius-sm)] border border-accent/40 bg-accent-soft px-1.5 py-0.5 font-medium text-accent hover:bg-accent hover:text-accent-ink disabled:opacity-50"
+                :data-testid="`adopt-skill-note-${note.id}`"
+                @click="handleAdoptNote(note.id)"
+              >
+                <Check class="size-3" />
+                <span>采纳 (+15 XP)</span>
+              </button>
+              <button
+                v-if="note.authorUid === auth.user?.uid || post.mine || canModerate"
+                type="button"
+                :disabled="noteBusy"
+                class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:text-accent disabled:opacity-50"
+                aria-label="删除技能批注"
+                @click="handleDeleteNote(note.id)"
+              >
+                <Trash2 class="size-3.5" />
+              </button>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="m-0 text-ink-3">暂无针对此技能的批注，写下你的结算或数值建议吧。</p>
+
+        <form class="flex items-center gap-1.5" @submit.prevent="handleSubmitSkillNote">
+          <input
+            v-model="noteDraft"
+            type="text"
+            maxlength="300"
+            :placeholder="`针对【${activeSkill.name}】给出措辞、时机或强度建议...`"
+            :data-testid="`skill-note-input-${post.id}`"
+            class="h-8 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-hairline bg-surface px-2.5 text-[length:var(--text-xs)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+          />
+          <AppButton type="submit" size="sm" :disabled="noteBusy || noteDraft.trim().length < 2">
+            <Send class="size-3" />
+            <span>批注</span>
+          </AppButton>
+        </form>
+      </div>
     </div>
 
     <!-- 底部互动栏：转发 / 评论 / 点赞 / 收藏 -->

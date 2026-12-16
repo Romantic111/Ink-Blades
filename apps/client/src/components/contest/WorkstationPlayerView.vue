@@ -7,6 +7,7 @@ import { platformApi } from '@/api/client';
 import type { GameStatusResponse, PlayerAssignment } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import SgsLintPanel from '@/components/diy/SgsLintPanel.vue';
 
 const emit = defineEmits<{
   navigate: [section: 'results'];
@@ -834,6 +835,14 @@ onUnmounted(() => {
               @input="handleDraftInput"
             />
           </label>
+
+          <SgsLintPanel
+            v-if="canEditCurrent"
+            :title="workForm.generalName"
+            :text="workForm.skill"
+            compact
+            @apply-fix="workForm.skill = $event; handleDraftInput()"
+          />
 
           <template v-if="showExtraFields">
             <label class="block space-y-1">

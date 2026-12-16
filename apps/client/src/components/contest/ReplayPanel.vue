@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import {computed,ref,onUnmounted} from 'vue';
+import {computed,ref,onMounted,onUnmounted} from 'vue';
 import {z} from 'zod';
 import {useTools} from '@/api/tools';
+const props=defineProps<{expanded?:boolean}>();
 const round=z.object({id:z.number(),match:z.number(),stage:z.number()});
 const schema=z.object({rounds:round.array(),row:round.extend({created:z.number().nullable(),report:z.string().nullable()}).optional(),admin:z.boolean(),
   players:z.array(z.object({name:z.string(),team:z.string(),previous:z.string(),cell:z.string(),income:z.number(),hits:z.number(),combat:z.number(),eliminated:z.number().nullable(),withdrawn:z.number().nullable()}))});
@@ -23,11 +24,15 @@ async function load(id?:number,report=false){
   if(res){data.value=res;selected.value=''}
 }
 const timer=setInterval(()=>{if(open.value&&follow.value&&!document.hidden)void load()},30000);
+onMounted(()=>{if(props.expanded){open.value=true;void load()}});
 onUnmounted(()=>clearInterval(timer));
 </script>
 <template>
-<details class="tools" @toggle="toggle">
-  <summary>观战大厅 · 地图回放与战报</summary>
+<component :is="expanded ? 'section' : 'details'" class="tools" @toggle="!expanded && toggle($event)">
+  <div v-if="expanded" class="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <strong class="text-[length:var(--text-md)] text-ink-1">观战大厅 · 地图回放与战报</strong>
+  </div>
+  <summary v-else>观战大厅 · 地图回放与战报</summary>
   <div class="line">
     <button :class="{active:follow}" :disabled="busy" @click="load()">追踪最新</button>
     <select v-if="data?.row" :disabled="busy" :value="data.row.id" aria-label="回放场次" @change="load(Number(($event.target as HTMLSelectElement).value))">
@@ -64,7 +69,7 @@ onUnmounted(()=>clearInterval(timer));
     </div>
   </template>
   <p v-else-if="!busy">暂无已结算轮次</p>
-</details>
+</component>
 </template>
 <style scoped>
 .tools{padding:var(--space-3);border:1px solid var(--hairline);border-radius:var(--radius-md);background:var(--surface);color:var(--ink-1);font-size:var(--text-sm);overflow-wrap:anywhere}

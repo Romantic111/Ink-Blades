@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Megaphone,
+  Sparkles,
   Trophy,
   Users,
 } from 'lucide-vue-next';
@@ -20,6 +21,7 @@ export type ContestSection =
   | 'guide'
   | 'teams'
   | 'results'
+  | 'custom'
   | 'other';
 
 const props = defineProps<{
@@ -65,7 +67,7 @@ onMounted(() => {
   void loadSeasons();
 });
 
-const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; sub: string }> = [
+const sjdItems: Array<{ key: Exclude<ContestSection, 'other' | 'custom'>; label: string; sub: string }> = [
   { key: 'overview', label: '赛事概览', sub: '公告与人员' },
   { key: 'workstation', label: '赛事工作台', sub: '行动 · 投稿 · 阅卷' },
   { key: 'guide', label: '玩法指南', sub: '规则 · 地图 · 干员' },
@@ -134,6 +136,25 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other'>; label: string; su
           </button>
         </div>
       </div>
+
+      <!-- 自定义设计赛（独立单人公开赛） -->
+      <button
+        type="button"
+        data-testid="contest-nav-custom"
+        class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors cursor-pointer"
+        :class="
+          section === 'custom'
+            ? 'bg-accent-soft text-accent'
+            : 'text-ink-1 hover:bg-subtle'
+        "
+        @click="emit('update:section', 'custom')"
+      >
+        <span class="flex items-center gap-2 min-w-0">
+          <Sparkles class="size-4 shrink-0" />
+          <span class="truncate text-[length:var(--text-sm)] font-medium">自定义设计赛</span>
+        </span>
+        <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3">发起 · 参赛</span>
+      </button>
 
       <!-- 多届赛事与历届档案馆 -->
       <button

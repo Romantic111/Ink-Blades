@@ -5,7 +5,7 @@ const auth=useAuthStore();
 import {apiRequest} from '@/adapters/http';
 import {z} from 'zod';
 import {BookOpen,X} from 'lucide-vue-next';
-const props=defineProps<{uid?:number;admin?:boolean;compact?:boolean;label?:string}>();
+const props=defineProps<{uid?:number;admin?:boolean;compact?:boolean;label?:string;highlight?:boolean}>();
 const modal=ref<HTMLDialogElement>(),busy=ref(false),msg=ref(''),tab=ref('设计库');
 type Row={id:number;kind:string;owner:number;target:number;title:string;body:string;nickname:string;extra:Record<string,any>;updated:number};
 const data=ref<Record<string,any>>({cards:[],rights:{}}),ops=ref<Record<string,any>>({}),cards=computed<Row[]>(()=>data.value.cards);
@@ -88,13 +88,15 @@ const price=computed(()=>{const [a,b]=String(settings.price||'').split(',').map(
 <template>
 <button
   type="button"
-  :class="compact
-    ? 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:border-accent/50 hover:text-accent'
-    : 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-3 text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:border-accent/50 hover:text-accent'"
+  :class="highlight
+    ? 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-accent/50 bg-accent-soft px-3 text-[length:var(--text-xs)] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink'
+    : compact
+      ? 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:border-accent/50 hover:text-accent'
+      : 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-3 text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:border-accent/50 hover:text-accent'"
   @click="open"
 >
-  <BookOpen class="size-3.5 text-accent" />
-  <span>{{ label || (admin ? '运营中心' : uid ? '履历与留言' : '设计工坊') }}</span>
+  <BookOpen class="size-3.5" :class="highlight ? '' : 'text-accent'" />
+  <span>{{ label || (admin ? '运营中心' : uid ? '设计履历与留言' : '设计社区') }}</span>
 </button>
 <Teleport to="body">
 <dialog ref="modal" class="hub" aria-labelledby="hub-dialog-title" :closedby="busy ? 'none' : 'any'" @cancel="busy && $event.preventDefault()">

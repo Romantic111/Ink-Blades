@@ -28,6 +28,7 @@ type ContestNavTarget =
 
 type GuideSubTab = 'rules' | 'map' | 'operators';
 type TeamsSubTab = 'publication' | 'mine' | 'signup';
+type ResultsSubTab = 'live' | 'replay';
 
 defineProps<{
   section: ContestSection;
@@ -41,6 +42,7 @@ const emit = defineEmits<{
 }>();
 
 const guideSubTab = ref<GuideSubTab>('rules');
+const resultsSubTab = ref<ResultsSubTab>('live');
 const teamsSubTab = ref<TeamsSubTab>(
   Date.now() < Date.parse('2026-12-07T00:00:00+08:00') ? 'signup' : 'publication'
 );
@@ -70,7 +72,7 @@ function navigateSection(target: ContestNavTarget): void {
     emit('update:section', 'overview');
     return;
   }
-  if (target === 'workstation' || target === 'guide' || target === 'teams' || target === 'results' || target === 'other') {
+  if (target === 'workstation' || target === 'guide' || target === 'teams' || target === 'results' || target === 'custom' || target === 'other') {
     emit('update:section', target);
     return;
   }
@@ -98,20 +100,31 @@ function navigateSection(target: ContestNavTarget): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 移动端历届档案快捷入口（Vermilion Trace 朱砂活点指示 + 细线分割） -->
-    <div class="flex md:hidden shrink-0 items-center justify-between border-b border-hairline bg-canvas px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)]">
+    <!-- 移动端快捷入口 -->
+    <div class="flex md:hidden shrink-0 items-center justify-between gap-2 border-b border-hairline bg-canvas px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)]">
       <span class="inline-flex items-center gap-1.5 font-medium text-ink-2">
         <span class="size-1.5 rounded-[var(--radius-full)] bg-accent" aria-hidden="true" />
         <span>当前赛区：三角D行动</span>
       </span>
-      <button
-        type="button"
-        class="cursor-pointer font-semibold text-accent hover:underline"
-        data-testid="contest-mobile-archive-btn"
-        @click="navigateSection('other')"
-      >
-        多届赛事与档案 →
-      </button>
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          class="cursor-pointer font-semibold"
+          :class="section === 'custom' ? 'text-accent' : 'text-ink-2 hover:text-accent'"
+          data-testid="contest-mobile-custom-btn"
+          @click="navigateSection('custom')"
+        >
+          自定义赛
+        </button>
+        <button
+          type="button"
+          class="cursor-pointer font-semibold text-accent hover:underline"
+          data-testid="contest-mobile-archive-btn"
+          @click="navigateSection('other')"
+        >
+          历届档案 →
+        </button>
+      </div>
     </div>
 
     <!-- 移动端快捷子栏目切换（Scarlet Dock 凹陷分段轨，< 768px 展示） -->
@@ -136,11 +149,10 @@ function navigateSection(target: ContestNavTarget): void {
 
     <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
       <div class="mx-auto max-w-5xl space-y-[var(--space-2)]">
-        <!-- 1. 赛事概览（公告日程 + 主办评委名片 + 自定义挑战） -->
+        <!-- 1. 赛事概览（公告日程 + 主办评委名片） -->
         <div v-if="section === 'overview'" class="space-y-[var(--space-2)]">
           <ContestAnnouncementsPanel @navigate="navigateSection" />
           <ContestPeoplePanel embedded />
-          <CustomEvents />
         </div>
 
         <!-- 2. 赛事工作台 -->
@@ -211,11 +223,44 @@ function navigateSection(target: ContestNavTarget): void {
           />
         </div>
 
-        <!-- 5. 赛事成绩 -->
-        <template v-else-if="section === 'results'">
-          <ContestResultsPanel />
-          <ReplayPanel />
-        </template>
+        <!-- 5. 赛事成绩（实时三榜 / 观战大厅与战报直达切换） -->
+        <div v-else-if="section === 'results'" class="space-y-[var(--space-2)]">
+          <div
+            class="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface p-1"
+            role="tablist"
+            aria-label="赛事成绩视图切换"
+            data-testid="contest-results-tabs"
+          >
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="resultsSubTab === 'live'"
+              data-testid="contest-results-tab-live"
+              class="contest-subtab rounded-[var(--radius-sm)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
+              :class="resultsSubTab === 'live' ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
+              @click="resultsSubTab = 'live'"
+            >
+              实时排行榜
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="resultsSubTab === 'replay'"
+              data-testid="contest-results-tab-replay"
+              class="contest-subtab rounded-[var(--radius-sm)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
+              :class="resultsSubTab === 'replay' ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
+              @click="resultsSubTab = 'replay'"
+            >
+              观战大厅与战报
+            </button>
+          </div>
+
+          <ContestResultsPanel v-if="resultsSubTab === 'live'" />
+          <ReplayPanel v-else expanded />
+        </div>
+
+        <!-- 6. 自定义设计赛（发起与参赛直达） -->
+        <CustomEvents v-else-if="section === 'custom'" expanded />
 
         <!-- 6. 多届赛事与历届档案馆 -->
         <ContestArchivePanel
@@ -229,3 +274,15 @@ function navigateSection(target: ContestNavTarget): void {
     </div>
   </div>
 </template>
+
+<style scoped>
+.contest-subtab {
+  position: relative;
+}
+.contest-subtab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px 0;
+  border-block-end: 2px solid var(--accent);
+}
+</style>

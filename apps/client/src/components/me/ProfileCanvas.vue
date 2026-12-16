@@ -20,6 +20,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-vue-next';
+import { apiRequest } from '@/adapters/http';
 import type { FriendCategory, UserProfile } from '@/api/schemas';
 import { useTools } from '@/api/tools';
 import CommunityHub from '@/components/CommunityHub.vue';
@@ -115,9 +116,13 @@ const showcase = ref<z.infer<typeof showcaseSchema> | null>(null);
 const { send, busy: decorateBusy, message: decorateMessage } = useTools(showcaseSchema);
 
 const themes = ['朱砂', '青竹', '玄墨', '琥珀'] as const;
+const frames = ['', '金环', '朱红'] as const;
 const editingDecorate = ref(false);
 const decorateForm = ref({
   theme: '朱砂',
+  signature: '',
+  background: '',
+  frame: '',
   tags: '',
   motto: '',
   memory: '',
@@ -183,6 +188,9 @@ function syncDecorateForm(): void {
   if (!p) return;
   decorateForm.value = {
     theme: p.theme || '朱砂',
+    signature: p.signature || '',
+    background: p.background || '',
+    frame: p.frame || '',
     tags: p.tags || '',
     motto: p.motto || '',
     memory: p.memory || '',
@@ -192,6 +200,26 @@ function syncDecorateForm(): void {
 }
 
 async function loadShowcase(save = false): Promise<void> {
+  if (save) {
+    try {
+      await apiRequest('/api/tools', {
+        method: 'POST',
+        body: {
+          op: 'hub',
+          action: 'profile',
+          uid: props.uid,
+          title: decorateForm.value.signature,
+          body: decorateForm.value.background,
+          tag: decorateForm.value.frame,
+        },
+        schema: z.record(z.string(), z.any()),
+        retries: 0,
+        timeoutMs: 32000,
+      });
+    } catch {
+      // 签名/背景/头像框保存失败时继续尝试保存名片主体并由 useTools 提示
+    }
+  }
   const result = await send(
     save ? { op: 'decorate', uid: props.uid, ...decorateForm.value } : { op: 'profile', uid: props.uid },
     save ? '主页装扮已保存' : ''
@@ -304,11 +332,11 @@ watch(
       />
     </div>
 
-    <!-- 身份头区 -->
+    <!-- 身份头区（仅头像上移叠压封面底边，右侧按钮保持在封面下方避免压字） -->
     <header class="px-4 sm:px-6 pb-5">
-      <div class="flex flex-wrap items-end justify-between gap-3 -mt-9 sm:-mt-10">
+      <div class="flex flex-wrap items-start justify-between gap-3 pt-3">
         <!-- 头像与换头像触发 -->
-        <div class="relative shrink-0">
+        <div class="relative shrink-0 -mt-12 sm:-mt-14">
           <div class="rounded-[var(--radius-full)] bg-surface p-1 shadow-sm" :class="avatarFrameClass(showcase?.frame)">
             <AppAvatar
               size="lg"
@@ -407,7 +435,7 @@ watch(
             </AppButton>
           </template>
 
-          <CommunityHub :uid="uid" compact label="履历与留言" />
+          <CommunityHub :uid="uid" compact label="设计履历与留言" />
         </div>
       </div>
 
@@ -573,6 +601,40 @@ watch(
               {{ p.body || `图片作品 ${p.id}` }}
             </option>
           </select>
+        </label>
+
+        <label class="block space-y-1 text-[length:var(--text-xs)] text-ink-2">
+          <span>个人签名</span>
+          <input
+            v-model="decorateForm.signature"
+            type="text"
+            maxlength="80"
+            placeholder="展示在个人主页头部的签名..."
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-surface px-2.5 text-[length:var(--text-xs)] text-ink-1"
+          />
+        </label>
+
+        <label class="block space-y-1 text-[length:var(--text-xs)] text-ink-2">
+          <span>头像框样式</span>
+          <select
+            v-model="decorateForm.frame"
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-surface px-2.5 text-[length:var(--text-xs)] text-ink-1"
+          >
+            <option v-for="fr in frames" :key="fr || 'default'" :value="fr">
+              {{ fr || '默认边框' }}
+            </option>
+          </select>
+        </label>
+
+        <label class="block space-y-1 text-[length:var(--text-xs)] text-ink-2 sm:col-span-2">
+          <span>封面背景图 HTTPS 地址</span>
+          <input
+            v-model="decorateForm.background"
+            type="url"
+            maxlength="400"
+            placeholder="可选，粘贴可信图床 HTTPS 链接作为顶部封面背景"
+            class="h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-surface px-2.5 text-[length:var(--text-xs)] text-ink-1"
+          />
         </label>
 
         <label class="block space-y-1 text-[length:var(--text-xs)] text-ink-2">

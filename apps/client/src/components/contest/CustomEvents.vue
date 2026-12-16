@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import {ref,reactive} from 'vue';
+import {onMounted,ref,reactive} from 'vue';
 import JudgePicker from './JudgePicker.vue';
 import ArchiveImport from './ArchiveImport.vue';
+const props=defineProps<{expanded?:boolean}>();
 const importer=ref<InstanceType<typeof ArchiveImport>>();
 const editing=ref(false);
 const endAt=(days:number)=>new Date(Date.now()+28800000+days*86400000).toISOString().slice(0,10)+'T20:00';
@@ -62,10 +63,14 @@ function create(){
   if(!Number.isFinite(deadline)||deadline<=Date.now()||deadline>=Date.now()+366*86400000){message.value='请设置未来 365 天内的截止时间';return}
   void run('create',{...form,event:null,deadline});
 }
+onMounted(()=>{if(props.expanded&&!data.value)void run()});
 </script>
 <template>
-<details class="tools" @toggle="($event.target as HTMLDetailsElement).open && !data && run()">
-  <summary>自定义设计赛 · 参赛与发起比赛</summary>
+<component :is="expanded ? 'section' : 'details'" class="tools" @toggle="!expanded && ($event.target as HTMLDetailsElement).open && !data && run()">
+  <div v-if="expanded" class="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <strong class="text-[length:var(--text-md)] text-ink-1">自定义设计赛 · 参赛与发起比赛</strong>
+  </div>
+  <summary v-else>自定义设计赛 · 参赛与发起比赛</summary>
   <p>公开单人赛 · 本场评委以外的登录用户均可投稿 · 每人一稿 · 截止后匿名阅卷</p>
   <ArchiveImport ref="importer" />
   <article v-for="r in data?.requests" :key="r.id">
@@ -185,7 +190,7 @@ function create(){
       <p v-for="(r,j) in entry.reviews" :key="j">评委 {{j+1}} · {{r.points}} 分 · {{r.comment||'无评语'}}</p>
     </article>
   </article>
-</details>
+</component>
 </template>
 <style scoped>
 .tools{padding:var(--space-3);border:1px solid var(--hairline);border-radius:var(--radius-md);background:var(--surface);color:var(--ink-1);font-size:var(--text-sm);overflow-wrap:anywhere}

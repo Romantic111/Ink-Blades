@@ -206,7 +206,7 @@ defineExpose({ openComposer });
       </form>
 
       <div class="flex shrink-0 items-center gap-[var(--space-1)]">
-        <CommunityHub compact label="设计工坊" />
+        <CommunityHub compact highlight label="设计社区" />
         <AppButton size="sm" data-testid="open-composer-btn" @click="openComposer">
           <PenSquare class="size-4" />
           <span>发帖</span>

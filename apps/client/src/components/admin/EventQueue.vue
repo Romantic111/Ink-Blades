@@ -15,7 +15,7 @@ async function load(id?:number,approve=false){
 <template>
 <button
   type="button"
-  class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:border-accent/50 hover:text-accent"
+  class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-accent/50 bg-accent-soft px-2.5 text-[length:var(--text-xs)] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
   @click="modal?.showModal();load()"
 >
   赛事审核

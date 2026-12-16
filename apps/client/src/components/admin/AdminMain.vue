@@ -545,7 +545,7 @@ onMounted(() => {
       </div>
       <div class="flex items-center gap-1.5">
         <EventQueue v-if="isOwner" />
-        <CommunityHub admin compact />
+        <CommunityHub admin compact highlight />
         <AppButton variant="ghost" size="sm" :loading="loading" @click="section === 'bot' ? botSettingsPanel?.load() : loadCurrentTab()">
           <RefreshCw class="size-4" />
           <span>刷新</span>

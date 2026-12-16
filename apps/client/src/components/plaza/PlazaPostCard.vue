@@ -40,6 +40,14 @@ const emit = defineEmits<{
   modDelete: [postId: number];
 }>();
 
+import {useTools} from '@/api/tools';
+import {z as hubSchema} from 'zod';
+const blockApi=useTools(hubSchema.object({ok:hubSchema.boolean()}));
+async function blockAuthor(uid:number){
+ if(!window.confirm('在广场和设计社区屏蔽这位作者？可在设计社区的名片中解除。'))return;
+ if(await blockApi.send({op:'hub',action:'block',target:uid}))store.posts=store.posts.filter(p=>p.uid!==uid);
+ else window.alert(blockApi.message.value);
+}
 const auth = useAuthStore();
 const store = usePlazaStore();
 const canModerate = computed(() => auth.user?.role === 'admin' || Boolean(auth.user?.isModerator));
@@ -182,6 +190,7 @@ async function handleDeletePost(): Promise<void> {
           <span>{{ post.following ? '已关注' : '关注' }}</span>
         </AppButton>
 
+        <button v-if="!post.mine" class="text-xs text-ink-3 px-1" @click.stop="blockAuthor(post.uid)">屏蔽</button>
         <template v-if="post.mine">
           <AppButton
             v-if="confirmDelete"

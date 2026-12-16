@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CommunityHub from '@/components/CommunityHub.vue';
 import { computed, onMounted, ref } from 'vue';
 import { Bell, BookOpen, Flame, Hash, PenSquare, RefreshCw, Search, Sparkles, X } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
@@ -166,6 +167,7 @@ defineExpose({ openComposer });
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
+    <CommunityHub />
     <!-- P5/P6 贴吧式顶部栏：频道标题 + 居中搜索框 + 右侧主操作「+ 发帖」 -->
     <div class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-2)] border-b border-line bg-surface px-[var(--space-2)]">
       <div class="flex min-w-0 items-center gap-[var(--space-1)]">

@@ -17,7 +17,7 @@ EOF
 
 case "${1:-help}" in
   help|-h|--help) usage; exit 0 ;;
-  update|users|groups|chat|reset-password) ;;
+  backup|backups|restore|rollback|update|users|groups|chat|reset-password) ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -26,6 +26,9 @@ if (( EUID != 0 )); then
   exit 1
 fi
 
+case "$1" in
+  backup|backups|restore|rollback) exec bash /opt/sjd-action/maintenance.sh "$@" ;;
+esac
 if [[ "$1" == update ]]; then
   if (( $# != 1 )); then usage >&2; exit 2; fi
   umask 077

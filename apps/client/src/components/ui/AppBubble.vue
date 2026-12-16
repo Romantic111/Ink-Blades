@@ -78,6 +78,7 @@ const parsedBody = computed<{
   quote: { id: number; sender: string; snippet: string } | null;
   textSegments: TextSegment[];
   plainText: string;
+  sticker?: string;
   attachments: AttachmentSegment[];
 }>(() => {
   const { quote, body: bodyWithoutQuote } = parseQuotePrefix(props.body);
@@ -109,9 +110,11 @@ const parsedBody = computed<{
     rawTextChunks.push(chunk);
   }
 
-  const cleanText = rawTextChunks.join('').trim();
+  const rawText=rawTextChunks.join('').trim();
+  const sticker=rawText.match(/【贴纸：(赞同|疑惑|惊喜|无语|加油)】$/)?.[1];
+  const cleanText = sticker?rawText.slice(0,-(sticker.length+5)).trim():rawText;
   const textSegments = cleanText ? splitTextMentions(cleanText) : [];
-  return { quote, textSegments, plainText: cleanText, attachments };
+  return { sticker, quote, textSegments, plainText: cleanText, attachments };
 });
 
 /** Graphite Query 长消息折叠判定（避免长武将卡或 FAQ 占据整屏） */
@@ -256,6 +259,10 @@ function handleCopy(): void {
             </button>
           </div>
 
+          <div v-if="parsedBody.sticker&&!recalled" class="my-1 self-start rounded-2xl bg-accent-soft px-4 py-3 text-center font-bold text-accent">
+            <span class="block text-4xl">{{({赞同:'👍',疑惑:'🧐',惊喜:'🤩',无语:'😶',加油:'💪'} as Record<string,string>)[parsedBody.sticker]}}</span>
+            {{parsedBody.sticker}}
+          </div>
           <!-- 独立图片与文件卡片（不套红色/气泡外框，直接清晰呈现） -->
           <template v-for="part in parsedBody.attachments" :key="`${part.kind}-${part.id}`">
             <div v-if="part.kind === 'image'" data-testid="chat-bubble-image">

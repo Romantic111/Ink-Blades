@@ -16,11 +16,12 @@ import {z} from 'zod';
 import {useTools} from '@/api/tools';
 const event=z.object({id:z.number(),title:z.string(),rules:z.string(),deadline:z.number(),entries:z.number(),max_score:z.number(),published:z.number()});
 const grade=z.object({points:z.number(),comment:z.string()});
-const schema=z.object({list:event.array(),event:event.optional(),admin:z.boolean(),judge:z.boolean(),open:z.boolean().optional(),mine:z.string().optional(),
-  entries:z.array(z.object({id:z.number(),body:z.string(),points:z.number().nullish(),comment:z.string().nullish(),nickname:z.string().optional(),
+const schema=z.object({board:z.object({eligible:z.number(),buckets:z.number().array()}).nullish(),config:z.any().optional(),list:event.array(),event:event.optional(),admin:z.boolean(),judge:z.boolean(),open:z.boolean().optional(),mine:z.string().optional(),
+  entries:z.array(z.object({id:z.number(),body:z.string(),uid:z.number().optional(),marks:z.number().array().optional(),group:z.string().optional(),total:z.number().optional(),points:z.number().nullish(),comment:z.string().nullish(),nickname:z.string().optional(),
     count:z.number().optional(),score:z.number().nullable().optional(),reviews:grade.array().optional()})).optional()});
 const data=ref<z.infer<typeof schema>>(),body=ref(''),publish=ref(false);
-const form=reactive({title:'',rules:'',end:endAt(7),max:10});
+const awards=reactive({label:'优秀设计师',top:1,xp:50}),judges=reactive<Record<number,string>>({}),advance=ref(1);
+const form=reactive({mode:'个人赛',dimensions:'',roster:'',previous:0,title:'',rules:'',end:endAt(7),max:10});
 const {send,busy,message}=useTools(schema);
 async function run(op='events',args:Record<string,unknown>={}){
   if(busy.value)return;
@@ -29,11 +30,23 @@ async function run(op='events',args:Record<string,unknown>={}){
   if(op==='grade'){
     for(const entry of result.entries??[]){
       const draft=data.value?.entries?.find(e=>e.id===entry.id);
-      if(draft&&entry.id!==args.entry){entry.points=draft.points;entry.comment=draft.comment}
+      if(draft&&entry.id!==args.entry){entry.marks=draft.marks;entry.points=draft.points;entry.comment=draft.comment}
     }
   }
-  data.value=result;publish.value=false;body.value=result.mine||'';
-  if(op==='create'){form.title='';form.rules='';form.end=endAt(7);editing.value=false}
+  data.value=result;publish.value=false;
+  for(const e of result.entries||[]){e.marks??=[];judges[e.id]=(result.config?.judges?.[e.id]||[]).join(',')}body.value=result.mine||'';
+  if(op==='create'){form.previous=0;form.roster='';form.title='';form.rules='';form.end=endAt(7);editing.value=false}
+}
+function clone(next=false){
+ const e=data.value?.event,c=data.value?.config;
+ if(!e||!c)return;
+ Object.assign(form,{title:e.title.slice(0,52)+(next?' · 下一轮':' · 副本'),rules:e.rules,max:e.max_score,end:endAt(7),mode:c.mode,dimensions:c.raw||'',roster:c.roster||'',previous:next?e.id:0});
+ if(next){
+   const scores=data.value?.entries||[];
+   const groups=[...new Set(scores.map(x=>x.group||'晋级'))];
+   form.roster=groups.map(g=>g+' '+scores.filter(x=>(x.group||'晋级')===g).slice(0,advance.value).map(x=>x.uid).join(' ')).join('\n');
+ }
+ editing.value=true;
 }
 function create(){
   const deadline=Date.parse(form.end+'+08:00');
@@ -45,7 +58,7 @@ function create(){
 <template>
 <details class="tools" @toggle="($event.target as HTMLDetailsElement).open && !data && run()">
   <summary>更多赛事 · 自定义设计赛</summary>
-  <p>个人赛 · 每人一稿 · 截止后匿名阅卷 · 按评委平均分排名</p>
+  <p>{{data?.config?.mode||"设计赛"}} · 每人或每队一稿 · 截止后匿名阅卷 · 按评委平均分排名</p>
   <ArchiveImport ref="importer" />
   <div v-if="data?.admin" class="line">
     <button class="primary" @click="editing=!editing">{{editing?'暂时收起':'＋ 创建赛事'}}</button>
@@ -54,6 +67,12 @@ function create(){
   <form v-if="data?.admin && editing" class="builder" @submit.prevent="create">
     <fieldset :disabled="busy">
       <strong>赛事设置</strong>
+      <div class="line"><label>赛制<select v-model="form.mode"><option v-for="m in ['个人赛','积分赛','淘汰赛','小组赛','团队赛']" :key="m">{{m}}</option></select></label>
+      <button v-if="form.previous" type="button" @click="form.previous=0">取消关联上轮</button></div>
+      <label>参赛名单 · {{form.mode==='团队赛'?'每行队名与成员 UID，首位队长投稿':'每行组名和 UID，个人赛留空不限'}}
+        <textarea v-model="form.roster" rows="2" placeholder="甲组 1001 1002" /></label>
+      <label>评分维度 · 每行填名称、满分、权重，总权重 100，留空直接评分
+        <textarea v-model="form.dimensions" rows="3" placeholder="创意 10 40&#10;平衡 10 60" /></label>
       <label>赛事名称<input v-model="form.title" required maxlength="60" placeholder="例如 · 冬日武将设计挑战" /></label>
       <div class="line">
         <span>规则模板</span>
@@ -89,6 +108,21 @@ function create(){
     <span v-if="data&&!data.event">暂无赛事</span><span role="status" class="text-accent">{{message}}</span>
   </div>
   <article v-if="data?.event">
+    <div v-if="data.admin" class="line">
+      <button @click="clone()">克隆赛事</button>
+      <span>投稿 {{data.event.entries}} · 已评 {{data.entries?.filter(e=>e.count).length}} · 均分 {{((data.entries||[]).reduce((sum,e)=>sum+(e.score||0),0)/(data.entries?.filter(e=>e.count).length||1)).toFixed(2)}}</span>
+      <details v-if="data.board"><summary>投稿率与分数分布</summary>
+        <p>{{data.board.eligible?'名单 '+data.board.eligible+' · 投稿率 '+(data.event.entries/data.board.eligible*100).toFixed(1)+'%':'开放投稿，无固定参赛人数'}}</p>
+        <p v-for="(n,i) in data.board.buckets" :key="i">{{['不足 60%','60% 至 80%','80% 至 90%','90% 及以上'][i]}} <progress :value="n" :max="data.event.entries||1"/> {{n}} 稿</p>
+      </details>
+      <template v-if="data.event.published">
+        <template v-if="data.config.mode!=='团队赛'"><label>每组晋级 <input type="number" v-model.number="advance" min="1" class="w-20"/></label><button @click="clone(true)">生成下一轮名单</button></template>
+        <details><summary>颁奖与经验</summary>
+          前 <input class="w-20" v-model.number="awards.top" type="number"/> 名（含同分）<input v-model="awards.label" placeholder="勋章称号"/>
+          经验 <input class="w-20" v-model.number="awards.xp" type="number"/><button :disabled="busy" @click="run('award',awards)">确认发奖 · 每人每赛限一次</button>
+        </details>
+      </template>
+    </div>
     <b>{{data.event.title}} · {{data.event.published?'已公示':data.open?'投稿中':'阅卷中'}}</b>
     <p>{{data.event.rules}}</p>
     <small>北京时间 {{new Date(data.event.deadline).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}} 截止 · 满分 {{data.event.max_score}}</small>
@@ -104,9 +138,12 @@ function create(){
     <article v-for="(entry,i) in data.entries" :key="entry.id">
       <b>{{data.event.published?'第 '+(i+1)+' 名':'稿件 '+entry.id}} {{entry.nickname}}</b>
       <span v-if="entry.count"> · {{entry.score}} 分（{{entry.count}} 评）</span>
+      <small v-if="entry.group"> · {{entry.group}}</small><small v-if="data.config.mode==='积分赛'"> · 累计 {{entry.total}}</small>
+      <div v-if="data.admin&&!data.event.published&&!entry.count" class="line"><input v-model="judges[entry.id]" placeholder="评委 UID，逗号分隔，空为全部"/><button :disabled="busy" @click="run('assign',{entry:entry.id,judges:judges[entry.id]})">指定评委</button></div>
       <p>{{entry.body}}</p>
-      <form v-if="data.judge&&!data.event.published" class="line" @submit.prevent="run('grade',{entry:entry.id,points:entry.points,comment:entry.comment||''})">
-        <input v-model.number="entry.points" type="number" min="0" step="0.01" :max="data.event.max_score" required placeholder="分数" />
+      <form v-if="data.judge&&!data.event.published" class="line" @submit.prevent="run('grade',{entry:entry.id,points:entry.points,marks:entry.marks,comment:entry.comment||''})">
+        <template v-if="entry.marks&&data.config.dimensions.length"><label v-for="(d,j) in data.config.dimensions" :key="d.name">{{d.name}}（{{d.weight}}%）<input v-model.number="entry.marks[Number(j)]" type="number" min="0" step="0.01" :max="d.max" required /> / {{d.max}}</label></template>
+        <input v-else v-model.number="entry.points" type="number" min="0" step="0.01" :max="data.event.max_score" required placeholder="分数" />
         <input v-model="entry.comment" maxlength="1200" placeholder="评语" /><button :disabled="busy">保存评分</button>
       </form>
       <p v-for="(r,j) in entry.reviews" :key="j">评委 {{j+1}} · {{r.points}} 分 · {{r.comment||'无评语'}}</p>

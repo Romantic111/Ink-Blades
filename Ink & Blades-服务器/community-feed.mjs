@@ -4,7 +4,7 @@ const first = (db, query, ...args) => sql(db, query, ...args).first();
 const rows = (db, query, ...args) => sql(db, query, ...args).all().results;
 const run = (db, query, ...args) => sql(db, query, ...args).run().meta;
 
-const visible = `(p.scope='blog' OR p.author=:viewer OR EXISTS(
+const visible = `NOT EXISTS(SELECT 1 FROM ib_item x JOIN platform_user v ON v.id=:viewer JOIN platform_user a ON a.id=p.author WHERE x.kind='block' AND x.owner=v.uid AND x.target=a.uid) AND (p.scope='blog' OR p.author=:viewer OR EXISTS(
   SELECT 1 FROM platform_friend f WHERE f.accepted=1
   AND f.low=min(p.author,:viewer) AND f.high=max(p.author,:viewer)))`;
 

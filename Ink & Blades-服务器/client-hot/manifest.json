@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.50",
+  "uiVersion": "1.0.51",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "9e55ce5e4ff638e2",
-  "notes": "设计赛模板与实时预览，已结算作品批量导入荣誉殿堂",
-  "publishedAt": 1797411570208
+  "hash": "ff5e0669a248df69",
+  "notes": "设计社区、草稿版本与评鉴、多赛制与发奖、个人履历、智能助手、运营中心",
+  "publishedAt": 1797412839637
 }

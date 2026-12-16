@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import site, { advanceCompletedMatches } from './site.mjs';
-import { backfillProfiles } from './platform.mjs';
+import { backfillProfiles, platformIdentity } from './platform.mjs';
 import { backfillGroupNumbers } from './group-chat.mjs';
 import { chatEnhancementsApi } from './chat-enhancements.mjs';
 import { plazaEnhancementsApi } from './plaza-enhancements.mjs';
@@ -19,7 +19,7 @@ mkdirSync(directory, { recursive: true });
 const connection = new DatabaseSync(join(directory, 'competition.sqlite'));
 connection.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
 connection.exec('CREATE TABLE IF NOT EXISTS migration (name TEXT PRIMARY KEY);');
-for (const name of ['0000_review.sql','0001_registration.sql','0002_game.sql','0003_map_version.sql','0004_matches.sql','0005_action_rules.sql','0006_switch_tasks.sql','0007_platform.sql','0008_profile.sql','0009_field_actions.sql','0010_complete_rules.sql','0011_teams_social.sql','0012_recruitment.sql','0013_community_feed.sql','0014_social_community.sql','0015_group_chat.sql','0016_columns.sql','0017_chat_inbox.sql','0018_group_profile_contacts.sql','0019_chat_enhancements.sql','0020_plaza_enhancements.sql','0021_chat_attachments.sql','0022_game_round_automation.sql','0023_first_task_revision.sql','0024_question_revision.sql','0025_platform_expansion.sql','0026_moderator_roles.sql','0027_password_recovery.sql','0028_season_jingqi_and_s2.sql','0029_archive_card_fields.sql','0030_archive_skills_json.sql','0031_archive_normalize_hp.sql','0032_archive_round_labels.sql','0033_archive_supplement_entries.sql','0034_archive_card_images_entries.sql','0035_submission_card_fields.sql','0036_round_extra_submission_fields.sql','0037_reopen_uid_9417_9145_edit.sql','0038_ai_bot_settings.sql','0039_submission_deadlines.sql','0040_plaza_featured_sections.sql','0041_community_tools.sql','0042_archive_source.sql']) {
+for (const name of ['0000_review.sql','0001_registration.sql','0002_game.sql','0003_map_version.sql','0004_matches.sql','0005_action_rules.sql','0006_switch_tasks.sql','0007_platform.sql','0008_profile.sql','0009_field_actions.sql','0010_complete_rules.sql','0011_teams_social.sql','0012_recruitment.sql','0013_community_feed.sql','0014_social_community.sql','0015_group_chat.sql','0016_columns.sql','0017_chat_inbox.sql','0018_group_profile_contacts.sql','0019_chat_enhancements.sql','0020_plaza_enhancements.sql','0021_chat_attachments.sql','0022_game_round_automation.sql','0023_first_task_revision.sql','0024_question_revision.sql','0025_platform_expansion.sql','0026_moderator_roles.sql','0027_password_recovery.sql','0028_season_jingqi_and_s2.sql','0029_archive_card_fields.sql','0030_archive_skills_json.sql','0031_archive_normalize_hp.sql','0032_archive_round_labels.sql','0033_archive_supplement_entries.sql','0034_archive_card_images_entries.sql','0035_submission_card_fields.sql','0036_round_extra_submission_fields.sql','0037_reopen_uid_9417_9145_edit.sql','0038_ai_bot_settings.sql','0039_submission_deadlines.sql','0040_plaza_featured_sections.sql','0041_community_tools.sql','0042_archive_source.sql','0043_hub.sql']) {
   const content = readFileSync(new URL(name, import.meta.url),'utf8');
   connection.exec('BEGIN IMMEDIATE');
   try {
@@ -247,6 +247,15 @@ const server=createServer(async(incoming,outgoing)=>{
       method,headers:incoming.headers,
       ...(['GET','HEAD'].includes(method)?{}:{body:Readable.toWeb(incoming),duplex:'half'}),
     });
+    const actor=url.pathname.startsWith('/api/')||url.pathname.startsWith('/review/api/')?await platformIdentity(request,environment):null;
+    if(actor){
+      const now=Date.now();
+      connection.prepare('INSERT OR REPLACE INTO ib_activity VALUES(?,?)').run(actor.uid,now);
+
+      if(actor.role!=='admin'&&connection.prepare("SELECT 1 FROM ib_item WHERE kind='policy' AND json_extract(extra,'$.maintenance')=1").get()&&!['/api/platform/session','/api/platform/logout','/api/platform/login'].includes(url.pathname)){
+        outgoing.writeHead(503,{'Content-Type':'application/json',...corsHeaders});outgoing.end(JSON.stringify({error:'平台维护中，请稍后再试'}));return;
+      }
+    }
     const modBlockRes = await checkModerationGuard(session, request, environment, url.pathname);
     const isExpansionRoute =
       url.pathname.startsWith('/api/account/') ||
@@ -284,6 +293,7 @@ const server=createServer(async(incoming,outgoing)=>{
               : url.pathname.startsWith('/api/moments/')
                 ? await momentsApi(session, request, environment, url)
                 : await site.fetch(request, environment);
+    if(actor&&method!=='GET')connection.prepare('INSERT INTO ib_access(uid,path,status,created) VALUES(?,?,?,?)').run(actor.uid,url.pathname.slice(0,140),response.status,Date.now());
     writeResponseHeaders(outgoing, response.headers, corsHeaders);
     outgoing.statusCode = response.status;
     if(response.body)Readable.fromWeb(response.body).pipe(outgoing);

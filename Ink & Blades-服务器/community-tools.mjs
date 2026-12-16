@@ -1,3 +1,4 @@
+import {hub} from './hub.mjs';
 import { callDeepSeek } from './ai-bot.mjs';
 
 const query=(db,q,...args)=>db.prepare(q).bind(...args);
@@ -108,7 +109,8 @@ function profile(db,user,b){
   const stats=one(db,`SELECT COUNT(*) works,ROUND(MAX(base),2) best FROM
    (SELECT SUM(s.base) base FROM assignment a JOIN score s ON s.code=a.code JOIN game_round g ON a.round=g.id
    WHERE a.player=? AND g.phase IN ('settled','finished') AND a.skill IS NOT NULL GROUP BY a.code HAVING MIN(s.decision='qualified')=1)`,target.token);
-  return {theme:s?.theme||'朱砂',motto:s?.motto||'',tags:s?.tags||'',badges:medals.filter(m=>JSON.parse(s?.medals||'[]').includes(m.id)),
+  const decoration=one(db,"SELECT title,body,extra FROM ib_item WHERE kind='profile' AND owner=?",b.uid);
+  return {signature:decoration?.title||'',background:decoration?.body||'',frame:JSON.parse(decoration?.extra||'{}').frame||'',theme:s?.theme||'朱砂',motto:s?.motto||'',tags:s?.tags||'',badges:JSON.parse(s?.medals||'[]').map(id=>medals.find(m=>m.id===id)).filter(Boolean),
     featured:one(db,"SELECT id,substr(body,1,1200) body FROM feed_post WHERE id=? AND author=? AND scope='blog'",s?.pinned??null,target.id),
     stats:{...stats,posts:one(db,"SELECT COUNT(*) n FROM feed_post WHERE author=? AND scope='blog'",target.id).n,
     fans:one(db,'SELECT COUNT(*) n FROM platform_follow WHERE followee=?',target.id).n,
@@ -122,28 +124,93 @@ function events(db,user,b){
     check(admin,'仅主办可创建',403);
     check(Number.isSafeInteger(b.deadline)&&b.deadline>now&&b.deadline<now+366*86400000&&Number.isInteger(b.max)&&b.max>0&&b.max<=1000,'截止时间或满分无效');
     const id=run(db,'INSERT INTO custom_event(title,rules,deadline,max_score) VALUES(?,?,?,?)',clean(b.title,60,true),clean(b.rules,3000,true),b.deadline,b.max).lastInsertRowid;
+    const mode=b.mode||'个人赛';
+    check(['个人赛','积分赛','淘汰赛','小组赛','团队赛'].includes(mode),'赛制无效');
+    const dimensions=clean(b.dimensions||'',600).split('\n').filter(Boolean).map(line=>{
+      const [name,max,weight]=line.trim().split(/\s+/);
+      check(name&&Number(max)>0&&Number(max)<=1000&&Number(weight)>0&&Number(weight)<=100,'维度格式为 名称 满分 权重');
+      return {name,max:Number(max),weight:Number(weight)};
+    });
+    check(!dimensions.length||Math.abs(dimensions.reduce((s,d)=>s+d.weight,0)-100)<0.001,'权重合计应为 100');
+    const roster=clean(b.roster||'',4000),groups={};
+    for(const line of roster.split('\n').filter(Boolean)){
+      const [name,...members]=line.trim().split(/[\s,，]+/);
+      check(name&&members.length&&!Object.hasOwn(groups,name)&&!['__proto__','constructor','prototype'].includes(name),'每行输入组名及 UID，组名不能重复');
+      const ids=members.map(Number);
+      for(const u of ids)check(Number.isSafeInteger(u)&&!Object.values(groups).flat().includes(u)&&one(db,'SELECT id FROM platform_user WHERE uid=?',u),'参赛 UID 不存在或重复');
+      check(new Set(ids).size===ids.length,'UID 重复');
+      groups[name]=ids;
+    }
+    check(!['小组赛','团队赛'].includes(mode)||roster,'请填写参赛名单');
+    const carry={};
+    if(b.previous){
+      const prev=one(db,'SELECT c.published,i.config FROM custom_event c JOIN ib_event i ON i.event=c.id WHERE c.id=?',b.previous);
+      check(prev?.published&&roster,'上轮须已公示并指定晋级名单');
+      const prior=JSON.parse(prev.config);
+      for(const r of all(db,'SELECT u.uid,ROUND(AVG(g.points),2) score FROM custom_entry e JOIN platform_user u ON u.id=e.author JOIN custom_grade g ON g.entry=e.id WHERE e.event=? GROUP BY e.id',b.previous))
+        carry[r.uid]=r.score+(prior.carry?.[r.uid]||0);
+      check(Object.values(groups).flat().every(u=>u in carry),'名单包含上轮未参赛用户');
+    }
+    run(db,'INSERT INTO ib_event VALUES(?,?)',id,JSON.stringify({mode,dimensions,groups,roster,raw:b.dimensions||'',carry:mode==='积分赛'?carry:{},previous:b.previous||null,judges:{}}));
     audit(db,user.nickname,'创建赛事',null,{编号:id,标题:b.title,满分:b.max,截止:b.deadline});
   }
   const list=all(db,'SELECT *, (SELECT COUNT(*) FROM custom_entry WHERE event=e.id) entries FROM custom_event e ORDER BY id DESC');
   const event=list.find(e=>e.id===b.event)??list[0];
   if(!event)return {list,admin,judge};
   const id=event.id;
+  const cfg=JSON.parse(one(db,'SELECT config FROM ib_event WHERE event=?',id)?.config||'{"mode":"个人赛","groups":{},"dimensions":[],"judges":{},"carry":{}}');
+  const groupOf=u=>Object.keys(cfg.groups).find(k=>cfg.groups[k].includes(u));
+  const assigned=e=>!cfg.judges[e]||cfg.judges[e].includes(user.uid);
+  if(b.op==='assign'){
+    check(b.event===id,'赛事不存在');
+    check(admin&&!event.published&&one(db,'SELECT 1 FROM custom_entry WHERE event=? AND id=?',id,b.entry),'不可分稿',403);
+    const judges=clean(b.judges||'',500).split(/[\s,，]+/).filter(Boolean).map(Number);
+    check(judges.every(j=>one(db,"SELECT 1 FROM platform_user u JOIN account a ON a.token=COALESCE(u.legacy_token,u.id) WHERE u.uid=? AND a.role='judge'",j)),'请填写有效评委 UID');
+    check(!one(db,'SELECT 1 FROM custom_grade WHERE entry=?',b.entry),'已有评分，不能更换评委');
+    if(judges.length)cfg.judges[b.entry]=[...new Set(judges)];else delete cfg.judges[b.entry];
+    run(db,'INSERT OR REPLACE INTO ib_event VALUES(?,?)',id,JSON.stringify(cfg));
+  }
   if(['enter','grade','release'].includes(b.op))check(b.event===id&&!event.published,'赛事已结束或不存在',409);
   if(b.op==='enter'){
+    const group=groupOf(user.uid);
+    check(!Object.keys(cfg.groups).length||group&&(cfg.mode!=='团队赛'||cfg.groups[group][0]===user.uid),'仅名单内选手或指定队长可投稿',403);
     check(!judge&&!admin&&now<event.deadline,'当前不可投稿',403);
     run(db,'INSERT INTO custom_entry(event,author,body) VALUES(?,?,?) ON CONFLICT(event,author) DO UPDATE SET body=excluded.body',id,user.id,clean(b.body,6000,true));
   }
   if(b.op==='grade'){
     check(judge&&now>=event.deadline,'尚未开放阅卷或无权限',403);
+    check(b.entry&&Number.isSafeInteger(b.entry)&&assigned(b.entry),'此稿未分配给你',403);
+    if(cfg.dimensions.length){
+      check(Array.isArray(b.marks)&&b.marks.length===cfg.dimensions.length&&cfg.dimensions.every((d,i)=>Number.isFinite(b.marks[i])&&b.marks[i]>=0&&b.marks[i]<=d.max),'请按各维度满分打分');
+      b.points=Number((cfg.dimensions.reduce((s,d,i)=>s+b.marks[i]/d.max*d.weight,0)*event.max_score/100).toFixed(2));
+      run(db,'INSERT OR REPLACE INTO ib_grade VALUES(?,?,?)',b.entry,user.id,JSON.stringify(b.marks));
+    }
     check(Number.isFinite(b.points)&&b.points>=0&&b.points<=event.max_score&&one(db,'SELECT 1 FROM custom_entry WHERE id=? AND event=? AND author<>?',b.entry,id,user.id),'评分或作品无效');
     run(db,'INSERT OR REPLACE INTO custom_grade VALUES(?,?,?,?)',b.entry,user.id,b.points,clean(b.comment,1200));
   }
-  const scores=all(db,`SELECT e.id,e.body,u.nickname,ROUND(AVG(g.points),2) score,COUNT(g.entry) count
+  const scores=all(db,`SELECT e.id,e.body,u.nickname,u.uid,ROUND(AVG(g.points),2) score,COUNT(g.entry) count
     FROM custom_entry e JOIN platform_user u ON u.id=e.author LEFT JOIN custom_grade g ON g.entry=e.id
     WHERE e.event=? GROUP BY e.id ORDER BY score DESC,e.id`,id);
+  for(const e of scores){
+    e.group=groupOf(e.uid)||'';
+    e.total=Number(((cfg.carry[e.uid]||0)+(e.score||0)).toFixed(2));
+    if(cfg.mode==='团队赛')e.nickname=cfg.groups[e.group].map(u=>one(db,'SELECT nickname FROM platform_user WHERE uid=?',u).nickname).join('、');
+  }
+  scores.sort((a,b)=>b.total-a.total);
+  if(b.op==='award'){
+    check(admin&&event.published&&b.event===id,'公示后可发奖',403);
+    check(Number.isInteger(b.top)&&b.top>0&&b.top<=scores.length&&Number.isInteger(b.xp)&&b.xp>=0&&b.xp<=1000,'请检查名次和经验');
+    const winners=scores.filter(e=>e.total>=scores[b.top-1].total);
+    for(const e of winners)for(const u of cfg.mode==='团队赛'?cfg.groups[e.group]:[e.uid]){
+      const winner=one(db,'SELECT id FROM platform_user WHERE uid=?',u);
+      const grant=run(db,"INSERT OR IGNORE INTO user_medal(user_id,code,label,tier,season_name,reason,granted_by,created_at) VALUES(?,?,?,'gold',?,?,?,?)",winner.id,'custom-'+id,clean(b.label,30,true),event.title,'赛事获奖',user.id,now);
+      if(grant.changes)run(db,'UPDATE platform_user SET xp=xp+? WHERE id=?',b.xp,winner.id);
+    }
+    audit(db,user.nickname,'赛事发奖',null,{id,名次:b.top,经验:b.xp});
+  }
   if(b.op==='release'){
     check(admin&&now>=event.deadline,'不能公布',403);
-    check(scores.length&&scores.every(s=>s.count),'仍有作品未评分或无人参赛');
+    check(scores.length&&scores.every(s=>s.count&&s.count>=(cfg.judges[s.id]?.length||1)),'仍有作品未评分或无人参赛');
     run(db,'UPDATE custom_event SET published=1 WHERE id=?',id);
     event.published=1;
     audit(db,user.nickname,'发布赛事成绩',null,{编号:id,作品:scores.length});
@@ -152,7 +219,12 @@ function events(db,user,b){
   const blind=judge&&now>=event.deadline&&!event.published;
   const entries=blind?all(db,'SELECT e.id,e.body,g.points,g.comment FROM custom_entry e LEFT JOIN custom_grade g ON e.id=g.entry AND g.judge=? WHERE e.event=? ORDER BY e.id',user.id,id)
     :event.published||admin?scores.map(e=>({...e,reviews:all(db,'SELECT points,comment FROM custom_grade WHERE entry=?',e.id)})):[];
-  return {list,event,admin,judge,entries,mine:mine?.body||'',open:now<event.deadline};
+  if(blind)for(const e of entries)e.marks=JSON.parse(one(db,'SELECT marks FROM ib_grade WHERE entry=? AND judge=?',e.id,user.id)?.marks||'[]');
+  const board=admin?{
+    eligible:Object.keys(cfg.groups).length?(cfg.mode==='团队赛'?Object.keys(cfg.groups).length:Object.values(cfg.groups).flat().length):0,
+    buckets:[0,0.6,0.8,0.9].map((low,i)=>scores.filter(e=>e.count&&e.score>=low*event.max_score&&e.score<[0.6,0.8,0.9,2][i]*event.max_score).length)
+  }:null;
+  return {list,event,admin,judge,board,config:admin?cfg:{mode:cfg.mode,dimensions:cfg.dimensions},entries:blind?entries.filter(e=>assigned(e.id)):entries,mine:mine?.body||'',open:now<event.deadline};
 }
 function manage(db,user,b){
   const round=one(db,'SELECT * FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1',b.match);
@@ -210,7 +282,7 @@ function manage(db,user,b){
 const generating=new Set();
 // 只处理开启后新结算的数据，失败后由主办手动重试，避免循环调用模型。
 export async function processReports(db){
-  if(!process.env.DEEPSEEK_API_KEY||generating.size)return;
+  if(!process.env.DEEPSEEK_API_KEY||generating.size||one(db,"SELECT 1 FROM ib_item WHERE kind='policy' AND (json_extract(extra,'$.noAI') OR json_extract(extra,'$.maintenance'))"))return;
   const h=one(db,`SELECT h.round FROM settlement_history h JOIN report_config c ON h.created>=c.enabled_since
     JOIN game_round g ON g.id=h.round WHERE h.report IS NULL AND g.phase IN ('settled','finished')
     AND NOT EXISTS(SELECT 1 FROM report_attempt a WHERE a.round=h.round)
@@ -255,9 +327,10 @@ function archiveDesigns(db,user,b){
 export async function toolbox(db,user,b){
   check(user,'请先登录',401);
   check(typeof b.op==='string','无效操作');
+  if(b.op==='hub')return hub(db,user,b);
   if(b.op==='archiveDesigns')return db.transaction(()=>archiveDesigns(db,user,b));
   if(['profile','decorate'].includes(b.op))return profile(db,user,b);
-  if(['events','create','enter','grade','release'].includes(b.op))return db.transaction(()=>events(db,user,b));
+  if(['events','create','enter','grade','release','award','assign'].includes(b.op))return db.transaction(()=>events(db,user,b));
   if(b.op==='watch'||b.op==='report'){
     const rounds=all(db,`SELECT g.id,g.match_id AS match,((g.id-1)%30)+1 stage,h.report,h.created FROM game_round g
       LEFT JOIN settlement_history h ON h.round=g.id WHERE g.phase IN ('settled','finished') ORDER BY h.created DESC,g.id DESC`);
@@ -275,7 +348,7 @@ export async function toolbox(db,user,b){
       try{
         const result=await callDeepSeek([{role:'system',content:'根据匿名赛况写一段150字内的中文赛事战报。只陈述数据中出现的移动、击倒、淘汰和净收益，编号用选手1等，不推测因果。'},
           {role:'user',content:JSON.stringify(players.map(({name,team,...rest},i)=>({编号:i+1,队号:teamNumbers.get(team),...rest})))}],
-          {apiKey,model:process.env.DEEPSEEK_MODEL||'deepseek-chat',baseUrl:process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com',maxTokens:450,temperature:0.3});
+          {usage:db,apiKey,model:process.env.DEEPSEEK_MODEL||'deepseek-chat',baseUrl:process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com',maxTokens:450,temperature:0.3});
         row.report=clean(result,2000,true);
         check(run(db,'UPDATE settlement_history SET report=? WHERE round=? AND created=? AND report IS NULL',row.report,id,row.created).changes,'轮次已变化',409);
         audit(db,user.nickname,'生成战报',id,{});

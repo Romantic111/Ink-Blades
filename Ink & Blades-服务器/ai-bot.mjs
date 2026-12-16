@@ -174,6 +174,11 @@ export async function callDeepSeek(messages, config) {
     throw new Error(`DeepSeek API HTTP ${response.status}`);
   }
   const data = await response.json();
+  if(config.usage){
+    const stmt=config.usage.prepare('INSERT INTO ib_calls(model,input,output,created) VALUES(?,?,?,?)');
+    const args=[config.model,data.usage?.prompt_tokens||0,data.usage?.completion_tokens||0,Date.now()];
+    if(stmt.bind)stmt.bind(...args).run();else stmt.run(...args);
+  }
   return data?.choices?.[0]?.message?.content ?? '';
 }
 
@@ -410,13 +415,16 @@ export function startDaqiaoBot(db, env = process.env) {
         }
         lastSaved = saved;
       }
+      const policy=JSON.parse(db.prepare("SELECT extra FROM ib_item WHERE kind='policy'").get()?.extra||'{}');
+      if(policy.noAI||policy.maintenance)return;
       const config = {
+        usage:db,
         apiKey,
         baseUrl: (env.DEEPSEEK_BASE_URL || DEFAULT_BASE_URL).trim(),
         model: (env.DEEPSEEK_MODEL || DEFAULT_MODEL).trim(),
-        systemPrompt: [DEFAULT_SYSTEM_PROMPT, env.DAQIAO_SYSTEM_PROMPT, settings.persona && '人设：' + settings.persona,
+        systemPrompt: [DEFAULT_SYSTEM_PROMPT, policy.knowledge && '资料参考：'+policy.knowledge,policy.stickers && '可选表情：'+policy.stickers, env.DAQIAO_SYSTEM_PROMPT, settings.persona && '人设：' + settings.persona,
           settings.style && '说话风格：' + settings.style,settings.examples && '语气示例，按场景借鉴，避免照抄：'+settings.examples,
-          '接话时不要重复自己最近说过的话。被要求评设计时先指出具体技能的时机或收益，再给一条改法。'].filter(Boolean).join('\n'),
+          '仅在公共聊天室情绪合适时，偶尔在句末追加一个贴纸，如【贴纸：赞同】、【贴纸：疑惑】、【贴纸：惊喜】、【贴纸：无语】、【贴纸：加油】。接话时不要重复自己最近说过的话。被要求评设计时先指出具体技能的时机或收益，再给一条改法。'].filter(Boolean).join('\n'),
         isCurrent: () => !stopped && storedSettings() === saved,
       };
       const resting=isResting(settings,now);

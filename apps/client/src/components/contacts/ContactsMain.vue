@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CommunityHub from '@/components/CommunityHub.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import {
   ArrowLeft,
@@ -297,7 +298,8 @@ onMounted(() => {
                 </section>
               </section>
 
-          <ProfileShowcase v-if="store.selectedProfile.uid" :key="store.selectedProfile.uid" :uid="store.selectedProfile.uid" />
+          <CommunityHub v-if="store.selectedProfile.uid" :key="store.selectedProfile.uid" :uid="store.selectedProfile.uid" />
+    <ProfileShowcase v-if="store.selectedProfile.uid" :key="store.selectedProfile.uid" :uid="store.selectedProfile.uid" />
           <ProfileArchiveWorks :works="store.selectedProfile.archiveWorks" />
 
           <section class="overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface divide-y divide-line shadow-sm">

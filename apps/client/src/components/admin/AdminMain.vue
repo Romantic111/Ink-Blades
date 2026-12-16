@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CommunityHub from '@/components/CommunityHub.vue';
 /**
  * 站内管理后台主面板：举报处理、帖子置顶加精删帖、用户禁言封禁授勋、全站公告与多届赛事档案维护
  */
@@ -547,6 +548,7 @@ onMounted(() => {
       </AppButton>
     </div>
 
+    <CommunityHub admin />
     <!-- 移动端分区条 -->
     <div class="flex md:hidden shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-[var(--space-2)] py-2">
       <button

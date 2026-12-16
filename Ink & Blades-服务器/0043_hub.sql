@@ -1,0 +1,11 @@
+CREATE TABLE ib_item(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, owner INTEGER NOT NULL, target INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL, body TEXT NOT NULL, extra TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+CREATE INDEX ib_kind ON ib_item(kind,target,owner);
+CREATE UNIQUE INDEX ib_unique ON ib_item(kind,owner,target) WHERE kind IN ('vote','review','block','save','profile','grant','weekly','policy','prize','bot','config','friend','read','roster','bookmark');
+CREATE TABLE ib_activity(uid INTEGER PRIMARY KEY, seen INTEGER NOT NULL);
+CREATE TABLE ib_calls(id INTEGER PRIMARY KEY, model TEXT, input INTEGER, output INTEGER, created INTEGER);
+CREATE TABLE ib_access(id INTEGER PRIMARY KEY,uid INTEGER,path TEXT,status INTEGER,created INTEGER);
+CREATE TABLE ib_event(event INTEGER PRIMARY KEY REFERENCES custom_event(id),config TEXT NOT NULL);
+CREATE TABLE ib_grade(entry INTEGER,judge TEXT,marks TEXT,PRIMARY KEY(entry,judge));
+CREATE INDEX ib_recent ON ib_item(updated DESC);
+CREATE INDEX ib_access_time ON ib_access(created);
+CREATE INDEX ib_calls_time ON ib_calls(created);

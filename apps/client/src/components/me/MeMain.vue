@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CommunityHub from '@/components/CommunityHub.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   Award,
@@ -454,7 +455,8 @@ onMounted(() => {
             </div>
           </section>
 
-          <ProfileShowcase v-if="auth.user?.uid" :key="auth.user.uid" :uid="auth.user.uid" edit />
+          <CommunityHub v-if="auth.user?.uid" :uid="auth.user.uid" />
+    <ProfileShowcase v-if="auth.user?.uid" :key="auth.user.uid" :uid="auth.user.uid" edit />
           <ProfileArchiveWorks :works="profile?.archiveWorks ?? []" />
 
           <!-- 荣誉勋章摘要卡 -->

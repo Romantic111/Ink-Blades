@@ -119,63 +119,109 @@ function profile(db,user,b){
 }
 
 function events(db,user,b){
-  const admin=user.role==='admin',judge=user.role==='judge',now=Date.now();
+  const owner=user.role==='admin',now=Date.now();
+  const requests=()=>all(db,`SELECT r.id,r.spec,r.state,r.reason,r.created,u.nickname,u.uid FROM event_request r JOIN platform_user u ON u.id=r.owner WHERE ${b.op==='queue'||b.op==='decide'?"r.state='pending'":"r.owner=? AND r.state<>'approved'"} ORDER BY r.created DESC`,...(['queue','decide'].includes(b.op)?[]:[user.id])).map(r=>({...r,spec:JSON.parse(r.spec)}));
+  if(b.op==='queue'||b.op==='decide'){
+    check(owner,'仅版主可审核',403);
+    if(b.op==='decide'){
+      const row=one(db,"SELECT * FROM event_request WHERE id=? AND state='pending'",b.request);
+      check(row,'该申请已处理，请刷新',409);
+      const spec=JSON.parse(row.spec);
+      check(typeof b.approve==='boolean','请选择审核结果');
+      let eventId=null;
+      if(b.approve){
+        check(spec.deadline>now,'投稿截止时间已过，请退回修改');
+        eventId=run(db,'INSERT INTO custom_event(title,rules,deadline,max_score) VALUES(?,?,?,?)',spec.title,spec.rules,spec.deadline,spec.max).lastInsertRowid;
+        run(db,'INSERT INTO ib_event VALUES(?,?)',eventId,JSON.stringify(spec.cfg));
+      }
+      run(db,'UPDATE event_request SET state=?,reason=?,event=? WHERE id=?',b.approve?'approved':'rejected',b.approve?'':clean(b.reason,300,true),eventId,b.request);
+      audit(db,user.nickname,b.approve?'批准设计赛':'退回设计赛',null,{申请:b.request,赛事:eventId});
+    }
+    return {requests:requests()};
+  }
+  if(b.op==='findJudges'){
+    // 仅提供站内昵称与公开 UID。
+    const term=clean(b.term,40,true);
+    return {people:all(db,'SELECT uid,nickname FROM platform_user WHERE uid IS NOT NULL AND (uid=? OR instr(lower(nickname),lower(?))>0) ORDER BY uid=? DESC,uid LIMIT 10',term,term,term)};
+  }
+  function panelIds(ids){
+    check(Array.isArray(ids)&&ids.length<=100&&ids.every(j=>Number.isSafeInteger(j)&&one(db,'SELECT 1 FROM platform_user WHERE uid=?',j)),'请重新选择评委');
+    return [...new Set(ids)];
+  }
   if(b.op==='create'){
-    check(admin,'仅主办可创建',403);
+    check(one(db,"SELECT COUNT(*) n FROM event_request WHERE owner=? AND state='pending'",user.id).n<5,'已有 5 个待审申请，请等待审核');
     check(Number.isSafeInteger(b.deadline)&&b.deadline>now&&b.deadline<now+366*86400000&&Number.isInteger(b.max)&&b.max>0&&b.max<=1000,'截止时间或满分无效');
-    const id=run(db,'INSERT INTO custom_event(title,rules,deadline,max_score) VALUES(?,?,?,?)',clean(b.title,60,true),clean(b.rules,3000,true),b.deadline,b.max).lastInsertRowid;
-    const mode=b.mode||'个人赛';
-    check(['个人赛','积分赛','淘汰赛','小组赛','团队赛'].includes(mode),'赛制无效');
+    check(['general','single'].includes(b.format),'请选择投稿格式');
+    check((!b.mode||b.mode==='个人赛')&&!b.roster?.trim?.()&&!b.previous,'快捷创建仅支持公开单人赛，请刷新客户端');
     const dimensions=clean(b.dimensions||'',600).split('\n').filter(Boolean).map(line=>{
       const [name,max,weight]=line.trim().split(/\s+/);
       check(name&&Number(max)>0&&Number(max)<=1000&&Number(weight)>0&&Number(weight)<=100,'维度格式为 名称 满分 权重');
       return {name,max:Number(max),weight:Number(weight)};
     });
     check(!dimensions.length||Math.abs(dimensions.reduce((s,d)=>s+d.weight,0)-100)<0.001,'权重合计应为 100');
-    const roster=clean(b.roster||'',4000),groups={};
-    for(const line of roster.split('\n').filter(Boolean)){
-      const [name,...members]=line.trim().split(/[\s,，]+/);
-      check(name&&members.length&&!Object.hasOwn(groups,name)&&!['__proto__','constructor','prototype'].includes(name),'每行输入组名及 UID，组名不能重复');
-      const ids=members.map(Number);
-      for(const u of ids)check(Number.isSafeInteger(u)&&!Object.values(groups).flat().includes(u)&&one(db,'SELECT id FROM platform_user WHERE uid=?',u),'参赛 UID 不存在或重复');
-      check(new Set(ids).size===ids.length,'UID 重复');
-      groups[name]=ids;
-    }
-    check(!['小组赛','团队赛'].includes(mode)||roster,'请填写参赛名单');
-    const carry={};
-    if(b.previous){
-      const prev=one(db,'SELECT c.published,i.config FROM custom_event c JOIN ib_event i ON i.event=c.id WHERE c.id=?',b.previous);
-      check(prev?.published&&roster,'上轮须已公示并指定晋级名单');
-      const prior=JSON.parse(prev.config);
-      for(const r of all(db,'SELECT u.uid,ROUND(AVG(g.points),2) score FROM custom_entry e JOIN platform_user u ON u.id=e.author JOIN custom_grade g ON g.entry=e.id WHERE e.event=? GROUP BY e.id',b.previous))
-        carry[r.uid]=r.score+(prior.carry?.[r.uid]||0);
-      check(Object.values(groups).flat().every(u=>u in carry),'名单包含上轮未参赛用户');
-    }
-    run(db,'INSERT INTO ib_event VALUES(?,?)',id,JSON.stringify({mode,dimensions,groups,roster,raw:b.dimensions||'',carry:mode==='积分赛'?carry:{},previous:b.previous||null,judges:{}}));
-    audit(db,user.nickname,'创建赛事',null,{编号:id,标题:b.title,满分:b.max,截止:b.deadline});
+    const cfg={format:b.format,panel:panelIds(b.panel??[]),mode:'个人赛',dimensions,groups:{},raw:b.dimensions||'',carry:{},judges:{}};
+    const spec=JSON.stringify({title:clean(b.title,60,true),rules:clean(b.rules,3000,true),deadline:b.deadline,max:b.max,cfg});
+    if(b.retry)check(run(db,"UPDATE event_request SET spec=?,created=?,state='pending',reason='' WHERE id=? AND owner=? AND state='rejected'",spec,now,b.retry,user.id).changes,'申请已更新，请刷新',409);
+    else run(db,'INSERT INTO event_request(owner,spec,created) VALUES(?,?,?)',user.id,spec,now);
+    audit(db,user.nickname,'提交赛事申请',null,{标题:b.title});
   }
   const list=all(db,'SELECT *, (SELECT COUNT(*) FROM custom_entry WHERE event=e.id) entries FROM custom_event e ORDER BY id DESC');
   const event=list.find(e=>e.id===b.event)??list[0];
-  if(!event)return {list,admin,judge};
+  if(!event){
+    check(['events','create'].includes(b.op),'赛事不存在',404);
+    return {list,owner,requests:requests(),admin:false,judge:false};
+  }
   const id=event.id;
+  check(['create','events'].includes(b.op)||b.event===id,'该比赛尚未开放或不存在',409);
+  const admin=owner||!!one(db,'SELECT 1 FROM event_request WHERE owner=? AND event=?',user.id,id);
   const cfg=JSON.parse(one(db,'SELECT config FROM ib_event WHERE event=?',id)?.config||'{"mode":"个人赛","groups":{},"dimensions":[],"judges":{},"carry":{}}');
+  if(b.op==='setPanel'){
+    check(admin&&b.event===id&&!event.published,'仅主办可修改未公示赛事的评委',403);
+    const panel=panelIds(b.panel);
+    const authors=all(db,'SELECT u.uid FROM custom_entry e JOIN platform_user u ON u.id=e.author WHERE e.event=?',id);
+    check(!authors.some(a=>panel.includes(a.uid)),'已投稿的用户不能担任本场评委',409);
+    const graded=all(db,'SELECT DISTINCT u.uid FROM custom_grade g JOIN custom_entry e ON g.entry=e.id JOIN platform_user u ON u.id=g.judge WHERE e.event=?',id);
+    check(graded.every(a=>panel.includes(a.uid)),'已有打分记录的评委不能移除',409);
+    check(Object.values(cfg.judges).flat().every(j=>panel.includes(j)),'请先取消该评委的指定分稿',409);
+    audit(db,user.nickname,'调整本场评委',null,{赛事:id,原评委:cfg.panel??'原评委池',新评委:panel});
+    cfg.panel=panel;
+    run(db,'INSERT OR REPLACE INTO ib_event VALUES(?,?)',id,JSON.stringify(cfg));
+  }
+  // 旧比赛在首次单独设置前保留原有阅卷权限。
+  const panel=cfg.panel??all(db,"SELECT u.uid FROM platform_user u JOIN account a ON a.token=COALESCE(u.legacy_token,u.id) WHERE a.role='judge'").map(r=>r.uid);
+  const judge=panel.includes(user.uid);
   const groupOf=u=>Object.keys(cfg.groups).find(k=>cfg.groups[k].includes(u));
   const assigned=e=>!cfg.judges[e]||cfg.judges[e].includes(user.uid);
   if(b.op==='assign'){
     check(b.event===id,'赛事不存在');
     check(admin&&!event.published&&one(db,'SELECT 1 FROM custom_entry WHERE event=? AND id=?',id,b.entry),'不可分稿',403);
     const judges=clean(b.judges||'',500).split(/[\s,，]+/).filter(Boolean).map(Number);
-    check(judges.every(j=>one(db,"SELECT 1 FROM platform_user u JOIN account a ON a.token=COALESCE(u.legacy_token,u.id) WHERE u.uid=? AND a.role='judge'",j)),'请填写有效评委 UID');
+    const author=one(db,'SELECT u.uid FROM custom_entry e JOIN platform_user u ON u.id=e.author WHERE e.id=?',b.entry);
+    check(!judges.includes(author.uid),'评委不能评自己的投稿');
+    check(judges.every(j=>panel.includes(j)),'只能分配给本场评委');
     check(!one(db,'SELECT 1 FROM custom_grade WHERE entry=?',b.entry),'已有评分，不能更换评委');
     if(judges.length)cfg.judges[b.entry]=[...new Set(judges)];else delete cfg.judges[b.entry];
     run(db,'INSERT OR REPLACE INTO ib_event VALUES(?,?)',id,JSON.stringify(cfg));
   }
   if(['enter','grade','release'].includes(b.op))check(b.event===id&&!event.published,'赛事已结束或不存在',409);
+  // 保留旧赛事已公布的组队规则，快捷新建赛事无参赛限制。
+  const group=groupOf(user.uid);
+  const canEnter=now<event.deadline&&!event.published&&!judge&&(!Object.keys(cfg.groups).length||Boolean(group&&(cfg.mode!=='团队赛'||cfg.groups[group][0]===user.uid)));
   if(b.op==='enter'){
-    const group=groupOf(user.uid);
-    check(!Object.keys(cfg.groups).length||group&&(cfg.mode!=='团队赛'||cfg.groups[group][0]===user.uid),'仅名单内选手或指定队长可投稿',403);
-    check(!judge&&!admin&&now<event.deadline,'当前不可投稿',403);
-    run(db,'INSERT INTO custom_entry(event,author,body) VALUES(?,?,?) ON CONFLICT(event,author) DO UPDATE SET body=excluded.body',id,user.id,clean(b.body,6000,true));
+    check(!judge,'本场评委不能投稿',403);
+    check(canEnter&&now<event.deadline,'当前不可投稿',403);
+    let design,body;
+    if(cfg.format){
+      const d=b.design,single=cfg.format==='single';
+      check(Array.isArray(d?.skills)&&d.skills.length>=1&&d.skills.length<=(single?1:12),'请检查技能数量');
+      design={name:single?'':clean(d.name,60,true),hp:single?'':clean(d.hp,16,true),title:single?'':clean(d.title||'',40),
+        skills:d.skills.map(x=>clean(x,1500,true)),idea:clean(d.idea||'',2000),faq:clean(d.faq||'',2000)};
+      body=[design.name&&'武将名：'+design.name,design.hp&&'血量：'+design.hp,design.title&&'称号：'+design.title,
+        ...design.skills.map((skill,i)=>(single?'技能':'技能 '+(i+1))+'：'+skill),design.idea&&'设计思路：'+design.idea,design.faq&&'FAQ：'+design.faq].filter(Boolean).join('\n');
+      check(body.length<=8000,'稿件总长度请控制在 8000 字以内');
+    }else body=clean(b.body,6000,true);
+    const entry=one(db,'INSERT INTO custom_entry(event,author,body) VALUES(?,?,?) ON CONFLICT(event,author) DO UPDATE SET body=excluded.body RETURNING id',id,user.id,body);
+    if(design)run(db,'INSERT OR REPLACE INTO entry_design VALUES(?,?)',entry.id,JSON.stringify(design));
   }
   if(b.op==='grade'){
     check(judge&&now>=event.deadline,'尚未开放阅卷或无权限',403);
@@ -198,7 +244,7 @@ function events(db,user,b){
   }
   scores.sort((a,b)=>b.total-a.total);
   if(b.op==='award'){
-    check(admin&&event.published&&b.event===id,'公示后可发奖',403);
+    check(owner&&event.published&&b.event===id,'公示后可发奖',403);
     check(Number.isInteger(b.top)&&b.top>0&&b.top<=scores.length&&Number.isInteger(b.xp)&&b.xp>=0&&b.xp<=1000,'请检查名次和经验');
     const winners=scores.filter(e=>e.total>=scores[b.top-1].total);
     for(const e of winners)for(const u of cfg.mode==='团队赛'?cfg.groups[e.group]:[e.uid]){
@@ -215,16 +261,17 @@ function events(db,user,b){
     event.published=1;
     audit(db,user.nickname,'发布赛事成绩',null,{编号:id,作品:scores.length});
   }
-  const mine=one(db,'SELECT body FROM custom_entry WHERE author=? AND event=?',user.id,id);
+  const mine=one(db,'SELECT body,design FROM custom_entry LEFT JOIN entry_design ON entry=custom_entry.id WHERE author=? AND event=?',user.id,id);
   const blind=judge&&now>=event.deadline&&!event.published;
-  const entries=blind?all(db,'SELECT e.id,e.body,g.points,g.comment FROM custom_entry e LEFT JOIN custom_grade g ON e.id=g.entry AND g.judge=? WHERE e.event=? ORDER BY e.id',user.id,id)
+  const entries=blind?all(db,'SELECT e.id,e.body,g.points,g.comment FROM custom_entry e LEFT JOIN custom_grade g ON e.id=g.entry AND g.judge=? WHERE e.event=? AND e.author<>? ORDER BY e.id',user.id,id,user.id)
+    :admin&&!event.published&&(!owner||judge)?scores.map(e=>({id:e.id,count:e.count,score:e.score,body:now<event.deadline?'截止后可查看匿名稿件':e.body}))
     :event.published||admin?scores.map(e=>({...e,reviews:all(db,'SELECT points,comment FROM custom_grade WHERE entry=?',e.id)})):[];
   if(blind)for(const e of entries)e.marks=JSON.parse(one(db,'SELECT marks FROM ib_grade WHERE entry=? AND judge=?',e.id,user.id)?.marks||'[]');
   const board=admin?{
     eligible:Object.keys(cfg.groups).length?(cfg.mode==='团队赛'?Object.keys(cfg.groups).length:Object.values(cfg.groups).flat().length):0,
     buckets:[0,0.6,0.8,0.9].map((low,i)=>scores.filter(e=>e.count&&e.score>=low*event.max_score&&e.score<[0.6,0.8,0.9,2][i]*event.max_score).length)
   }:null;
-  return {list,event,admin,judge,board,config:admin?cfg:{mode:cfg.mode,dimensions:cfg.dimensions},entries:blind?entries.filter(e=>assigned(e.id)):entries,mine:mine?.body||'',open:now<event.deadline};
+  return {list,event,owner,requests:requests(),admin,judge,panel:admin?panel.map(j=>one(db,'SELECT uid,nickname FROM platform_user WHERE uid=?',j)).filter(Boolean):undefined,canEnter,board,config:admin?cfg:{format:cfg.format,mode:cfg.mode,dimensions:cfg.dimensions},entries:blind?entries.filter(e=>assigned(e.id)):entries,design:mine?.design?JSON.parse(mine.design):undefined,mine:mine?.body||'',open:now<event.deadline};
 }
 function manage(db,user,b){
   const round=one(db,'SELECT * FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1',b.match);
@@ -311,12 +358,18 @@ function archiveDesigns(db,user,b){
       LEFT JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=a.player JOIN score s ON s.code=a.code
       WHERE a.code=? AND a.confirmed=1 AND g.phase IN ('settled','finished') AND TRIM(a.skill)<>'' GROUP BY a.code`,key);
     if(!item)continue;
+    const design=key.startsWith('custom:')?JSON.parse(one(db,'SELECT design FROM entry_design WHERE entry=?',Number(key.slice(7)))?.design||'null'):null;
+    if(design){
+      item.name=design.name||design.skills[0].split(/[：:\n]/)[0].slice(0,60);
+      item.hp=design.hp;item.title=design.title;
+      item.skillsJson=JSON.stringify(design.skills.map(desc=>({name:'',desc})));
+    }
     const name=item.name||item.skill.trim().split(/\r?\n/)[0].replace(/^武将名[：:]\s*/,'').slice(0,60)||'未命名作品';
     const exists=one(db,'SELECT id FROM contest_archive_entry WHERE source_key=?',key);
     if(b.save&&!exists){
       run(db,`INSERT INTO contest_archive_entry(season_id,rank_label,award_title,author_name,author_uid,work_title,title,hp,faction,summary,skills_json,score,created_at,source_key)
         VALUES(?,'',?,?,?,?,?,?,'群',?,?,?,?,?)`,season.id,item.label,item.author,item.uid,name,item.title||'',item.hp||'',item.skill,
-        item.skill.length>3000||item.skill.split('\n').some(line=>line.length>1500)?'[]':'',String(item.score),Date.now(),key);
+        item.skillsJson||(item.skill.length>3000||item.skill.split('\n').some(line=>line.length>1500)?'[]':''),String(item.score),Date.now(),key);
       added++;
     }
     rows.push({key,name,author:item.author,score:item.score,exists:!!exists||!!b.save});
@@ -330,7 +383,7 @@ export async function toolbox(db,user,b){
   if(b.op==='hub')return hub(db,user,b);
   if(b.op==='archiveDesigns')return db.transaction(()=>archiveDesigns(db,user,b));
   if(['profile','decorate'].includes(b.op))return profile(db,user,b);
-  if(['events','create','enter','grade','release','award','assign'].includes(b.op))return db.transaction(()=>events(db,user,b));
+  if(['events','create','enter','grade','release','award','assign','setPanel','findJudges','queue','decide'].includes(b.op))return db.transaction(()=>events(db,user,b));
   if(b.op==='watch'||b.op==='report'){
     const rounds=all(db,`SELECT g.id,g.match_id AS match,((g.id-1)%30)+1 stage,h.report,h.created FROM game_round g
       LEFT JOIN settlement_history h ON h.round=g.id WHERE g.phase IN ('settled','finished') ORDER BY h.created DESC,g.id DESC`);

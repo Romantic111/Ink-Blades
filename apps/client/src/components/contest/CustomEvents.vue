@@ -1,27 +1,31 @@
 <script setup lang="ts">
 import {ref,reactive} from 'vue';
+import JudgePicker from './JudgePicker.vue';
 import ArchiveImport from './ArchiveImport.vue';
 const importer=ref<InstanceType<typeof ArchiveImport>>();
 const editing=ref(false);
 const endAt=(days:number)=>new Date(Date.now()+28800000+days*86400000).toISOString().slice(0,10)+'T20:00';
 const presets=[
-  {name:'武将设计',text:'赛题：设计一名三国人物，体现其生平事迹。\n投稿：首行写武将名，另起行写势力、体力、技能与设计思路，请勿署名。\n评分：契合度 40%、平衡性 30%、创意 30%。'},
-  {name:'单技能挑战',text:'赛题：仅用一个技能表现角色特色。\n投稿：首行写角色名，另起行写技能与说明，请勿署名。\n评分：创意 40%、可玩性 40%、表述 20%。'}
+  {name:'武将设计',text:'赛题：设计一名三国人物，体现其生平事迹。\n投稿：填写武将名、血量和技能，可附称号、设计思路与 FAQ，请勿署名。\n评分：契合度 40%、平衡性 30%、创意 30%。'},
+  {name:'单技能挑战',text:'赛题：仅用一个技能表现角色特色。\n投稿：填写一个技能，可附设计思路与 FAQ，请勿署名。\n评分：创意 40%、可玩性 40%、表述 20%。'}
 ];
 function fill(text:string,max?:number){
   if(form.rules.trim()&&form.rules!==text&&!window.confirm('替换已填写的赛题和规则？'))return;
-  form.rules=text;if(max)form.max=max;
+  form.rules=text;if(max)form.max=max;return true;
 }
 import {z} from 'zod';
 import {useTools} from '@/api/tools';
 const event=z.object({id:z.number(),title:z.string(),rules:z.string(),deadline:z.number(),entries:z.number(),max_score:z.number(),published:z.number()});
 const grade=z.object({points:z.number(),comment:z.string()});
-const schema=z.object({board:z.object({eligible:z.number(),buckets:z.number().array()}).nullish(),config:z.any().optional(),list:event.array(),event:event.optional(),admin:z.boolean(),judge:z.boolean(),open:z.boolean().optional(),mine:z.string().optional(),
+const schema=z.object({owner:z.boolean(),requests:z.array(z.any()),panel:z.array(z.object({uid:z.number(),nickname:z.string()})).optional(),design:z.object({name:z.string(),title:z.string(),hp:z.string(),skills:z.string().array(),idea:z.string(),faq:z.string()}).optional(),board:z.object({eligible:z.number(),buckets:z.number().array()}).nullish(),config:z.any().optional(),list:event.array(),event:event.optional(),admin:z.boolean(),judge:z.boolean(),canEnter:z.boolean().optional(),open:z.boolean().optional(),mine:z.string().optional(),
   entries:z.array(z.object({id:z.number(),body:z.string(),uid:z.number().optional(),marks:z.number().array().optional(),group:z.string().optional(),total:z.number().optional(),points:z.number().nullish(),comment:z.string().nullish(),nickname:z.string().optional(),
     count:z.number().optional(),score:z.number().nullable().optional(),reviews:grade.array().optional()})).optional()});
 const data=ref<z.infer<typeof schema>>(),body=ref(''),publish=ref(false);
-const awards=reactive({label:'优秀设计师',top:1,xp:50}),judges=reactive<Record<number,string>>({}),advance=ref(1);
-const form=reactive({mode:'个人赛',dimensions:'',roster:'',previous:0,title:'',rules:'',end:endAt(7),max:10});
+const awards=reactive({label:'优秀设计师',top:1,xp:50}),judges=reactive<Record<number,string>>({});
+const panel=ref<number[]>([]);
+const blank=()=>({name:'',hp:'',title:'',skills:[''],idea:'',faq:''});
+const design=ref(blank());
+const form=reactive({format:'general',retry:0,panel:[] as number[],dimensions:'',title:'',rules:'',end:endAt(7),max:10});
 const {send,busy,message}=useTools(schema);
 async function run(op='events',args:Record<string,unknown>={}){
   if(busy.value)return;
@@ -33,19 +37,23 @@ async function run(op='events',args:Record<string,unknown>={}){
       if(draft&&entry.id!==args.entry){entry.marks=draft.marks;entry.points=draft.points;entry.comment=draft.comment}
     }
   }
+  if(data.value?.event?.id!==result.event?.id||op==='enter'){
+    design.value=result.design||blank();body.value=result.mine||'';
+  }
+  panel.value=(result.panel||[]).map(p=>p.uid);
   data.value=result;publish.value=false;
-  for(const e of result.entries||[]){e.marks??=[];judges[e.id]=(result.config?.judges?.[e.id]||[]).join(',')}body.value=result.mine||'';
-  if(op==='create'){form.previous=0;form.roster='';form.title='';form.rules='';form.end=endAt(7);editing.value=false}
+  for(const e of result.entries||[]){e.marks??=[];judges[e.id]=(result.config?.judges?.[e.id]||[]).join(',')}
+  if(op==='create'){message.value='已提交，等待版主审核';form.retry=0;form.panel=[];form.title='';form.rules='';form.end=endAt(7);editing.value=false}
 }
-function clone(next=false){
+function retry(r:any){
+ const s=r.spec;
+ Object.assign(form,{title:s.title,rules:s.rules,format:s.cfg.format,panel:[...s.cfg.panel],dimensions:s.cfg.raw,max:s.max,retry:r.id,end:new Date(s.deadline+28800000).toISOString().slice(0,16)});
+ editing.value=true;
+}
+function clone(){
  const e=data.value?.event,c=data.value?.config;
  if(!e||!c)return;
- Object.assign(form,{title:e.title.slice(0,52)+(next?' · 下一轮':' · 副本'),rules:e.rules,max:e.max_score,end:endAt(7),mode:c.mode,dimensions:c.raw||'',roster:c.roster||'',previous:next?e.id:0});
- if(next){
-   const scores=data.value?.entries||[];
-   const groups=[...new Set(scores.map(x=>x.group||'晋级'))];
-   form.roster=groups.map(g=>g+' '+scores.filter(x=>(x.group||'晋级')===g).slice(0,advance.value).map(x=>x.uid).join(' ')).join('\n');
- }
+ Object.assign(form,{format:c.format||'general',retry:0,panel:[],title:e.title.slice(0,52)+' · 副本',rules:e.rules,max:e.max_score,end:endAt(7),dimensions:c.raw||''});
  editing.value=true;
 }
 function create(){
@@ -57,31 +65,37 @@ function create(){
 </script>
 <template>
 <details class="tools" @toggle="($event.target as HTMLDetailsElement).open && !data && run()">
-  <summary>更多赛事 · 自定义设计赛</summary>
-  <p>{{data?.config?.mode||"设计赛"}} · 每人或每队一稿 · 截止后匿名阅卷 · 按评委平均分排名</p>
+  <summary>自定义设计赛 · 参赛与发起比赛</summary>
+  <p>公开单人赛 · 本场评委以外的登录用户均可投稿 · 每人一稿 · 截止后匿名阅卷</p>
   <ArchiveImport ref="importer" />
-  <div v-if="data?.admin" class="line">
+  <article v-for="r in data?.requests" :key="r.id">
+    <b>{{r.spec.title}} · {{r.state==='pending'?'待审核':'已退回'}}</b>
+    <p v-if="r.reason">{{r.reason}}</p>
+    <button v-if="r.state==='rejected'" @click="retry(r)">修改并重提</button>
+  </article>
+  <div v-if="data" class="line">
     <button class="primary" @click="editing=!editing">{{editing?'暂时收起':'＋ 创建赛事'}}</button>
-    <button v-if="data.event?.published && data.entries?.length" @click="importer?.open(data.entries.map(e=>'custom:'+e.id))">导入荣誉殿堂</button>
+    <button v-if="data.owner && data.event?.published && data.entries?.length" @click="importer?.open(data.entries.map(e=>'custom:'+e.id))">导入荣誉殿堂</button>
   </div>
-  <form v-if="data?.admin && editing" class="builder" @submit.prevent="create">
+  <form v-if="data && editing" class="builder" @submit.prevent="create">
     <fieldset :disabled="busy">
-      <strong>赛事设置</strong>
-      <div class="line"><label>赛制<select v-model="form.mode"><option v-for="m in ['个人赛','积分赛','淘汰赛','小组赛','团队赛']" :key="m">{{m}}</option></select></label>
-      <button v-if="form.previous" type="button" @click="form.previous=0">取消关联上轮</button></div>
-      <label>参赛名单 · {{form.mode==='团队赛'?'每行队名与成员 UID，首位队长投稿':'每行组名和 UID，个人赛留空不限'}}
-        <textarea v-model="form.roster" rows="2" placeholder="甲组 1001 1002" /></label>
-      <label>评分维度 · 每行填名称、满分、权重，总权重 100，留空直接评分
-        <textarea v-model="form.dimensions" rows="3" placeholder="创意 10 40&#10;平衡 10 60" /></label>
+      <strong>{{form.retry?'修改申请':'申请公开单人赛'}}</strong>
+      <div class="line"><button v-for="f in ['general','single']" :key="f" type="button" :class="{active:form.format===f}" @click="form.format=f">{{f==='general'?'完整武将':'单技能'}}</button></div>
       <label>赛事名称<input v-model="form.title" required maxlength="60" placeholder="例如 · 冬日武将设计挑战" /></label>
       <div class="line">
         <span>规则模板</span>
-        <button v-for="t in presets" :key="t.name" type="button" @click="fill(t.text)">{{t.name}}</button>
+        <button v-for="t in presets" :key="t.name" type="button" @click="fill(t.text)&&(form.format=t.name==='单技能挑战'?'single':'general')">{{t.name}}</button>
         <button v-if="data.event" type="button" @click="fill(data.event.rules,data.event.max_score)">沿用当前赛事规则</button>
       </div>
       <label>赛题与评审规则 · {{form.rules.length}} / 3000
         <textarea v-model="form.rules" required maxlength="3000" rows="5" placeholder="选择上方模板，或直接填写题目、投稿格式和评分标准" />
       </label>
+      <JudgePicker v-model="form.panel" />
+      <details :open="!!form.dimensions">
+        <summary>自定义评分维度（选填，默认直接打分）</summary>
+        <label>每行填写名称、满分和权重，权重合计 100
+          <textarea v-model="form.dimensions" rows="3" placeholder="创意 10 40&#10;平衡 10 60" /></label>
+      </details>
       <div class="line">
         <label>投稿截止 · 北京时间<input v-model="form.end" type="datetime-local" required /></label>
         <label>满分<input v-model.number="form.max" type="number" min="1" max="1000" required /></label>
@@ -95,9 +109,9 @@ function create(){
       <h3 class="text-lg font-bold mt-3">{{form.title||'未命名赛事'}}</h3>
       <p>{{form.rules||'赛题与评审规则将在这里显示。'}}</p>
       <small>北京时间 {{form.end.replace('T',' ')}} 截止 · 满分 {{form.max}}</small>
-      <p>发布后立即开放投稿，每人一稿，截止前可修改。截止后匿名阅卷，主办公布成绩。</p>
+      <p>审核通过后，本场评委以外的登录用户均可投稿，每人一稿，截止前可修改。截止后匿名阅卷，主办公布成绩。</p>
       <p v-if="message" role="status">{{message}}</p>
-      <button class="primary" :disabled="busy">{{busy?'发布中…':'发布并开放投稿'}}</button>
+      <button class="primary" :disabled="busy">{{busy?'提交中…':'提交版主审核'}}</button>
     </aside>
   </form>
   <div class="line">
@@ -109,28 +123,50 @@ function create(){
   </div>
   <article v-if="data?.event">
     <div v-if="data.admin" class="line">
-      <button @click="clone()">克隆赛事</button>
+      <button @click="clone()">复制为公开单人赛</button>
       <span>投稿 {{data.event.entries}} · 已评 {{data.entries?.filter(e=>e.count).length}} · 均分 {{((data.entries||[]).reduce((sum,e)=>sum+(e.score||0),0)/(data.entries?.filter(e=>e.count).length||1)).toFixed(2)}}</span>
       <details v-if="data.board"><summary>投稿率与分数分布</summary>
         <p>{{data.board.eligible?'名单 '+data.board.eligible+' · 投稿率 '+(data.event.entries/data.board.eligible*100).toFixed(1)+'%':'开放投稿，无固定参赛人数'}}</p>
         <p v-for="(n,i) in data.board.buckets" :key="i">{{['不足 60%','60% 至 80%','80% 至 90%','90% 及以上'][i]}} <progress :value="n" :max="data.event.entries||1"/> {{n}} 稿</p>
       </details>
-      <template v-if="data.event.published">
-        <template v-if="data.config.mode!=='团队赛'"><label>每组晋级 <input type="number" v-model.number="advance" min="1" class="w-20"/></label><button @click="clone(true)">生成下一轮名单</button></template>
+      <template v-if="data.owner && data.event.published">
         <details><summary>颁奖与经验</summary>
           前 <input class="w-20" v-model.number="awards.top" type="number"/> 名（含同分）<input v-model="awards.label" placeholder="勋章称号"/>
           经验 <input class="w-20" v-model.number="awards.xp" type="number"/><button :disabled="busy" @click="run('award',awards)">确认发奖 · 每人每赛限一次</button>
         </details>
       </template>
     </div>
-    <b>{{data.event.title}} · {{data.event.published?'已公示':data.open?'投稿中':'阅卷中'}}</b>
+    <details v-if="data.admin&&!data.event.published" :key="data.event.id">
+      <summary>设置本场评委（{{data.panel?.length||0}} 人）</summary>
+      <JudgePicker v-model="panel" :names="data.panel"/>
+      <button :disabled="busy" @click="run('setPanel',{panel})">保存本场评委</button>
+    </details>
+    <p v-if="data.judge&&data.open">你是本场评委，不能投稿。截止后在这里匿名阅卷。</p>
+    <b>{{data.event.title}} · {{data.config.format==='single'?'单技能':data.config.format==='general'?'完整武将':'文字投稿'}} · {{data.event.published?'已公示':data.open?'投稿中':'阅卷中'}}</b>
     <p>{{data.event.rules}}</p>
     <small>北京时间 {{new Date(data.event.deadline).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}} 截止 · 满分 {{data.event.max_score}}</small>
-    <form v-if="data.open&&!data.judge&&!data.admin" @submit.prevent="run('enter',{body})">
-      <textarea v-model.trim="body" required maxlength="6000" rows="6" placeholder="在此填写作品，请勿署名" />
+    <form v-if="data.open && data.canEnter !== false" class="submission" @submit.prevent="run('enter',data.config.format?{design}:{body})">
+      <fieldset v-if="data.config.format" :disabled="busy">
+        <div v-if="data.config.format==='general'" class="line">
+          <label>武将名<input required maxlength="60" v-model="design.name"/></label>
+          <label>血量<input required maxlength="16" v-model="design.hp" placeholder="如 4 或 3/4"/></label>
+          <label>称号（选填）<input maxlength="40" v-model="design.title"/></label>
+        </div>
+        <div v-for="(_,i) in design.skills" :key="i">
+          <div class="line"><b>技能{{data.config.format==='single'?'':'一二三四五六七八九'[i]||i+1}}</b>
+            <button type="button" v-if="design.skills.length>1" @click="design.skills.splice(i,1)">移除</button></div>
+          <textarea required v-model="design.skills[i]" rows="4" maxlength="1500" placeholder="【技能名】技能描述"/>
+        </div>
+        <button type="button" v-if="data.config.format==='general'&&design.skills.length<12" @click="design.skills.push('')">＋ 添加技能</button>
+        <label>设计思路（选填）<textarea rows="3" maxlength="2000" v-model="design.idea"/></label>
+        <label>FAQ（选填）<textarea rows="3" maxlength="2000" v-model="design.faq"/></label>
+        <small>请勿署名，含字段名称合计不超过 8000 字。</small>
+      </fieldset>
+      <textarea v-else v-model.trim="body" required maxlength="6000" rows="6" placeholder="在此填写作品，请勿署名" />
       <button :disabled="busy">{{data.mine?'更新投稿':'提交作品'}}</button>
     </form>
     <p v-else-if="data.mine&&!data.event.published">我的投稿 · {{data.mine}}</p>
+    <p v-if="data.admin&&!data.event.published&&!data.panel?.length">尚未设置评委，请在「设置本场评委」中添加。</p>
     <div v-if="data.admin&&!data.open&&!data.event.published" class="line">
       <button :disabled="busy" @click="publish=true">公布成绩</button>
       <template v-if="publish"><span>将公开作品、作者及匿名评语，并停止评分。</span><button :disabled="busy" @click="run('release')">确认公布</button><button @click="publish=false">取消</button></template>
@@ -141,7 +177,7 @@ function create(){
       <small v-if="entry.group"> · {{entry.group}}</small><small v-if="data.config.mode==='积分赛'"> · 累计 {{entry.total}}</small>
       <div v-if="data.admin&&!data.event.published&&!entry.count" class="line"><input v-model="judges[entry.id]" placeholder="评委 UID，逗号分隔，空为全部"/><button :disabled="busy" @click="run('assign',{entry:entry.id,judges:judges[entry.id]})">指定评委</button></div>
       <p>{{entry.body}}</p>
-      <form v-if="data.judge&&!data.event.published" class="line" @submit.prevent="run('grade',{entry:entry.id,points:entry.points,marks:entry.marks,comment:entry.comment||''})">
+      <form v-if="data.judge&&!data.open&&!data.event.published" class="line" @submit.prevent="run('grade',{entry:entry.id,points:entry.points,marks:entry.marks,comment:entry.comment||''})">
         <template v-if="entry.marks&&data.config.dimensions.length"><label v-for="(d,j) in data.config.dimensions" :key="d.name">{{d.name}}（{{d.weight}}%）<input v-model.number="entry.marks[Number(j)]" type="number" min="0" step="0.01" :max="d.max" required /> / {{d.max}}</label></template>
         <input v-else v-model.number="entry.points" type="number" min="0" step="0.01" :max="data.event.max_score" required placeholder="分数" />
         <input v-model="entry.comment" maxlength="1200" placeholder="评语" /><button :disabled="busy">保存评分</button>
@@ -164,6 +200,8 @@ function create(){
 .tools article{padding:12px 0;border-top:1px solid var(--hairline)}
 .tools p{white-space:pre-wrap;margin:8px 0}
 .tools progress{accent-color:var(--accent);max-width:100%}
+.submission label{display:grid;gap:6px;margin:12px 0;min-width:0;flex:1 1 150px}
+.submission fieldset{min-width:0}
 .tools .primary{background:var(--accent);color:var(--accent-ink,var(--canvas));font-weight:700}
 .builder{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;margin:16px 0}
 .builder fieldset{min-width:0}

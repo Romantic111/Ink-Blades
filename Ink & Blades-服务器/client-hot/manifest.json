@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.51",
+  "uiVersion": "1.0.52",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "ff5e0669a248df69",
-  "notes": "设计社区、草稿版本与评鉴、多赛制与发奖、个人履历、智能助手、运营中心",
-  "publishedAt": 1797412839637
+  "hash": "a7ac60ddc3654f27",
+  "notes": "公开单人设计赛申请与版主审核、独立评委、武将和单技能投稿",
+  "publishedAt": 1797418539951
 }

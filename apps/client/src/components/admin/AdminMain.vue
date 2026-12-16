@@ -543,13 +543,16 @@ onMounted(() => {
         </h2>
         <AppBadge :variant="isOwner ? 'accent' : 'neutral'" :label="isOwner ? '版主权限' : '管理员权限'" />
       </div>
-      <AppButton variant="ghost" size="sm" :loading="loading" @click="section === 'bot' ? botSettingsPanel?.load() : loadCurrentTab()">
-        <RefreshCw class="size-4" />
-        <span>刷新</span>
-      </AppButton>
+      <div class="flex items-center gap-1.5">
+        <EventQueue v-if="isOwner" />
+        <CommunityHub admin compact />
+        <AppButton variant="ghost" size="sm" :loading="loading" @click="section === 'bot' ? botSettingsPanel?.load() : loadCurrentTab()">
+          <RefreshCw class="size-4" />
+          <span>刷新</span>
+        </AppButton>
+      </div>
     </div>
 
-    <div class="flex shrink-0 flex-wrap"><EventQueue v-if="isOwner" /><CommunityHub admin /></div>
     <!-- 移动端分区条 -->
     <div class="flex md:hidden shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-[var(--space-2)] py-2">
       <button

@@ -1,13 +1,8 @@
 <script setup lang="ts">
-import { Plus, RefreshCw, Search, User, Users } from 'lucide-vue-next';
+import { Search, User, Users } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
-import AppButton from '@/components/ui/AppButton.vue';
 import { useMomentsStore } from '@/stores/moments';
-
-defineEmits<{
-  openComposer: [];
-}>();
 
 const store = useMomentsStore();
 
@@ -18,7 +13,7 @@ function handleSearch(): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <div class="flex items-center gap-[var(--space-1)] border-b border-line p-[var(--space-2)]">
+    <div class="flex h-14 shrink-0 items-center border-b border-line px-[var(--space-2)]">
       <form class="relative flex-1" @submit.prevent="handleSearch">
         <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
         <input
@@ -29,23 +24,6 @@ function handleSearch(): void {
           @search="handleSearch"
         />
       </form>
-      <AppButton
-        size="sm"
-        aria-label="发朋友圈"
-        title="发朋友圈"
-        @click="$emit('openComposer')"
-      >
-        <Plus class="size-4" />
-      </AppButton>
-      <AppButton
-        variant="ghost"
-        size="sm"
-        aria-label="刷新朋友圈"
-        :loading="store.loading"
-        @click="store.loadTimeline(); store.loadSummary()"
-      >
-        <RefreshCw class="size-4" />
-      </AppButton>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-2)]">

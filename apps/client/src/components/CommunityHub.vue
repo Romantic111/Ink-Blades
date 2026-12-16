@@ -5,7 +5,7 @@ const auth=useAuthStore();
 import {apiRequest} from '@/adapters/http';
 import {z} from 'zod';
 import {BookOpen,X} from 'lucide-vue-next';
-const props=defineProps<{uid?:number;admin?:boolean}>();
+const props=defineProps<{uid?:number;admin?:boolean;compact?:boolean;label?:string}>();
 const modal=ref<HTMLDialogElement>(),busy=ref(false),msg=ref(''),tab=ref('设计库');
 type Row={id:number;kind:string;owner:number;target:number;title:string;body:string;nickname:string;extra:Record<string,any>;updated:number};
 const data=ref<Record<string,any>>({cards:[],rights:{}}),ops=ref<Record<string,any>>({}),cards=computed<Row[]>(()=>data.value.cards);
@@ -86,10 +86,19 @@ const dims=['创意','强度','契合度','可玩性'];
 const price=computed(()=>{const [a,b]=String(settings.price||'').split(',').map(Number);return (ops.value.calls||[]).reduce((s:number,r:any)=>s+(r.ip*a+r.op*b)/1000000,0)});
 </script>
 <template>
-<button class="inline-flex px-3 py-2 shrink-0 items-center gap-1 text-sm text-accent" @click="open"><BookOpen class="size-4"/>{{admin?'运营中心':uid?'设计履历与留言':'设计社区'}}</button>
+<button
+  type="button"
+  :class="compact
+    ? 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:border-accent/50 hover:text-accent'
+    : 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-3 text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:border-accent/50 hover:text-accent'"
+  @click="open"
+>
+  <BookOpen class="size-3.5 text-accent" />
+  <span>{{ label || (admin ? '运营中心' : uid ? '履历与留言' : '设计工坊') }}</span>
+</button>
 <Teleport to="body">
-<dialog ref="modal" class="hub" @cancel="busy && $event.preventDefault()">
-<header><b>{{data.profile?.nickname||'Ink & Blades'}} · {{tab}}</b><button aria-label="关闭" :disabled="busy" @click="modal?.close()"><X class="size-4"/></button></header>
+<dialog ref="modal" class="hub" aria-labelledby="hub-dialog-title" :closedby="busy ? 'none' : 'any'" @cancel="busy && $event.preventDefault()">
+<header><h2 id="hub-dialog-title" class="m-0 text-[length:var(--text-md)] font-bold">{{data.profile?.nickname||'Ink & Blades'}} · {{tab}}</h2><button type="button" aria-label="关闭" :disabled="busy" @click="modal?.close()"><X class="size-4"/></button></header>
 <nav><button v-for="k in tabs" :key="k" :class="{chosen:tab===k}" @click="tab=k;selected=undefined;msg='';search=''">{{k}}</button></nav>
 <div role="status">{{busy?'处理中…':msg}}</div>
 <fieldset :disabled="busy">

@@ -167,8 +167,7 @@ defineExpose({ openComposer });
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <CommunityHub />
-    <!-- P5/P6 贴吧式顶部栏：频道标题 + 居中搜索框 + 右侧主操作「+ 发帖」 -->
+    <!-- 贴吧式顶部栏：频道标题 + 居中搜索框 + 右侧主操作 -->
     <div class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-2)] border-b border-line bg-surface px-[var(--space-2)]">
       <div class="flex min-w-0 items-center gap-[var(--space-1)]">
         <h2 class="m-0 truncate text-[length:var(--text-md)] font-semibold text-ink-1">
@@ -207,6 +206,7 @@ defineExpose({ openComposer });
       </form>
 
       <div class="flex shrink-0 items-center gap-[var(--space-1)]">
+        <CommunityHub compact label="设计工坊" />
         <AppButton size="sm" data-testid="open-composer-btn" @click="openComposer">
           <PenSquare class="size-4" />
           <span>发帖</span>

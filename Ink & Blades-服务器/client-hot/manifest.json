@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.52",
+  "uiVersion": "1.0.53",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "a7ac60ddc3654f27",
-  "notes": "公开单人设计赛申请与版主审核、独立评委、武将和单技能投稿",
-  "publishedAt": 1797418539951
+  "hash": "8fcad0e7b46105bb",
+  "notes": "精简全站重复入口，去框化重构个人与好友主页并统一界面风格",
+  "publishedAt": 1797419889916
 }

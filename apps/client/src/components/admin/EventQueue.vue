@@ -13,9 +13,15 @@ async function load(id?:number,approve=false){
 }
 </script>
 <template>
-<button class="text-sm px-3 py-2 text-accent" @click="modal?.showModal();load()">赛事审核</button>
-<dialog ref="modal" class="m-auto w-[min(94vw,680px)] max-h-[85dvh] overflow-y-auto rounded-xl bg-surface text-ink-1 p-5">
-<div class="flex justify-between items-center"><b>赛事审核 · {{rows.length}}</b><button @click="load()">刷新</button><button @click="modal?.close()">关闭</button></div>
+<button
+  type="button"
+  class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 text-[length:var(--text-xs)] font-medium text-ink-1 transition-colors hover:border-accent/50 hover:text-accent"
+  @click="modal?.showModal();load()"
+>
+  赛事审核
+</button>
+<dialog ref="modal" aria-labelledby="event-queue-title" closedby="any" class="m-auto w-[min(94vw,680px)] max-h-[85dvh] overflow-y-auto rounded-[var(--radius-md)] border border-hairline bg-surface p-5 text-ink-1 shadow-lg">
+<div class="flex justify-between items-center"><h2 id="event-queue-title" class="m-0 text-[length:var(--text-md)] font-bold">赛事审核 · {{rows.length}}</h2><div class="flex items-center gap-2"><button type="button" class="cursor-pointer rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 py-1 text-[length:var(--text-xs)] hover:border-accent" @click="load()">刷新</button><button type="button" class="cursor-pointer rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 py-1 text-[length:var(--text-xs)] hover:border-accent" @click="modal?.close()">关闭</button></div></div>
 <p class="py-3 text-accent" role="status">{{busy?'加载中…':message||(!rows.length?'暂无待审赛事':'')}}</p>
 <article v-for="r in rows" :key="r.id" class="border-t border-line py-4 break-all space-y-2">
 <b>{{r.spec.title}} · {{r.spec.cfg.format==='single'?'单技能':'完整武将'}}</b>

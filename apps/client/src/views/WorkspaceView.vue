@@ -9,7 +9,6 @@ import {
   Download,
   ExternalLink,
   History,
-  LogOut,
   Megaphone,
   Pin,
   Plus,
@@ -562,44 +561,14 @@ onUnmounted(() => {
 
 <template>
   <div class="flex h-full flex-col bg-canvas text-ink-1">
-    <!-- 顶部应用栏（展示当前登录用户头像、昵称、UID 与主题切换） -->
+    <!-- 顶部应用栏（克制精简：品牌标识 + 搜索/通知/管理/主题/头像入口） -->
     <header class="shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
-      <div class="flex h-13 sm:h-14 items-center justify-between gap-[var(--space-1)] px-[var(--space-2)]">
-        <div class="flex min-w-0 flex-1 items-center gap-[var(--space-1)] sm:gap-[var(--space-2)] overflow-hidden">
-          <div class="flex shrink-0 items-center gap-[var(--space-1)]">
-            <AppBrandLogo size="sm" />
-            <span class="hidden sm:inline font-bold text-[length:var(--text-md)] tracking-tight">
-              Ink &amp; Blades
-            </span>
-          </div>
-          <button
-            v-if="auth.user"
-            type="button"
-            class="flex min-w-0 max-w-full cursor-pointer items-center gap-[var(--space-1)] overflow-hidden rounded-[var(--radius-sm)] bg-well px-[var(--space-1)] py-[var(--space-half)] text-left transition-colors hover:bg-canvas"
-            aria-label="进入个人中心"
-            @click="switchTab('me')"
-          >
-            <AppAvatar
-              size="sm"
-              :src="userAvatarSrc"
-              :has-image="auth.user.hasAvatar"
-              :name="auth.user.nickname"
-            />
-            <span class="min-w-0 truncate font-semibold text-[length:var(--text-sm)] text-ink-1">
-              {{ auth.user.nickname }}
-            </span>
-            <AppBadge
-              v-if="auth.user.role === 'admin' || auth.user.isModerator"
-              variant="accent"
-              :label="auth.user.role === 'admin' ? '版主' : '管理员'"
-              class="hidden sm:inline-flex"
-              data-testid="top-role-badge"
-            />
-            <AppBadge variant="accent" :label="'Lv' + auth.user.level" class="hidden sm:inline-flex" />
-            <span class="hidden md:inline shrink-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
-              #{{ auth.user.uid }}
-            </span>
-          </button>
+      <div class="flex h-13 sm:h-14 items-center justify-between gap-[var(--space-2)] px-[var(--space-2)] sm:px-[var(--space-3)]">
+        <div class="flex min-w-0 items-center gap-[var(--space-1)]">
+          <AppBrandLogo size="sm" />
+          <span class="font-bold text-[length:var(--text-md)] tracking-tight text-ink-1">
+            Ink &amp; Blades
+          </span>
         </div>
 
         <div class="flex shrink-0 items-center gap-[var(--space-1)]">
@@ -618,7 +587,7 @@ onUnmounted(() => {
 
           <button
             type="button"
-            class="relative inline-flex size-10 sm:h-8 sm:w-auto cursor-pointer items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas sm:px-2 text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle"
+            class="relative inline-flex size-10 sm:h-8 sm:w-auto cursor-pointer items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas sm:px-2.5 text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle"
             title="互动通知中心"
             aria-label="互动通知中心"
             data-testid="top-notifications-btn"
@@ -669,10 +638,21 @@ onUnmounted(() => {
           >
             <PixelToggle :options="pixelThemeOptions" />
           </div>
-          <AppButton variant="secondary" size="sm" class="hidden md:inline-flex" @click="handleLogout">
-            <LogOut class="size-4" aria-hidden="true" />
-            <span class="hidden sm:inline">退出</span>
-          </AppButton>
+          <button
+            v-if="auth.user"
+            type="button"
+            class="hidden md:inline-flex cursor-pointer items-center rounded-[var(--radius-full)] p-0.5 transition-opacity hover:opacity-85"
+            :title="`${auth.user.nickname} · 进入个人主页`"
+            aria-label="进入个人主页"
+            @click="switchTab('me')"
+          >
+            <AppAvatar
+              size="sm"
+              :src="userAvatarSrc"
+              :has-image="auth.user.hasAvatar"
+              :name="auth.user.nickname"
+            />
+          </button>
         </div>
       </div>
     </header>
@@ -750,7 +730,7 @@ onUnmounted(() => {
       <section
         class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-surface"
         :class="[
-          activeTab === 'settings' || activeTab === 'admin' ? 'md:w-56' : 'md:w-80',
+          activeTab === 'settings' || activeTab === 'admin' || activeTab === 'me' ? 'md:w-56' : 'md:w-80',
           activeTab !== 'messages' || mobileDetailOpen ? 'hidden md:flex' : 'flex',
         ]"
       >
@@ -875,11 +855,11 @@ onUnmounted(() => {
           :seasons-version="seasonsVersion"
         />
 
-        <!-- 广场 Tab 频道、热门话题与搜索栏 -->
-        <PlazaSidebar v-else-if="activeTab === 'plaza'" @open-composer="plazaMainRef?.openComposer()" />
+        <!-- 广场 Tab 频道与热门话题 -->
+        <PlazaSidebar v-else-if="activeTab === 'plaza'" />
 
-        <!-- 朋友圈 Tab 好友筛选与隐私提示 -->
-        <MomentsSidebar v-else-if="activeTab === 'moments'" @open-composer="momentsMainRef?.openComposer()" />
+        <!-- 朋友圈 Tab 好友筛选 -->
+        <MomentsSidebar v-else-if="activeTab === 'moments'" />
 
         <!-- 通讯录 Tab 功能入口与好友分组 -->
         <ContactsSidebar v-else-if="activeTab === 'contacts'" />
@@ -895,7 +875,7 @@ onUnmounted(() => {
         />
 
         <!-- 我的 Tab 个人菜单 -->
-        <MeSidebar v-else v-model:section="meSection" @open-settings="openSettings()" />
+        <MeSidebar v-else v-model:section="meSection" @logout="handleLogout" />
       </section>
 
       <!-- 右侧内容区 -->

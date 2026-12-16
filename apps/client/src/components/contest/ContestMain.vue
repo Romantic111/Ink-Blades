@@ -136,11 +136,11 @@ function navigateSection(target: ContestNavTarget): void {
 
     <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
       <div class="mx-auto max-w-5xl space-y-[var(--space-2)]">
-        <!-- 1. 赛事概览（公告日程 + 主办评委名片） -->
+        <!-- 1. 赛事概览（公告日程 + 主办评委名片 + 自定义挑战） -->
         <div v-if="section === 'overview'" class="space-y-[var(--space-2)]">
-          <CustomEvents />
           <ContestAnnouncementsPanel @navigate="navigateSection" />
           <ContestPeoplePanel embedded />
+          <CustomEvents />
         </div>
 
         <!-- 2. 赛事工作台 -->
@@ -213,8 +213,8 @@ function navigateSection(target: ContestNavTarget): void {
 
         <!-- 5. 赛事成绩 -->
         <template v-else-if="section === 'results'">
-          <ReplayPanel />
           <ContestResultsPanel />
+          <ReplayPanel />
         </template>
 
         <!-- 6. 多届赛事与历届档案馆 -->

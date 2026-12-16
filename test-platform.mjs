@@ -317,6 +317,16 @@ await toolsApi(b,'grade',{event,entry:entry.id,points:11,comment:''},400);
 await toolsApi(b,'grade',{event,entry:entry.id,points:8,comment:'不错'});
 assert.equal((await toolsApi(organizer,'release',{event})).entries[0].score,8);
 await toolsApi(cookie,'enter',{event,body:'替换'},409);
+const keys=['custom:'+entry.id];
+await toolsApi(cookie,'archiveDesigns',{keys},403);
+const preview=await toolsApi(organizer,'archiveDesigns',{keys});
+assert.equal(preview.rows[0].score,8);
+const season=preview.seasons[0].id;
+const archiveKeys=keys=>toolsApi(organizer,'archiveDesigns',{keys,season,save:true});
+assert.equal((await archiveKeys(keys)).added,1);
+assert.equal((await archiveKeys(keys)).added,0);
+assert.equal(db.prepare('SELECT award_title FROM contest_archive_entry WHERE source_key=?').get(keys[0]).award_title,'独立赛事');
+assert.ok(db.prepare('SELECT author_uid FROM contest_archive_entry WHERE source_key=?').get(keys[0]).author_uid);
 const designFields={generalName:'测试武将',hp:'4',skill:'技能'};
 async function settle(round,entries,heart=[]){
   if(round===1){
@@ -370,6 +380,10 @@ await request(review+'gameMove',{cookie:accounts.helper,data:{round:2,cell:'G7'}
 await toolsApi(organizer,'rollback',{round:2,target:1,match:1,reason:'下一轮已开始'},409);
 await request(review+'gameMove',{cookie:accounts.w,data:{round:2,cell:'F7'}});
 db.exec('UPDATE game_round SET deadline=0 WHERE id=2');
+const selectedCodes=db.prepare("SELECT code FROM assignment WHERE round=1 AND confirmed=1").all().map(r=>r.code);
+assert.ok(selectedCodes.length);
+assert.ok((await archiveKeys(selectedCodes)).added>0);
+assert.equal((await archiveKeys(selectedCodes)).added,0);
 await settle(2,[['helper',7,0]]);
 const target=(await status('helper')).rescueTargets[0].id;
 await request(review+'gameRescue',{cookie:accounts.helper,data:{round:2,target}});
@@ -522,7 +536,7 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
   assert(!('memory' in publicCard));
   const visitor=(await request(profilePath,{cookie:b})).json.profile;
   assert.equal(visitor.nickname,updated.nickname);
-  assert.deepEqual(visitor.archiveWorks.map(work=>work.workTitle),['绑定作品']);
+  assert.deepEqual(visitor.archiveWorks.map(work=>work.workTitle),['绑定作品','测试设计']);
   assert.equal(visitor.archiveWorks[0].score,'24.5');
   assert.equal(visitor.medals[0].label,medal.label);
   assert.equal(visitor.medals[0].seasonName,medal.seasonName);

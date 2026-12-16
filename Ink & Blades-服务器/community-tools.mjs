@@ -218,9 +218,44 @@ export async function processReports(db){
   if(!h||!run(db,'INSERT OR IGNORE INTO report_attempt VALUES(?)',h.round).changes)return;
   await toolbox(db,{role:'admin',nickname:'系统'},{op:'report',round:h.round});
 }
+// 只接受来源编号，作者与成绩均由服务器从已公开的赛事记录读取。
+function archiveDesigns(db,user,b){
+  check(user.role==='admin','仅版主可导入',403);
+  check(Array.isArray(b.keys)&&b.keys.length>0&&b.keys.length<=500&&b.keys.every(k=>typeof k==='string'),'请选择 1 至 500 篇作品');
+  const seasons=all(db,"SELECT id,name FROM contest_season ORDER BY slug='s1-sjd-action' DESC,id DESC");
+  const season=seasons.find(s=>s.id===b.season)??seasons[0];
+  check(season&&(!b.save||season.id===b.season),'请选择目标届次');
+  let added=0;
+  const rows=[];
+  for(const key of new Set(b.keys)){
+    const item=key.startsWith('custom:')?one(db,`SELECT e.title label,u.nickname author,u.uid,c.body skill,
+      ROUND(AVG(g.points),2) score FROM custom_entry c JOIN custom_event e ON e.id=c.event
+      JOIN platform_user u ON u.id=c.author JOIN custom_grade g ON g.entry=c.id
+      WHERE e.published=1 AND c.id=? GROUP BY c.id`,Number(key.slice(7)))
+      :one(db,`SELECT '第'||g.match_id||'局 · 第'||((a.round-1)%30+1)||'轮' label,
+      COALESCE(r.nickname,u.nickname,p.name) author,u.uid,a.general_name name,a.title,a.hp,a.skill,
+      ROUND(SUM(s.base),2) score FROM assignment a JOIN game_round g ON g.id=a.round
+      JOIN account p ON p.token=a.player LEFT JOIN registration r ON r.token=a.player
+      LEFT JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=a.player JOIN score s ON s.code=a.code
+      WHERE a.code=? AND a.confirmed=1 AND g.phase IN ('settled','finished') AND TRIM(a.skill)<>'' GROUP BY a.code`,key);
+    if(!item)continue;
+    const name=item.name||item.skill.trim().split(/\r?\n/)[0].replace(/^武将名[：:]\s*/,'').slice(0,60)||'未命名作品';
+    const exists=one(db,'SELECT id FROM contest_archive_entry WHERE source_key=?',key);
+    if(b.save&&!exists){
+      run(db,`INSERT INTO contest_archive_entry(season_id,rank_label,award_title,author_name,author_uid,work_title,title,hp,faction,summary,skills_json,score,created_at,source_key)
+        VALUES(?,'',?,?,?,?,?,?,'群',?,?,?,?,?)`,season.id,item.label,item.author,item.uid,name,item.title||'',item.hp||'',item.skill,
+        item.skill.length>3000||item.skill.split('\n').some(line=>line.length>1500)?'[]':'',String(item.score),Date.now(),key);
+      added++;
+    }
+    rows.push({key,name,author:item.author,score:item.score,exists:!!exists||!!b.save});
+  }
+  if(added)audit(db,user.nickname,'导入荣誉殿堂',null,{届次:season.name,数量:added});
+  return {seasons,rows,added};
+}
 export async function toolbox(db,user,b){
   check(user,'请先登录',401);
   check(typeof b.op==='string','无效操作');
+  if(b.op==='archiveDesigns')return db.transaction(()=>archiveDesigns(db,user,b));
   if(['profile','decorate'].includes(b.op))return profile(db,user,b);
   if(['events','create','enter','grade','release'].includes(b.op))return db.transaction(()=>events(db,user,b));
   if(b.op==='watch'||b.op==='report'){

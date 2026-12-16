@@ -1,5 +1,17 @@
 <script setup lang="ts">
 import {ref,reactive} from 'vue';
+import ArchiveImport from './ArchiveImport.vue';
+const importer=ref<InstanceType<typeof ArchiveImport>>();
+const editing=ref(false);
+const endAt=(days:number)=>new Date(Date.now()+28800000+days*86400000).toISOString().slice(0,10)+'T20:00';
+const presets=[
+  {name:'武将设计',text:'赛题：设计一名三国人物，体现其生平事迹。\n投稿：首行写武将名，另起行写势力、体力、技能与设计思路，请勿署名。\n评分：契合度 40%、平衡性 30%、创意 30%。'},
+  {name:'单技能挑战',text:'赛题：仅用一个技能表现角色特色。\n投稿：首行写角色名，另起行写技能与说明，请勿署名。\n评分：创意 40%、可玩性 40%、表述 20%。'}
+];
+function fill(text:string,max?:number){
+  if(form.rules.trim()&&form.rules!==text&&!window.confirm('替换已填写的赛题和规则？'))return;
+  form.rules=text;if(max)form.max=max;
+}
 import {z} from 'zod';
 import {useTools} from '@/api/tools';
 const event=z.object({id:z.number(),title:z.string(),rules:z.string(),deadline:z.number(),entries:z.number(),max_score:z.number(),published:z.number()});
@@ -8,7 +20,7 @@ const schema=z.object({list:event.array(),event:event.optional(),admin:z.boolean
   entries:z.array(z.object({id:z.number(),body:z.string(),points:z.number().nullish(),comment:z.string().nullish(),nickname:z.string().optional(),
     count:z.number().optional(),score:z.number().nullable().optional(),reviews:grade.array().optional()})).optional()});
 const data=ref<z.infer<typeof schema>>(),body=ref(''),publish=ref(false);
-const form=reactive({title:'',rules:'',end:'',max:10});
+const form=reactive({title:'',rules:'',end:endAt(7),max:10});
 const {send,busy,message}=useTools(schema);
 async function run(op='events',args:Record<string,unknown>={}){
   if(busy.value)return;
@@ -21,26 +33,54 @@ async function run(op='events',args:Record<string,unknown>={}){
     }
   }
   data.value=result;publish.value=false;body.value=result.mine||'';
-  if(op==='create'){form.title='';form.rules='';form.end=''}
+  if(op==='create'){form.title='';form.rules='';form.end=endAt(7);editing.value=false}
 }
-function create(){void run('create',{...form,event:null,deadline:Date.parse(form.end+'+08:00')})}
+function create(){
+  const deadline=Date.parse(form.end+'+08:00');
+  if(!form.title.trim()||!form.rules.trim()){message.value='请填写赛事名称与赛题规则';return}
+  if(!Number.isFinite(deadline)||deadline<=Date.now()||deadline>=Date.now()+366*86400000){message.value='请设置未来 365 天内的截止时间';return}
+  void run('create',{...form,event:null,deadline});
+}
 </script>
 <template>
 <details class="tools" @toggle="($event.target as HTMLDetailsElement).open && !data && run()">
   <summary>更多赛事 · 自定义设计赛</summary>
   <p>个人赛 · 每人一稿 · 截止后匿名阅卷 · 按评委平均分排名</p>
-  <details v-if="data?.admin">
-    <summary>＋ 创建赛事</summary>
-    <form @submit.prevent="create">
+  <ArchiveImport ref="importer" />
+  <div v-if="data?.admin" class="line">
+    <button class="primary" @click="editing=!editing">{{editing?'暂时收起':'＋ 创建赛事'}}</button>
+    <button v-if="data.event?.published && data.entries?.length" @click="importer?.open(data.entries.map(e=>'custom:'+e.id))">导入荣誉殿堂</button>
+  </div>
+  <form v-if="data?.admin && editing" class="builder" @submit.prevent="create">
+    <fieldset :disabled="busy">
+      <strong>赛事设置</strong>
+      <label>赛事名称<input v-model="form.title" required maxlength="60" placeholder="例如 · 冬日武将设计挑战" /></label>
       <div class="line">
-        <input v-model.trim="form.title" placeholder="赛事名称" maxlength="60" required />
-        <label>投稿截止（北京时间） <input v-model="form.end" type="datetime-local" required /></label>
-        <label>满分 <input v-model.number="form.max" type="number" min="1" max="1000" required /></label>
+        <span>规则模板</span>
+        <button v-for="t in presets" :key="t.name" type="button" @click="fill(t.text)">{{t.name}}</button>
+        <button v-if="data.event" type="button" @click="fill(data.event.rules,data.event.max_score)">沿用当前赛事规则</button>
       </div>
-      <textarea v-model.trim="form.rules" maxlength="3000" placeholder="赛题、投稿格式和评分标准" rows="4" required />
-      <button :disabled="busy">创建并开放投稿</button>
-    </form>
-  </details>
+      <label>赛题与评审规则 · {{form.rules.length}} / 3000
+        <textarea v-model="form.rules" required maxlength="3000" rows="5" placeholder="选择上方模板，或直接填写题目、投稿格式和评分标准" />
+      </label>
+      <div class="line">
+        <label>投稿截止 · 北京时间<input v-model="form.end" type="datetime-local" required /></label>
+        <label>满分<input v-model.number="form.max" type="number" min="1" max="1000" required /></label>
+      </div>
+      <div class="line">
+        <button v-for="d in [1,3,7,14]" :key="d" type="button" :class="{active:form.end===endAt(d)}" @click="form.end=endAt(d)">{{d}} 天后 20:00</button>
+      </div>
+    </fieldset>
+    <aside>
+      <small>选手视角 · 发布预览</small>
+      <h3 class="text-lg font-bold mt-3">{{form.title||'未命名赛事'}}</h3>
+      <p>{{form.rules||'赛题与评审规则将在这里显示。'}}</p>
+      <small>北京时间 {{form.end.replace('T',' ')}} 截止 · 满分 {{form.max}}</small>
+      <p>发布后立即开放投稿，每人一稿，截止前可修改。截止后匿名阅卷，主办公布成绩。</p>
+      <p v-if="message" role="status">{{message}}</p>
+      <button class="primary" :disabled="busy">{{busy?'发布中…':'发布并开放投稿'}}</button>
+    </aside>
+  </form>
   <div class="line">
     <select v-if="data?.event" :value="data.event.id" :disabled="busy" aria-label="选择赛事" @change="run('events',{event:Number(($event.target as HTMLSelectElement).value)})">
       <option v-for="e in data.list" :value="e.id" :key="e.id">{{e.title}} · {{e.entries}} 稿</option>
@@ -87,4 +127,13 @@ function create(){void run('create',{...form,event:null,deadline:Date.parse(form
 .tools article{padding:12px 0;border-top:1px solid var(--hairline)}
 .tools p{white-space:pre-wrap;margin:8px 0}
 .tools progress{accent-color:var(--accent);max-width:100%}
+.tools .primary{background:var(--accent);color:var(--accent-ink,var(--canvas));font-weight:700}
+.builder{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;margin:16px 0}
+.builder fieldset{min-width:0}
+.builder label{display:grid;gap:6px;margin-top:10px;min-width:0}
+.builder .line label:first-child{flex:1 1 220px}
+.builder aside{background:var(--well);padding:18px;border-radius:var(--radius-md);align-self:start}
+.builder aside p{max-height:16rem;overflow:auto;line-height:1.7}
+.builder .primary{width:100%;margin-top:10px}
+@media(max-width:800px){.builder{grid-template-columns:minmax(0,1fr)}}
 </style>

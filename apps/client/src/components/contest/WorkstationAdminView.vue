@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ArchiveImport from './ArchiveImport.vue';
+const importer = ref<InstanceType<typeof ArchiveImport>>();
 import OperationsPanel from './OperationsPanel.vue';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { AlertTriangle, Clock, Download, RefreshCw, X } from 'lucide-vue-next';
@@ -847,7 +849,9 @@ onUnmounted(() => {
           placeholder="搜索选手 / 题目 / 武将名..."
           class="h-9 w-full sm:w-64 rounded-[var(--radius-sm)] border border-line bg-canvas px-3 text-[length:var(--text-sm)] text-ink-1"
         />
-        <div class="flex gap-1.5">
+        <ArchiveImport ref="importer" />
+        <div class="flex flex-wrap gap-1.5">
+          <AppButton variant="secondary" size="sm" :disabled="!filteredAssignments.some(r=>r.submitted)" @click="importer?.open(filteredAssignments.filter(r=>r.submitted).map(r=>r.code))">导入荣誉殿堂</AppButton>
           <AppButton variant="secondary" size="sm" @click="loadAdmin">刷新状态</AppButton>
           <AppButton size="sm" :loading="busy" @click="handleExportExcel">
             <Download class="size-3.5" />
@@ -928,6 +932,7 @@ onUnmounted(() => {
                   录入 / 查看评分
                 </AppButton>
                 <span v-else class="text-ink-3">—</span>
+                <button v-if="row.submitted" class="block mt-2 text-accent text-sm" @click="importer?.open([row.code])">导入荣誉殿堂</button>
                 <div v-if="row.confirmed && row.canGrantEdit" class="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <AppButton variant="secondary" size="sm" :disabled="busy" @click="grantSubmissionEdit(row.code)">增加 1 次投稿</AppButton>
                   <span class="text-ink-2">剩 {{ row.extraEdits }} 次</span>

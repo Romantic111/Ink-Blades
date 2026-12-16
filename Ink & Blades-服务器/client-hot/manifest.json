@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.49",
+  "uiVersion": "1.0.50",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "d61d48c5ee97b352",
-  "notes": "修复手机端行动报酬数值保存失败",
-  "publishedAt": 1797253534442
+  "hash": "9e55ce5e4ff638e2",
+  "notes": "设计赛模板与实时预览，已结算作品批量导入荣誉殿堂",
+  "publishedAt": 1797411570208
 }

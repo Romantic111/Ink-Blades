@@ -8,7 +8,7 @@ if(process.argv.length!==catalog.length+2)throw Error('请按模板目录顺序�
 const fs=require('fs'),ag=require('ag-psd'),{createCanvas,ImageData}=require('@napi-rs/canvas')
 ag.initializeCanvas(createCanvas,(width,height)=>new ImageData(width,height))
 function extract(file){
- const p=ag.readPsd(fs.readFileSync(file),{useImageData:true,skipCompositeImageData:true,skipThumbnail:true})
+ const p=ag.readPsd(fs.readFileSync(file),{useImageData:true,skipCompositeImageData:false,skipThumbnail:true})
  const {width:w,height:h}=p, base=createCanvas(w,h),ctx=base.getContext('2d'),fields=[],data={w,h,fields}
  const band=createCanvas(w,h).getContext("2d")
  let overlay,mask
@@ -62,9 +62,23 @@ function extract(file){
  const [x,y,b,d]=data.frame,c=createCanvas(b,d)
  c.getContext('2d').drawImage(overlay.canvas,-x,-y)
  data.overlay=url(c,'webp')
+ const mini=createCanvas(320,448)
+ ctx.putImageData(new ImageData(p.imageData.data,w,h),0,0)
+ mini.getContext('2d').drawImage(base,0,0,320,448)
+ data.thumb=mini.toDataURL('image/jpeg',.83)
  return data
 }
-const templates=process.argv.slice(2).map((file,i)=>({...catalog[i],...extract(file)}))
+// 目录只带缩略图与字段默认值。模板包独立发布，浏览器按需读取。
+fs.mkdirSync('packs',{recursive:true})
+const templates=process.argv.slice(2).map((file,i)=>{
+ const {thumb,w,h,...pack}=extract(file)
+ const {id}=catalog[i]
+ const payload='window.ibTemplatePack='+JSON.stringify(pack)
+ const revision=require('node:crypto').createHash('sha256').update(payload).digest('hex').slice(0,16)
+ const path='packs/'+id+'.js'
+ fs.writeFileSync(path,payload)
+ return {...catalog[i],w,h,thumb,path,revision,bytes:Buffer.byteLength(payload),fields:pack.fields.map(({key,value})=>({key,value}))}
+})
 // 把社区样式和标识内联，离线打开时无需访问网站。
 const read=path=>fs.readFileSync(path,'utf8')
 const glass=read('../src/styles/main.css').match(/:root\[data-style='glass'\],\s*:root\[data-style='glass'\] body\s*\{[^}]+\}/)

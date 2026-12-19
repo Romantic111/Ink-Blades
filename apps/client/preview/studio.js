@@ -105,6 +105,14 @@ function skillsUI(){
  button(container,'＋ 添加技能',()=>change(()=>list.push({name:'新技能',body:'请输入技能描述。'})),'accent').disabled=list.length>=10
 }
 function render(){
+ const ready=!!card().bg
+ document.body.classList.toggle('waiting',!ready)
+ $('sample').src=card().thumb
+ $('more').hidden=$('sample').hidden=$('install').hidden=ready
+ $('install').textContent='安装并使用 '+card().name+' · '+mb(card().bytes)
+ for(const id of ['upload','extra','text','cut','save','zoom'])$(id).disabled=!ready
+ document.querySelector('aside:last-child').inert=!ready
+ $('hint').textContent=''
  const c=card(),d=doc(),open=[...$('panel').children].map(a=>a.open),scroll=$('panel').parentElement.scrollTop
  canvas.width=c.w;canvas.height=c.h
  $('info').textContent=names[state.index]+'　/　'+c.w+' × '+c.h+' px'
@@ -112,6 +120,13 @@ function render(){
  $('title').textContent=c.name
  $('credit').textContent='来源：'+c.source
  $('browse').disabled=$('current').disabled=false
+ if(!ready){
+ hits=[]
+ for(const id of ['panel','props','layers'])$(id).replaceChildren()
+ $('hint').textContent='只安装你需要的模板，卸载后仍保留草稿。'
+ if(installed.has(c.id)&&!busy)activate(state.index)
+ return
+ }
  $('panel').replaceChildren()
  const basic=group('武将资料',true)
  for(const k of ['武将名称','体力数字','势力','武将称号','英文名','扩展名'])field(basic,k,d.values,k,k==='体力数字'?'number':'text',[1,9])
@@ -237,6 +252,7 @@ function skills(){
  })
 }
 function draw(){
+ if(!card().bg)return
  const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper'
  hits=[];$('hint').textContent='';$('save').disabled=false
  ctx.drawImage(c.bg,0,0)
@@ -320,6 +336,7 @@ canvas.onwheel=e=>{
 }
 $('zoom').onclick=()=>canvas.classList.add('large')
 document.onkeydown=e=>{
+ if(!card().bg)return
  if(e.key==='Escape')canvas.classList.remove('large')
  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||$('library').open||$('export').open)return
  if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)){e.preventDefault();$(e.shiftKey||e.key==='y'?'redo':'undo').click()}
@@ -378,18 +395,103 @@ $('download').onclick=()=>{
  out.toBlob(blob=>{if(blob)download(blob,(doc().values.武将名称||'武将')+'-'+names[state.index]+'.'+blob.type.split('/')[1]);$('export').close()},'image/'+type,.96)
 }
 
+const localMode=location.protocol==='file:',installed=new Set(),catalogEntries=cards.slice()
+const cacheName='ib-studio-packs-v1'
+let installedOnly=false,busy=false,cache
+const mb=n=>(n/1048576).toFixed(2)+' MB'
+function packURL(c){return new URL(c.path+'?v='+c.revision,location.href).href}
+function rememberLocal(){
+ try{localStorage.setItem('ib-local-packs',JSON.stringify([...installed]))}catch{}
+}
+async function initPacks(){
+ try{
+ if(localMode){
+ const ids=JSON.parse(localStorage.getItem('ib-local-packs')||'[]')
+ for(const c of cards)if(ids.includes(c.id))installed.add(c.id)
+ }else{
+ cache=await caches.open(cacheName)
+ const urls=new Map(cards.map(c=>[packURL(c),c.id]))
+ for(const req of await cache.keys()){
+ if(urls.has(req.url))installed.add(urls.get(req.url))
+ else if(req.url.startsWith(new URL('packs/',location.href).href))await cache.delete(req)
+ }
+ }
+ }catch{notice('无法保存安装记录')}
+}
+// 离线文件不能直接请求相邻的 JSON，只加载构建时生成的固定本地包。
+function localPack(c){
+ return new Promise((resolve,reject)=>{
+ const script=document.createElement('script')
+ script.src=c.path
+ script.onload=()=>{resolve(window.ibTemplatePack);delete window.ibTemplatePack;script.remove()}
+ script.onerror=()=>{script.remove();reject(Error('模板包缺失'))}
+ document.head.append(script)
+ })
+}
+async function readPack(i){
+ const c=catalogEntries[i]
+ if(cards[i].bg)return
+ let pack,response
+ if(localMode)pack=await localPack(c)
+ else{
+ const url=packURL(c)
+ response=await cache?.match(url)
+ if(!response)response=await fetch(url,{cache:'no-store'})
+ if(!response.ok)throw Error('模板下载失败')
+ const text=await response.clone().text(),prefix='window.ibTemplatePack='
+ if(!text.startsWith(prefix))throw Error('无效模板')
+ pack=JSON.parse(text.slice(prefix.length))
+ }
+ for(const k of ['bg','overlay','band'])pack[k]=await picture(pack[k])
+ for(const f of [...pack.fields,pack.orb,pack.sign,pack.art].filter(Boolean))f.img=await picture(f.img)
+ if(response&&cache&&!installed.has(c.id))await cache.put(packURL(c),response)
+ cards[i]={...c,...pack}
+ installed.add(c.id)
+ if(localMode)rememberLocal()
+}
+async function activate(i){
+ if(busy)return
+ busy=true
+ const c=cards[i],label='正在加载 '+c.name+'…'
+ document.querySelector('main').inert=true
+ $('storage').textContent=label;$('install').textContent=label
+ try{
+ await readPack(i)
+ if(i===state.index){$('library').close();render();if(db)saveDraft()}
+ else choose(i)
+ prefs.recent=[c.id,...prefs.recent.filter(id=>id!==c.id)];remember()
+ }catch{
+ const msg=localMode?'无法读取 '+c.path+'，请检查 HTML 旁的 packs 文件夹。':'加载失败，请检查网络和可用空间。'
+ $('storage').textContent=msg;$('hint').textContent=msg;$('install').textContent='重新安装 '+c.name
+ }finally{busy=false;document.querySelector('main').inert=false}
+}
+async function removePack(i){
+ if(busy)return
+ const c=cards[i]
+ if(!confirm('卸载「'+c.name+'」？保留草稿和工程，重新安装后可以继续编辑。'))return
+ busy=true
+ try{
+ if(cache)await cache.delete(packURL(c))
+ installed.delete(c.id);cards[i]=catalogEntries[i]
+ if(localMode)rememberLocal()
+ if(i===state.index)render()
+ listCards()
+ }catch{$('storage').textContent='卸载未完成，请重试。'}finally{busy=false}
+}
+$('install').onclick=()=>activate(state.index)
+$('installed').onclick=()=>{installedOnly=!installedOnly;$('installed').classList.toggle('active',installedOnly);listCards()}
+
 const prefsKey='ib-studio-library'
 let prefs={stars:[],recent:[],order:0},onlyStars=false
 try{Object.assign(prefs,JSON.parse(localStorage.getItem(prefsKey)))}catch{}
 function remember(){try{localStorage.setItem(prefsKey,JSON.stringify(prefs))}catch{}}
 function choose(i){
  $('library').close()
- prefs.recent=[cards[i].id,...prefs.recent.filter(id=>id!==cards[i].id)]
- remember()
  if(i===state.index)return
  change(()=>{
- const prev=doc();state.index=i;selected='立绘'
- if($('sync').checked){
+ const prev=doc(),sync=$('sync').checked&&card().bg
+ state.index=i;selected='立绘'
+ if(sync){
  const d=doc()
  for(const k in d.values)if(k in prev.values)d.values[k]=prev.values[k]
  d.skills=structuredClone(prev.skills);d.art=prev.art;d.layers.立绘={}
@@ -401,14 +503,16 @@ function listCards(){
  const starred=c=>prefs.stars.includes(c.id)
  const recent=c=>prefs.recent.includes(c.id)?prefs.recent.indexOf(c.id):cards.length
  const compare=[()=>0,(a,b)=>a.name.localeCompare(b.name,'zh-CN'),(a,b)=>a.source.localeCompare(b.source,'zh-CN')||a.name.localeCompare(b.name,'zh-CN'),(a,b)=>recent(a)-recent(b),(a,b)=>Number(starred(b))-Number(starred(a))]
- const matches=cards.filter(c=>(!onlyStars||starred(c))&&[c.name,c.variant,c.source].some(t=>t.toLowerCase().includes(q))).sort(compare[prefs.order])
+ const matches=cards.filter(c=>(!installedOnly||installed.has(c.id))&&(!onlyStars||starred(c))&&[c.name,c.variant,c.source].some(t=>t.toLowerCase().includes(q))).sort(compare[prefs.order])
  $('total').textContent='显示 '+matches.length+' / '+cards.length+' 套'
+ const size=cards.reduce((sum,c)=>sum+(installed.has(c.id)?c.bytes:0),0)
+ $('storage').textContent='已安装 '+installed.size+' 套 · '+(localMode?'本地引用 ':'模板包 ')+mb(size)+(localMode?'（不重复存储）':cache?'':'（仅本次使用）')
  grid.replaceChildren()
- if(!matches.length)el(grid,'p',onlyStars?'没有符合条件的收藏，试试关闭「只看收藏」。':'没有找到模板，试试搜索来源。')
+ if(!matches.length)el(grid,'p',installedOnly?'没有符合条件的已安装模板。':onlyStars?'没有符合条件的收藏，试试关闭「只看收藏」。':'没有找到模板，试试搜索来源。')
  for(const c of matches){
- const row=el(grid,'article',null,c===card()?'active':''),pick=button(row,'',()=>choose(cards.indexOf(c)),'pick')
+ const row=el(grid,'article',null,c===card()&&c.bg?'active':''),pick=button(row,'',()=>{if(installed.has(c.id))activate(cards.indexOf(c));else {const img=row.querySelector('img');img.scrollIntoView({block:'nearest'});row.querySelector('.manage').focus()}},'pick')
  const img=el(pick,'img');img.alt='';img.src=c.thumb
- el(pick,'b',c.name+(c===card()?' · 当前':''));el(pick,'small',c.variant)
+ el(pick,'b',c.name+(c===card()&&c.bg?' · 当前':''));el(pick,'small',c.variant)
  const line=el(row,'div',null,'line')
  el(line,'small','来源：'+c.source)
  const star=button(line,starred(c)?'★':'☆',()=>{
@@ -417,9 +521,13 @@ function listCards(){
  },starred(c)?'accent':'')
  star.title=(starred(c)?'取消收藏':'收藏')+c.name
  star.setAttribute('aria-label',star.title)
+ const i=cards.indexOf(c),ready=installed.has(c.id)
+ if(ready)button(row,c===card()?'正在使用':'使用模板',()=>activate(i),'manage accent')
+ button(row,(ready?'卸载':'安装并使用')+' · '+mb(c.bytes),()=>ready?removePack(i):activate(i),ready?'manage':'manage accent')
  }
 }
-$('browse').onclick=$('current').onclick=()=>{
+$('more').onclick=$('browse').onclick=$('current').onclick=()=>{
+ installedOnly=false;$('installed').classList.remove('active')
  $('order').selectedIndex=prefs.order
  $('query').value='';onlyStars=false;$('only').classList.remove('active')
  listCards();$('library').showModal();$('query').focus()
@@ -430,26 +538,24 @@ $('query').oninput=listCards
 $('order').onchange=()=>{prefs.order=$('order').selectedIndex;remember();listCards()}
 async function start(){
  state={index:0,docs:cards.map(seed)}
- for(const c of cards){
- for(const k of ['bg','overlay','band'])c[k]=await picture(c[k])
- for(const f of [...c.fields,c.orb,c.sign,c.art].filter(Boolean))f.img=await picture(f.img)
- }
- cards.forEach((c,i)=>{
- state.index=i;canvas.width=c.w;canvas.height=c.h;draw()
- const small=document.createElement('canvas')
- small.width=360;small.height=Math.round(360*c.h/c.w)
- small.getContext('2d').drawImage(canvas,0,0,small.width,small.height)
- c.thumb=small.toDataURL('image/jpeg',.88)
+ await initPacks()
+
+ $('undo').disabled=$('redo').disabled=true
+ const request=req=>new Promise((resolve,reject)=>{
+ req.onsuccess=()=>resolve(req.result)
+ req.onerror=()=>reject(req.error)
  })
- state.index=0;render();$('undo').disabled=$('redo').disabled=true
+ let saved
  try{
  const req=indexedDB.open('ib-card-studio',1)
  req.onupgradeneeded=()=>req.result.createObjectStore('draft')
- req.onsuccess=()=>{
- db=req.result;const get=db.transaction('draft').objectStore('draft').get('v2')
- get.onsuccess=()=>{if(get.result&&!past.length)restore(JSON.stringify(get.result)).catch(()=>notice('草稿无法加载'))}
- }
+ db=await request(req)
+ saved=await request(db.transaction('draft').objectStore('draft').get('v2'))
  }catch{notice('请手动保存工程')}
- window.addEventListener('pagehide',()=>{if(db)saveDraft()})
+ if(saved){
+ try{await restore(JSON.stringify(saved))}
+ catch{render();notice('草稿无法加载')}
+ }else render()
+ window.addEventListener('pagehide',()=>{if(db&&timer)saveDraft()})
 }
 start().catch(e=>{notice('载入失败');console.error(e)})

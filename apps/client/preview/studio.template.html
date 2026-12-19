@@ -50,6 +50,18 @@ option{color:CanvasText;background:Canvas}
 #catalog .line{margin:6px 0 0;justify-content:space-between}
 #catalog p{grid-column:1/-1}
 @media(max-width:840px){#cover{width:48px}#catalog{grid-template-columns:repeat(2,minmax(0,1fr));max-height:calc(88dvh - 235px)}}
+
+#library{overflow:auto}
+#storage{display:block;margin-bottom:8px}
+#catalog{max-height:calc(85dvh - 225px)}
+#catalog article{display:flex;flex-direction:column}
+#catalog article .line{margin-top:auto}
+#catalog .manage{margin-top:8px;width:100%}
+#install{font-size:15px;background:var(--accent);color:var(--accent-ink);padding:10px 16px}
+body.waiting #card,body.waiting #card+footer{display:none}
+body.waiting aside:last-child{opacity:.55}
+@media(max-height:530px){#catalog{max-height:none}}
+#sample{width:min(50vw,34vh,240px);box-shadow:var(--shadow-lg);border-radius:var(--radius-sm)}
 </style>
 <header><img src="__LOGO__" width="32" height="32" alt="IB"><strong>Ink & Blades</strong><span>设计工坊</span><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="project">保存工程</button><button id="open">打开工程</button><small id="status"></small><select id="style" aria-label="界面风格"><option value="ink">墨刃默认</option><option value="glass">霜琉璃</option></select><select id="theme" aria-label="明暗模式"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select><button id="save">导出图片 ↓</button></header>
 <main><aside id="left"><h2>卡牌模板</h2><button id="current" disabled aria-label="打开模板库"><img id="cover" alt=""><span><b id="title"></b><small id="credit"></small></span></button>
@@ -57,12 +69,12 @@ option{color:CanvasText;background:Canvas}
 <dialog id="library" aria-label="模板库">
 <div class="line"><h2>模板库</h2><button id="closeLib">关闭</button></div>
 <div class="line"><input id="query" type="search" placeholder="搜索模板名、版本或来源" aria-label="搜索模板"><select id="order" aria-label="模板排序"><option>默认排序</option><option>名称排序</option><option>来源排序</option><option>最近使用</option><option>收藏优先</option></select></div>
-<div class="line"><button id="only">☆ 只看收藏</button><small id="total"></small></div>
-<div id="catalog"></div></dialog><label><input type="checkbox" id="sync" style="width:auto;display:inline"> 切换时沿用武将与技能</label>
+<div class="line"><button id="only">☆ 只看收藏</button><button id="installed">已安装</button><small id="total"></small></div>
+<small id="storage" role="status"></small><div id="catalog"></div></dialog><label><input type="checkbox" id="sync" style="width:auto;display:inline"> 切换时沿用武将与技能</label>
 <h3>素材</h3><div class="line"><button id="upload">替换立绘</button><button id="cut">人物出框</button><button id="extra">＋ 图片</button><button id="text">＋ 文字</button></div>
 <small>出框请使用已抠好的人物透明 PNG。自定义素材位于最上方。</small>
 <h3>图层</h3><div id="layers"></div></aside>
-<section><footer id="info"></footer><canvas id="card"></canvas><footer><button id="zoom">放大预览</button>拖动选中图层 · 滚轮缩放 · 方向键微调</footer><p id="hint"></p></section>
+<section><footer id="info"></footer><img id="sample" hidden alt="模板样稿"><button id="install" hidden></button><button id="more" hidden>浏览模板库</button><canvas id="card"></canvas><footer><button id="zoom">放大预览</button>拖动选中图层 · 滚轮缩放 · 方向键微调</footer><p id="hint"></p></section>
 <aside><button id="reset">恢复样稿</button><h2>卡面编辑</h2><div id="props"></div><div id="panel"></div><small>草稿保存在当前浏览器，换设备请保存工程。</small></aside></main>
 <input hidden type="file" id="file" accept="image/png,image/webp,image/jpeg"><input hidden type="file" id="json" accept=".json">
 <dialog id="export"><h2>导出卡面</h2><div class="grid"><label>图片格式<select id="format"><option>PNG</option><option>JPEG</option><option>WebP</option></select></label><label>输出尺寸<select id="scale"><option value=".5">半尺寸</option><option value="1" selected>原始尺寸</option><option value="2">两倍尺寸</option></select></label><label>四边扩展（像素）<input type="number" id="bleed" value="0" min="0" max="300"></label><label>扩展方式<select id="edge"><option>白边</option><option>镜像出血</option></select></label><label class="wide">署名水印（选填）<input id="water" maxlength="50"></label></div><p id="size"></p><footer><button id="cancel">取消</button><button id="download" class="accent">下载图片</button></footer></dialog>

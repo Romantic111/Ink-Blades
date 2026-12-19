@@ -659,8 +659,8 @@ onMounted(() => {
         </div>
       </section>
 
-      <section class="space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+      <section class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-1">
           <h3 class="m-0 flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-ink-2">
             <Award class="size-4 text-accent" />
             <span>
@@ -691,12 +691,12 @@ onMounted(() => {
         <!-- 按比赛轮次筛选 -->
         <div
           v-if="roundOptions.length >= 2"
-          class="flex flex-wrap items-center gap-1.5 px-1"
+          class="flex flex-wrap items-center gap-2 px-1"
           data-testid="contest-archive-round-filter"
         >
           <button
             type="button"
-            class="cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-[length:var(--text-xs)] transition-colors"
+            class="cursor-pointer rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-xs)] transition-colors"
             :class="
               selectedRound === '全部'
                 ? 'border-accent bg-accent-soft text-accent font-semibold'
@@ -710,7 +710,7 @@ onMounted(() => {
             v-for="opt in roundOptions"
             :key="opt.label"
             type="button"
-            class="cursor-pointer rounded-[var(--radius-sm)] border px-2.5 py-1 text-[length:var(--text-xs)] transition-colors"
+            class="cursor-pointer rounded-[var(--radius-sm)] border px-3 py-1.5 text-[length:var(--text-xs)] transition-colors"
             :class="
               selectedRound === opt.label
                 ? 'border-accent bg-accent-soft text-accent font-semibold'
@@ -723,7 +723,7 @@ onMounted(() => {
           </button>
         </div>
 
-        <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
+        <div class="rounded-[var(--radius-md)] border border-line bg-surface p-3.5 sm:p-4">
           <p v-if="loadingEntries" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
             加载归档作品中...
           </p>
@@ -733,27 +733,28 @@ onMounted(() => {
           <div
             v-else
             ref="archiveGridRef"
-            class="grid gap-3"
-            :class="archiveViewMode === 'list' ? 'grid-cols-1 gap-2' : 'lg:grid-cols-2'"
+            class="grid"
+            :class="archiveViewMode === 'list' ? 'grid-cols-1 gap-3' : 'gap-4 lg:grid-cols-2'"
           >
             <article
               v-for="entry in filteredEntries"
               :key="entry.id"
               :data-morph-id="`archive-${entry.id}`"
-              class="space-y-2.5 rounded-[var(--radius-sm)] border border-line bg-canvas p-3"
+              class="space-y-3 rounded-[var(--radius-sm)] border border-line bg-canvas"
+              :class="archiveViewMode === 'list' ? 'px-4 py-3.5' : 'p-4'"
               :data-testid="`contest-archive-entry-${entry.id}`"
             >
               <div
-                class="flex items-start justify-between gap-2"
-                :class="archiveViewMode === 'cards' || expandedArchiveIds.has(entry.id) ? 'border-b border-line pb-2' : ''"
+                class="flex items-start justify-between gap-3"
+                :class="archiveViewMode === 'cards' || expandedArchiveIds.has(entry.id) ? 'border-b border-line pb-3' : ''"
               >
-                <div class="min-w-0 flex-1 space-y-1.5">
-                  <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[length:var(--text-xs)] text-ink-2">
-                    <span class="text-[length:var(--text-sm)] font-bold font-[family-name:var(--heading-font)] text-ink-1">
+                <div class="min-w-0 flex-1 space-y-2.5">
+                  <div class="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 text-[length:var(--text-xs)] text-ink-2">
+                    <span class="text-[length:var(--text-base)] font-bold font-[family-name:var(--heading-font)] text-ink-1">
                       {{ entry.workTitle }}
                     </span>
                     <span>
-                      <strong class="text-ink-2">Des：</strong>
+                      <strong class="text-ink-3 font-medium">Des：</strong>
                       <DesignerHoverCard
                         v-if="entry.authorUid"
                         :uid="entry.authorUid"
@@ -772,7 +773,7 @@ onMounted(() => {
                     <button
                       v-if="archiveViewMode === 'list'"
                       type="button"
-                      class="ml-auto cursor-pointer text-[11px] font-medium text-accent hover:underline"
+                      class="ml-auto cursor-pointer rounded-[var(--radius-sm)] px-2 py-0.5 text-[length:var(--text-xs)] font-medium text-accent hover:bg-accent-soft transition-colors"
                       @click="toggleArchiveRowExpand(entry.id)"
                     >
                       {{ expandedArchiveIds.has(entry.id) ? '收起技能' : `展开技能 (${entry.skills.length || 1})` }}
@@ -780,7 +781,7 @@ onMounted(() => {
                   </div>
                   <StackedMetaPills
                     :items="buildEntryMetaPills(entry)"
-                    :overlap="8"
+                    :gap="10"
                     :aria-label="`${entry.workTitle} 作品属性标签`"
                   />
                 </div>

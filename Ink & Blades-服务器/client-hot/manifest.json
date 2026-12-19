@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.64",
+  "uiVersion": "1.0.65",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "fdcce2a83819f80f",
-  "notes": "上线 7 项双风格通用交互组件：悬停名片卡、桌面右键菜单、Ctrl+K 快捷命令面板、列表/卡片 FLIP 变形切换、弹性双图对比滑杆、划词高亮与技能批注浮条、待处理申请弹性胶囊",
-  "publishedAt": 1797686231801
+  "hash": "5ddecbeed4ba01ec",
+  "notes": "放宽属性胶囊与荣誉殿堂列表间距，消除标签压边显得紧凑的问题",
+  "publishedAt": 1797686683020
 }

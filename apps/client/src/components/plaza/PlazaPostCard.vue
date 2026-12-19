@@ -490,7 +490,7 @@ async function handleDeletePost(): Promise<void> {
     <div v-if="stackedMetaPills.length" class="flex flex-wrap items-center">
       <StackedMetaPills
         :items="stackedMetaPills"
-        :overlap="8"
+        :gap="10"
         aria-label="动态话题与专栏标签"
         @select="handleMetaPillSelect"
       />

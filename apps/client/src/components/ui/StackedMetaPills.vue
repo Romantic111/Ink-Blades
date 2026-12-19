@@ -17,8 +17,8 @@ const props = withDefaults(
     ariaLabel?: string;
   }>(),
   {
-    overlap: 10,
-    gap: 6,
+    overlap: -6,
+    gap: 10,
     ariaLabel: '标签信息',
   },
 );
@@ -113,13 +113,15 @@ function pillStyle(index: number): Record<string, string> {
   if (!canStack.value || index === 0) {
     return { zIndex: String(props.items.length) };
   }
-  // 收起时负间距叠放，展开时通过弹簧进度平滑舒展到正常间距
+  // 保持不重叠的安全呼吸间距（默认 6px），悬停/聚焦/点击时按弹簧平滑舒展到更宽松间距（10px）
   const p = progress.value;
-  const marginLeft = -props.overlap * (1 - p) + props.gap * p;
-  const scale = 0.96 + 0.04 * Math.min(1, p);
+  const collapsedGap = Math.max(6, -props.overlap);
+  const expandedGap = Math.max(collapsedGap + 4, props.gap);
+  const marginLeft = collapsedGap + (expandedGap - collapsedGap) * p;
+  const translateY = -1 * Math.min(1, p);
   return {
     marginLeft: `${marginLeft.toFixed(2)}px`,
-    transform: `scale(${scale.toFixed(4)})`,
+    transform: `translateY(${translateY.toFixed(2)}px)`,
     zIndex: String(props.items.length - index),
   };
 }
@@ -246,7 +248,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  row-gap: 4px;
+  row-gap: 6px;
   max-width: 100%;
 }
 
@@ -260,7 +262,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   border-radius: var(--radius-sm);
   border: 1px solid var(--neutral-3);
-  padding: 2px 8px;
+  padding: 3px 10px;
   font-size: 11px;
   line-height: 16px;
   transform-origin: left center;

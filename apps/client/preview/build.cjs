@@ -1,10 +1,11 @@
-// 在此目录安装 ag-psd 和 @napi-rs/canvas 后，运行 node build.cjs 白银之城文件路径 告示牌文件路径
-if(process.argv.length!==4)throw Error('请依次提供白银之城和告示牌的 PSD 路径')
+// 在预览目录运行 node build.cjs 白银之城文件路径 告示牌文件路径
+if(process.argv.length!==4)throw Error('请依次提供两份模板')
 const fs=require('fs'),ag=require('ag-psd'),{createCanvas,ImageData}=require('@napi-rs/canvas')
 ag.initializeCanvas(createCanvas,(width,height)=>new ImageData(width,height))
 function extract(file){
  const p=ag.readPsd(fs.readFileSync(file),{useImageData:true,skipCompositeImageData:true,skipThumbnail:true})
  const {width:w,height:h}=p, base=createCanvas(w,h),ctx=base.getContext('2d'),fields=[],data={w,h,fields}
+ const band=createCanvas(w,h).getContext("2d")
  let overlay,mask
  function url(canvas,type='png'){return canvas.toDataURL('image/'+type,.96)}
  function walk(group,opacity=1,section=''){
@@ -21,7 +22,13 @@ function extract(file){
  const {width,height}=l.imageData,x=l.left,y=l.top
  const c=createCanvas(width,height),t=c.getContext('2d')
  t.putImageData(new ImageData(l.imageData.data,width,height),0,0)
- if(l.text&&!['引号','序号'].includes(l.name)){
+ if(l.name==='序号')continue
+ if(mask)data.art={x,y,img:url(c,'webp')}
+ if(section&&!l.text){
+ if(section==='技能一'){band.globalAlpha=opacity*l.opacity;band.drawImage(c,x,y)}
+ continue
+ }
+ if(l.text&&l.name!=='引号'){
  fields.push({key:section+l.name,x,y,width,height,value:l.text.text,img:url(c)})
  continue
  }
@@ -42,6 +49,10 @@ function extract(file){
  }
  }
  walk(p)
+ const box=data.orb?[78,1379,1304,86]:[135,1378,1376,62]
+ const strip=createCanvas(box[2],box[3])
+ strip.getContext('2d').drawImage(band.canvas,-box[0],-box[1])
+ data.band=url(strip)
  data.bg=url(base,'jpeg')
  const [x,y,b,d]=data.frame,c=createCanvas(b,d)
  c.getContext('2d').drawImage(overlay.canvas,-x,-y)
@@ -49,4 +60,14 @@ function extract(file){
  return data
 }
 const templates=process.argv.slice(2).map(extract)
-fs.writeFileSync('设计工坊.html',fs.readFileSync('studio.template.html','utf8').replace('__CARDS__',()=>JSON.stringify(templates)))
+// 把社区样式和标识内联，离线打开时无需访问网站。
+const read=path=>fs.readFileSync(path,'utf8')
+const glass=read('../src/styles/main.css').match(/:root\[data-style='glass'\],\s*:root\[data-style='glass'\] body\s*\{[^}]+\}/)
+if(!glass)throw Error('没有找到霜琉璃背景')
+const html=read('studio.template.html')
+ .replaceAll('__LOGO__','data:image/png;base64,'+fs.readFileSync('../src/assets/ink-blades-logo.png').toString('base64'))
+ .replace('__TOKENS__',()=>read('../src/styles/design-tokens.css'))
+ .replace('__GLASS__',()=>glass[0])
+ .replace('__SCRIPT__',()=>read('studio.js'))
+ .replace('__CARDS__',()=>JSON.stringify(templates))
+fs.writeFileSync('设计工坊.html',html)

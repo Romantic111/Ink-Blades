@@ -1,110 +1,48 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设计工坊 · Ink & Blades</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:oklch(17% .014 270);color:whitesmoke;font:14px/1.6 "Microsoft YaHei",sans-serif;--gold:oklch(84% .09 80);--line:oklch(32% .015 270);--mute:lightsteelblue}
-header,nav,footer{display:flex;align-items:center;gap:12px}header{padding:14px 4vw;border-bottom:1px solid var(--line)}strong{font: bold 22px Georgia;color:var(--gold)}header span{border-left:1px solid var(--line);padding-left:16px}button,input,textarea,select{font:inherit;color:inherit;background:oklch(18% .012 270);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:0}button,select{cursor:pointer}button:hover,input:focus,textarea:focus,select:focus{outline:1px solid var(--gold)}#save{margin-left:auto;background:var(--gold);color:black;font-weight:bold;padding-inline:22px}
-main{display:grid;grid-template-columns:1fr clamp(375px,36vw,550px);height:calc(100dvh - 73px)}section{display:grid;place-content:center;justify-items:center;gap:14px;background:radial-gradient(ellipse at center,oklch(32% .045 265),transparent 72%)}canvas{width:min(52vw,calc((100dvh - 150px)*.71428));height:auto;box-shadow:0 20px 55px black;cursor:zoom-in}canvas.large{position:fixed;inset:0;margin:auto;width:min(96vw,69vh);box-shadow:0 0 0 100vmax black;cursor:zoom-out;z-index:4}footer,small{color:var(--mute);font-size:12px}aside{background:oklch(21% .013 270);border-left:1px solid var(--line);overflow:auto;padding:24px 7% 55px}h2{margin:0 0 14px;font-size:18px}nav button{flex:1;text-align:left;display:flex;align-items:center;gap:10px;padding:8px;font-size:13px}nav img{width:36px;border-radius:3px}button.active{border-color:var(--gold);color:var(--gold);background:oklch(27% .025 75)}details{border-bottom:1px solid var(--line);padding:17px 0}summary{font-size:15px;font-weight:bold;cursor:pointer}summary::marker{color:var(--gold)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:12px}label{min-width:0;font-size:13px;color:var(--mute)}input,textarea,select{width:100%;display:block;margin-top:5px;color:white;font-size:14px}textarea{resize:vertical}.wide{grid-column:1/-1}input[type=range]{accent-color:var(--gold);padding:0}#reset{float:right;padding:3px 9px;font-size:12px}nav+label{display:block;margin-top:12px}#hint{color:var(--gold)}
+<link rel="icon" href="__LOGO__"><style>
+__TOKENS__
+__GLASS__
+
+*{box-sizing:border-box}body{margin:0;background:var(--neutral-1);color:var(--ink-1);font:14px/1.6 "Microsoft YaHei",sans-serif;--brand:var(--accent);--line:var(--neutral-3);--mute:var(--ink-2)}
+header,nav,footer{display:flex;align-items:center;gap:12px}header{padding:14px 4vw;border-bottom:1px solid var(--line)}strong{font:700 18px var(--font-sans);color:var(--ink-1)}header span{border-left:1px solid var(--line);padding-left:16px}button,input,textarea,select{font:inherit;color:inherit;background:var(--well);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:0}button,select{cursor:pointer}button:hover,input:focus,textarea:focus,select:focus{outline:1px solid var(--brand)}#save{margin-left:auto;background:var(--brand);color:var(--accent-ink);font-weight:bold;padding-inline:22px}
+main{display:grid;grid-template-columns:1fr clamp(375px,36vw,550px);height:calc(100dvh - 73px)}section{display:grid;place-content:center;justify-items:center;gap:14px;background:none}canvas{height:auto;box-shadow:var(--shadow-lg);cursor:zoom-in}canvas.large{max-height:98vh;object-fit:contain;position:fixed;inset:0;margin:auto;width:min(96vw,69vh);box-shadow:0 0 0 100vmax black;cursor:zoom-out;z-index:4}footer,small{color:var(--mute);font-size:12px}aside{background:var(--surface);border-left:1px solid var(--line);overflow:auto;padding:24px 7% 55px}h2{margin:0 0 14px;font-size:18px}nav button{flex:1;text-align:left;display:flex;align-items:center;gap:10px;padding:8px;font-size:13px}nav img{width:36px;border-radius:3px}button.active{border-color:var(--brand);color:var(--brand);background:var(--accent-soft)}details{border-bottom:1px solid var(--line);padding:17px 0}summary{font-size:15px;font-weight:bold;cursor:pointer}summary::marker{color:var(--brand)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:12px}label{min-width:0;font-size:13px;color:var(--mute)}input,textarea,select{width:100%;display:block;margin-top:5px;color:var(--ink-1);font-size:14px}textarea{resize:vertical}.wide{grid-column:1/-1}input[type=range]{accent-color:var(--brand);padding:0}#reset{float:right;padding:3px 9px;font-size:12px}nav+label{display:block;margin-top:12px}#hint{color:var(--brand)}
 @media(max-width:760px){main{display:block;height:auto}section{padding:18px}canvas{width:min(76vw,38vh)}header{gap:8px}strong{font-size:16px}header span{padding-left:8px}#save{padding:8px 10px}aside{padding:18px 5%}}
+
+body{font-size:13px}header{padding:10px 2vw;min-height:64px;flex-wrap:wrap}header button,aside button,footer button{padding:6px 10px}button:disabled{opacity:.4;cursor:default}main{grid-template-columns:242px 1fr 370px;height:calc(100dvh - 64px)}aside{padding:20px 17px 50px}aside:first-child{border:0;border-right:1px solid var(--line)}section{min-width:0;overflow:auto;background:none}canvas{width:min(calc(100vw - 660px),calc((100dvh - 216px)*.71428));touch-action:none;cursor:grab}canvas:active{cursor:grabbing}nav{gap:6px}nav button{display:grid;gap:4px;text-align:center;padding:6px}nav img{width:100%}h2{font-size:16px}h3{font-size:14px;margin:15px 0 8px}input,textarea,select{padding:7px 9px;font-size:13px}textarea{line-height:1.65}details{padding:12px 0}summary{font-size:14px}.line{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:7px 0}.line button{padding:4px 8px}.line input{flex:1;margin:0}.layer{display:flex;margin:3px 0;gap:3px}.layer button:first-child{flex:1;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.layer button{padding:6px;border-color:transparent}button.active,summary b,#status{color:var(--brand)}.line button:hover{color:var(--brand)}footer{flex-wrap:wrap;justify-content:center;gap:6px}#props{padding:10px;background:var(--well);border-radius:10px;margin-top:12px}#props .grid{grid-template-columns:1fr 1fr 1fr;gap:6px}#props input{padding:5px}#hint{max-width:32em;margin:0;min-height:20px;text-align:center}dialog{color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:15px;width:min(430px,95vw)}dialog::backdrop{background:color-mix(in srgb,black 68%,transparent)}#status{font-size:12px}.accent{color:var(--brand);border-color:var(--brand)}.tools{gap:3px}.tools button{padding:3px 7px}.skill{border-top:1px solid var(--line);margin:12px 0;padding-top:4px}.skill:first-child{border:0}#left{scrollbar-width:thin}
+@media(max-width:1050px){main{grid-template-columns:185px 1fr 310px}canvas{width:min(calc(100vw - 530px),calc((100dvh - 216px)*.71428))}aside{padding:10px}nav button{font-size:11px}}
+@media(max-width:840px){main{display:flex;flex-direction:column;height:auto}section{order:-1;padding:12px;overflow:visible}canvas{width:min(76vw,41vh)}aside{overflow:visible;padding:12px 5%}nav img{width:38px}nav button{display:flex}header{gap:5px}#layers{max-height:148px;overflow:auto}#status{width:100%}#left{padding-bottom:0}}
+
+body{font-family:var(--font-sans)}
+header{background:var(--surface);gap:8px}
+header img,button,input,textarea,select,nav img{border-radius:var(--radius-sm)}
+header select{width:auto;margin:0;padding:6px}
+#status{color:var(--ink-2);margin-right:auto}
+#save{margin-left:0}
+#props,dialog{border-radius:var(--radius-md);border:1px solid var(--line)}
+aside{scrollbar-width:thin}
+option{color:CanvasText;background:Canvas}
+:root[data-style=glass] :is(header,aside,dialog){
+ background:linear-gradient(155deg,var(--glass-surface-hi),var(--glass-surface-lo));
+ backdrop-filter:blur(24px) saturate(145%);border:1px solid var(--glass-edge);
+ box-shadow:inset 0 1px 0 var(--glass-edge),var(--shadow-md);
+ border-radius:var(--radius-md)
+}
+:root[data-style=glass] header{margin:8px 10px 0}
+:root[data-style=glass] main{padding:10px;height:calc(100dvh - 72px)}
+:root[data-style=glass] button:not(nav button){border-radius:var(--radius-full)}
+:root[data-style=glass] #props{background:var(--neutral-2)}
+@media(max-width:1090px){header{gap:4px;padding:6px}header button,#save,header select{padding:6px;font-size:12px}header span{display:none}header strong{font-size:14px}}
+@media(max-width:840px){:root[data-style=glass] main{height:auto;gap:10px}header{justify-content:center}#status{width:auto}#left{padding-bottom:12px}}
 </style>
-<header><strong>Ink & Blades</strong><span>设计工坊</span><button id="save">↓ 导出 PNG</button></header>
-<main><section><canvas id="card" title="点击放大"></canvas><footer id="info"></footer></section>
-<aside><button id="reset">恢复样稿</button><h2>选择版式</h2><nav></nav><label><input id="sync" type="checkbox" style="display:inline;width:auto"> 切换模板时沿用当前武将和技能</label><div id="panel"></div><p id="hint"></p><small>本地预览 · 图片仅在本机处理，关闭前请导出作品。</small></aside></main>
-<script>
-const cards=__CARDS__, $=id=>document.getElementById(id),canvas=$('card'),ctx=canvas.getContext('2d'),names=['白银之城','告示牌'],nav=document.querySelector('nav')
-let index=0
-function init(c){c.values=Object.fromEntries(c.fields.map(f=>[f.key,f.value]));Object.assign(c.values,{体力数字:'4',缩放:100,水平:50,垂直:50});c.art=null}
-async function picture(src){let i=new Image();i.src=src;await i.decode();return i}
-async function start(){
-for(const [i,c] of cards.entries()){
- init(c)
- const b=document.createElement('button'),im=new Image()
- im.src=c.bg;b.append(im,names[i]);nav.append(b);b.onclick=()=>change(i)
- c.bg=await picture(c.bg);c.overlay=await picture(c.overlay)
- for(const f of [...c.fields,c.orb,c.sign].filter(Boolean))f.img=await picture(f.img)
-}
-change(0)
-}
-function change(i){
- const prev=cards[index],c=cards[i]
- if($('sync').checked&&index!==i){
- for(const k in c.values)if(k in prev.values)c.values[k]=prev.values[k]
- c.art=prev.art
- }
- index=i;Array.from(nav.children).forEach((b,j)=>b.classList.toggle('active',i===j))
- $('panel').replaceChildren()
- const v=c.values
- function group(title,keys,open=false){
- const d=document.createElement('details');d.open=open;d.innerHTML='<summary>'+title+'</summary><div class="grid"></div>';$('panel').append(d)
- const g=d.lastChild
- for(const key of keys){
- if(!(key in v))continue
- const l=document.createElement('label'),area=/正文|引文/.test(key),a=document.createElement(area?'textarea':'input')
- l.textContent=key.replace('体力数字','体力').replace(/技能[一二]技能名/,'技能名').replace(/技能[一二]正文/,'技能描述')
- if(area){a.rows=key==='引文'?2:4;l.className='wide'}
- if(key==='体力数字'){a.type='number';a.min=1;a.max=9}
- if(['缩放','水平','垂直'].includes(key)){a.type='range';a.min=key==='缩放'?100:0;a.max=key==='缩放'?300:100}
- a.value=v[key];a.oninput=()=>{v[key]=a.value;draw()};l.append(a);g.append(l)
- }
- return g
- }
- group('武将资料',['武将名称','体力数字','势力','武将称号','英文名','扩展名'],true)
- const art=group('立绘与裁切',['缩放','水平','垂直'])
- const upload=document.createElement('input');upload.type='file';upload.accept='image/png,image/jpeg,image/webp';upload.className='wide'
- upload.onchange=async()=>{if(!upload.files.length)return;const src=URL.createObjectURL(upload.files[0]);try{c.art=await picture(src);draw()}catch{$('hint').textContent='图片读取失败'}finally{URL.revokeObjectURL(src)}}
- const undo=document.createElement('button');undo.textContent='恢复原画';undo.onclick=()=>{upload.value='';c.art=null;draw()};art.prepend(upload);art.append(undo)
- for(const s of ['技能一','技能二'])group(s,[s+'技能名',s+'正文'],true)
- group('引文与署名',['引文','评价者','设计师','画师'])
- if(i)group('报刊信息',['报头','报头英文','特刊','刊号','刊年','版次','图号','说明','图注副题'])
- canvas.width=c.w;canvas.height=c.h;$('info').textContent=names[i]+'　·　'+c.w+' × '+c.h+' px　·　点击放大';draw()
-}
-function draw(){
- const c=cards[index],v=c.values,[x,y,w,h]=c.frame
- ctx.drawImage(c.bg,0,0)
- if(c.art){
- const a=c.art,r=Math.max(w/a.width,h/a.height)*v.缩放/100
- ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
- ctx.fillStyle=index?"ivory":"midnightblue";ctx.fillRect(x,y,w,h)
- ctx.drawImage(a,x+(w-a.width*r)*v.水平/100,y+(h-a.height*r)*v.垂直/100,a.width*r,a.height*r)
- if(index)ctx.globalCompositeOperation="multiply"
- ctx.drawImage(c.overlay,x,y);ctx.restore()
- }
- if(c.sign&&!c.art&&v.武将名称==='海明威'){ctx.save();ctx.globalCompositeOperation='multiply';ctx.drawImage(c.sign.img,c.sign.x,c.sign.y);ctx.restore()}
- const hp=Math.max(1,Math.min(9,Math.round(+v.体力数字||1)))
- if(c.orb)for(let j=0;j<hp;j++){let r=Math.min(1,4/hp);ctx.drawImage(c.orb.img,1431-(j+1)*88*r,41+44*(1-r),c.orb.img.width*r,c.orb.img.height*r)}
- $('hint').textContent=''
- for(const f of c.fields){
- const k=f.key,t=k==='体力数字'?String(hp):v[k]
- if(t===f.value){ctx.drawImage(f.img,f.x,f.y);continue}
- if(!t)continue
- const body=k.endsWith('正文'),skill=k.endsWith('技能名'),quote=k==='引文',multi=body||quote
- let width=({武将名称:index?620:625,英文名:index?610:560,武将称号:index?340:258,势力:index?110:193,评价者:490,设计师:450,画师:450,说明:450,体力数字:55,扩展名:index?295:285})[k]|| (skill?(index?155:180):quote?540:f.width)
- let height=body?(index?210:166):quote?165:f.height
- let left=f.x+(f.width-width)/2
- if(body||quote||k==='设计师'||k==='说明'||(!index&&['武将名称','英文名'].includes(k)))left=f.x
- if(k==='画师'||k==='评价者')left=f.x+f.width-width
- const dark=index?'saddlebrown':'midnightblue'
- ctx.fillStyle=index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):body||k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
- let size=body?(index?48:44):quote?38:f.height,lines=[]
- for(;size>=16;size--){
- ctx.font=(skill||k==='武将名称'?'bold ':'')+size+'px "STSong","SimSun","Microsoft YaHei",serif'
- lines=[]
- for(const part of t.split('\n')){
- let line=''
- for(const ch of part){if(multi&&line&&ctx.measureText(line+ch).width>width){lines.push(line);line=''}line+=ch}
- lines.push(line)
- }
- if(lines.length===1&&ctx.measureText(t).width<=width||multi&&lines.length*size*1.27<=height)break
- }
- if(size<16){size=16;$('hint').textContent=k+' 内容较长，建议精简后导出'}
- ctx.save();ctx.beginPath();ctx.rect(left,f.y-5,width,height+10);ctx.clip()
- ctx.textAlign=multi||k==='设计师'||k==='说明'?'left':k==='画师'||k==='评价者'?'right':'center'
- ctx.textBaseline='middle'
- lines.forEach((s,j)=>ctx.fillText(s,left+(ctx.textAlign==='left'?0:ctx.textAlign==='right'?width:width/2),f.y+(multi?(j+.5)*size*1.27:height/2),width));ctx.restore()
- }
-}
-$('reset').onclick=()=>{if(confirm('恢复当前模板的示例文字和立绘？')){init(cards[index]);change(index)}}
-canvas.onclick=()=>canvas.classList.toggle('large')
-document.onkeydown=e=>{if(e.key==='Escape')canvas.classList.remove('large')}
-$('save').onclick=()=>canvas.toBlob(blob=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(cards[index].values.武将名称||'武将')+'-'+names[index]+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)})
-start()
-</script></html>
+<header><img src="__LOGO__" width="32" height="32" alt="IB"><strong>Ink & Blades</strong><span>设计工坊</span><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="project">保存工程</button><button id="open">打开工程</button><small id="status"></small><select id="style" aria-label="界面风格"><option value="ink">墨刃默认</option><option value="glass">霜琉璃</option></select><select id="theme" aria-label="明暗模式"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select><button id="save">导出图片 ↓</button></header>
+<main><aside id="left"><h2>卡牌模板</h2><nav></nav><label><input type="checkbox" id="sync" style="width:auto;display:inline"> 切换时沿用武将与技能</label>
+<h3>素材</h3><div class="line"><button id="upload">替换立绘</button><button id="cut">人物出框</button><button id="extra">＋ 图片</button><button id="text">＋ 文字</button></div>
+<small>出框请使用已抠好的人物透明 PNG。自定义素材位于最上方。</small>
+<h3>图层</h3><div id="layers"></div></aside>
+<section><footer id="info"></footer><canvas id="card"></canvas><footer><button id="zoom">放大预览</button>拖动选中图层 · 滚轮缩放 · 方向键微调</footer><p id="hint"></p></section>
+<aside><button id="reset">恢复样稿</button><h2>卡面编辑</h2><div id="props"></div><div id="panel"></div><small>草稿保存在当前浏览器，换设备请保存工程。</small></aside></main>
+<input hidden type="file" id="file" accept="image/png,image/webp,image/jpeg"><input hidden type="file" id="json" accept=".json">
+<dialog id="export"><h2>导出卡面</h2><div class="grid"><label>图片格式<select id="format"><option>PNG</option><option>JPEG</option><option>WebP</option></select></label><label>输出尺寸<select id="scale"><option value=".5">半尺寸</option><option value="1" selected>原始尺寸</option><option value="2">两倍尺寸</option></select></label><label>四边扩展（像素）<input type="number" id="bleed" value="0" min="0" max="300"></label><label>扩展方式<select id="edge"><option>白边</option><option>镜像出血</option></select></label><label class="wide">署名水印（选填）<input id="water" maxlength="50"></label></div><p id="size"></p><footer><button id="cancel">取消</button><button id="download" class="accent">下载图片</button></footer></dialog>
+<script>const cards=__CARDS__
+__SCRIPT__</script></html>

@@ -55,7 +55,7 @@ const workForm = reactive({
 });
 const confirmSubmitOpen = ref(false);
 
-const recordTab = ref<'scores' | 'ledger'>('scores');
+const recordTab = ref<'scores' | 'ledger' | 'clues'>('scores');
 const confirmAction = ref<null | { type: 'switch' | 'drop' | 'withdraw' | 'rescue'; targetId?: number }>(null);
 
 let pendingLoad: Promise<void> | null = null;
@@ -108,6 +108,45 @@ function updateClock(): void {
 
 const isLegacyMap = computed(() => (state.value?.mapVersion ?? 2) === 1);
 const firstColumnCode = computed(() => (isLegacyMap.value ? 68 : 64));
+
+// 骇爪「非洲之心」累计线索记录（兼容旧后端仅有 action.clue 的返回）
+const heartClueRecords = computed(() => {
+  const s = state.value;
+  if (!s) return [];
+  const raw = s.clues?.length
+    ? s.clues
+    : s.action?.clue
+      ? [
+          {
+            round: s.phase === 'move' && s.round > 1 ? s.round - 1 : s.round,
+            clue: s.action.clue,
+          },
+        ]
+      : [];
+  const sorted = [...raw].sort((a, b) => a.round - b.round);
+  const seen = new Set<string>();
+  return sorted.map((item, idx) => {
+    const duplicate = seen.has(item.clue);
+    seen.add(item.clue);
+    const roundIndex = item.roundIndex ?? (item.round > 0 ? ((item.round - 1) % 30) + 1 : 0);
+    return {
+      round: item.round,
+      roundIndex,
+      clue: item.clue,
+      duplicate,
+      isLatest: idx === sorted.length - 1,
+      isCurrentRound: item.round === s.round && ['settled', 'finished'].includes(s.phase),
+    };
+  });
+});
+
+const uniqueHeartClues = computed(() =>
+  heartClueRecords.value.filter((item) => !item.duplicate).map((item) => item.clue)
+);
+
+const showClueTab = computed(
+  () => heartClueRecords.value.length > 0 || state.value?.operator === '骇爪'
+);
 const reconCells = computed(() => {
   const groups = new Map<string,string[]>();
   for (const item of state.value?.recon ?? []) {
@@ -551,8 +590,44 @@ onUnmounted(() => {
       <div v-if="state.action?.cash && state.action.cash > 0" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-accent">
         本轮行动报酬：+{{ funds(state.action.cash) }}
       </div>
-      <div v-if="state.action?.clue" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
-        <strong>骇爪线索（非洲之心）：</strong>{{ state.action.clue }}
+      <div
+        v-if="heartClueRecords.length"
+        class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2.5 text-[length:var(--text-sm)] text-ink-1 space-y-2"
+        data-testid="hackclaw-clues-card"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <strong class="text-ink-1">骇爪线索 · 非洲之心累计记录</strong>
+          <span class="text-[length:var(--text-xs)] text-ink-2">
+            已获 {{ heartClueRecords.length }} 次 · 已解锁 {{ uniqueHeartClues.length }} / 4 条
+          </span>
+        </div>
+
+        <ol
+          v-if="uniqueHeartClues.length"
+          class="m-0 list-decimal space-y-0.5 rounded-[var(--radius-sm)] border border-line bg-surface pl-7 pr-3 py-2 text-[length:var(--text-xs)] text-ink-1"
+          data-testid="hackclaw-clues-summary"
+        >
+          <li v-for="(clue, idx) in uniqueHeartClues" :key="idx">{{ clue }}</li>
+        </ol>
+
+        <ul class="m-0 list-none space-y-1 p-0 text-[length:var(--text-xs)]" data-testid="hackclaw-clues-history">
+          <li
+            v-for="item in heartClueRecords"
+            :key="item.round"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-surface px-2.5 py-1.5"
+          >
+            <div class="min-w-0 flex-1 break-words">
+              <span class="mr-2 font-[family-name:var(--font-mono)] font-semibold text-ink-2">
+                第 {{ item.roundIndex }} 轮
+              </span>
+              <span class="text-ink-1">{{ item.clue }}</span>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <AppBadge v-if="item.isCurrentRound" variant="accent" label="本轮新获" />
+              <AppBadge v-if="item.duplicate" variant="neutral" label="重复" />
+            </div>
+          </li>
+        </ul>
       </div>
     </div>
 
@@ -964,6 +1039,16 @@ onUnmounted(() => {
         >
           现金流水（{{ state.ledger.length }}）
         </button>
+        <button
+          v-if="showClueTab"
+          type="button"
+          class="rounded-[var(--radius-sm)] px-3 py-1 text-[length:var(--text-sm)] font-medium cursor-pointer"
+          :class="recordTab === 'clues' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
+          data-testid="player-record-tab-clues"
+          @click="recordTab = 'clues'"
+        >
+          非洲之心线索（{{ heartClueRecords.length }}）
+        </button>
       </div>
 
       <!-- 评分列表 -->
@@ -1014,6 +1099,37 @@ onUnmounted(() => {
                 {{ row.delta > 0 ? '+' : '' }}{{ funds(row.delta) }}
               </td>
               <td class="py-2 font-[family-name:var(--font-mono)] text-ink-1">{{ funds(row.balance) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 非洲之心累计线索 -->
+      <div v-else-if="recordTab === 'clues'" class="overflow-x-auto" data-testid="player-clues-table">
+        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+          <thead>
+            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+              <th class="py-2 pr-3 font-medium">轮次</th>
+              <th class="py-2 pr-3 font-medium">线索内容</th>
+              <th class="py-2 font-medium text-right">状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!heartClueRecords.length">
+              <td colspan="3" class="py-4 text-center text-[length:var(--text-xs)] text-ink-3">
+                轮末仍在场时将自动抽取并按轮次累计记录非洲之心线索
+              </td>
+            </tr>
+            <tr
+              v-for="item in heartClueRecords"
+              :key="item.round"
+              class="border-b border-line/60 last:border-b-0"
+            >
+              <td class="py-2 pr-3 whitespace-nowrap text-ink-2">{{ matchLabel(item.round) }}</td>
+              <td class="py-2 pr-3 break-words text-ink-1">{{ item.clue }}</td>
+              <td class="py-2 whitespace-nowrap text-right">
+                <AppBadge :variant="item.duplicate ? 'neutral' : 'accent'" :label="item.duplicate ? '重复抽取' : '首次解锁'" />
+              </td>
             </tr>
           </tbody>
         </table>

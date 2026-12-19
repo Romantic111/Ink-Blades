@@ -434,14 +434,19 @@ assert(preUndo.judges[0].done>0&&preUndo.logs.length);
 await toolsApi(cookie,'rollback',{round:1,target:1,match:1,reason:'测试'},403);
 await toolsApi(organizer,'rollback',{round:1,target:1,match:1,reason:'测试'});
 assert.equal((await status('down')).phase,'review');
+assert.deepEqual((await status('helper')).clues,[]);
 await adminAction('gameSettle',1);
 assert((await status('down')).downed);
 assert.equal((await status('w')).recon,null);
 assert((await status('opp')).eliminated);
 assert((await status('u')).cash>=105);
-assert(['使用持恒技','含有“每局游戏限一次”，并与限定技做出区分','武将为西势力','含有置灰与高亮'].includes((await status('helper')).action.clue));
+const helperR1=await status('helper');
+assert.equal(helperR1.operator,'骇爪');
+assert(['使用持恒技','含有“每局游戏限一次”，并与限定技做出区分','武将为西势力','含有置灰与高亮'].includes(helperR1.action.clue));
+assert.deepEqual(helperR1.clues,[{round:1,roundIndex:1,clue:helperR1.action.clue}]);
 assert.equal((await request(p+'session',{cookie:accounts.w})).json.user.xp,50);
 await adminAction('gameNext',1);
+assert.deepEqual((await status('helper')).clues,[{round:1,roundIndex:1,clue:helperR1.action.clue}]);
 const intel=await status('w');
 assert.equal(intel.reconRound,1);
 assert(intel.recon.some(entry=>entry.cell==='G7'&&entry.name));
@@ -460,6 +465,22 @@ assert.ok(selectedCodes.length);
 assert.ok((await archiveKeys(selectedCodes)).added>0);
 assert.equal((await archiveKeys(selectedCodes)).added,0);
 await settle(2,[['helper',7,0]]);
+const helperR2=await status('helper');
+assert.equal(helperR2.clues.length,2);
+assert.deepEqual(helperR2.clues.map(c=>c.round),[1,2]);
+assert.equal(helperR2.clues[1].clue,helperR2.action.clue);
+assert.equal(helperR2.clues[1].roundIndex,2);
+// 模拟历史已结算轮次缺少 settlement_history 快照，验证可从 action_record 直接补回
+const round1History=db.prepare('SELECT * FROM settlement_history WHERE round=1').get();
+db.prepare('DELETE FROM settlement_history WHERE round=1').run();
+try{
+  assert.deepEqual((await status('helper')).clues.map(c=>c.round),[1,2]);
+}finally{
+  if(round1History){
+    db.prepare('INSERT INTO settlement_history(round,before_state,after_state,report,created) VALUES(?,?,?,?,?)')
+      .run(round1History.round,round1History.before_state,round1History.after_state,round1History.report,round1History.created);
+  }
+}
 const target=(await status('helper')).rescueTargets[0].id;
 await request(review+'gameRescue',{cookie:accounts.helper,data:{round:2,target}});
 assert(!(await status('down')).downed);
@@ -702,6 +723,51 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
 }
 
 const {correctRoundTwo}=await import('./Ink & Blades-服务器/correct-round-two.mjs');
+const {playerRecords}=await import('./Ink & Blades-服务器/complete-rules.mjs');
+// 专项校验骇爪累计线索在未结算阶段防泄露、倒地/撤离/淘汰与 Match 2 轮次编号行为
+{
+  const dbWrap={
+    prepare(query){
+      const stmt=db.prepare(query);
+      return {
+        bind(...args){
+          return {
+            first:()=>stmt.get(...args),
+            all:()=>({results:stmt.all(...args)}),
+            run:()=>({meta:stmt.run(...args)}),
+          };
+        },
+      };
+    },
+  };
+  const clueTok='clue-fixture-player';
+  db.prepare("INSERT INTO account(token,role,name) VALUES(?,'player','线索测试员')").run(clueTok);
+  db.prepare("INSERT INTO game_player(token,match_id,team_id,team_name,cell,cash) VALUES(?,99,'CT1','线索队','A1',0)").run(clueTok);
+  db.exec(`
+    INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES
+      (2941,0,'settled',2,99,2),
+      (2942,0,'settled',2,99,2),
+      (2943,0,'submission',2,99,2);
+    INSERT INTO action_record(round,player,cell,cash,clue,acted) VALUES
+      (2941,'${clueTok}','A1',0,'使用持恒技',1),
+      (2942,'${clueTok}','A2',0,'武将为西势力',1),
+      (2943,'${clueTok}','A3',0,'含有置灰与高亮',1);
+  `);
+  // 2943 处于 submission 阶段，不应提前泄露 2943 的线索；Match 99 的局内轮次号从 1 起
+  const subRec=await playerRecords(dbWrap,{token:clueTok,match_id:99,down_round:null,eliminated_round:null,withdrawn_round:null,carried:null},'submission',2943);
+  assert.deepEqual(subRec.clues,[{round:2941,roundIndex:1,clue:'使用持恒技'},{round:2942,roundIndex:2,clue:'武将为西势力'}]);
+  // 若 2942 当轮倒地未救起（down_round=2942），保留 2941、排除 2942
+  const downRec=await playerRecords(dbWrap,{token:clueTok,match_id:99,down_round:2942,eliminated_round:null,withdrawn_round:null,carried:null},'settled',2942);
+  assert.deepEqual(downRec.clues,[{round:2941,roundIndex:1,clue:'使用持恒技'}]);
+  // 若 2942 当轮撤离（withdrawn_round=2942），保留 2941、排除 2942
+  const wdRec=await playerRecords(dbWrap,{token:clueTok,match_id:99,down_round:null,eliminated_round:null,withdrawn_round:2942,carried:0},'settled',2942);
+  assert.deepEqual(wdRec.clues,[{round:2941,roundIndex:1,clue:'使用持恒技'}]);
+  // 若 2942 曾被击倒（game_knockdown）但后来获救（当前 down_round=null），仍排除 2942、保留 2941
+  db.prepare('INSERT INTO game_knockdown(player,round,attacker,rank) VALUES(?,2942,?,0)').run(clueTok,token('w'));
+  const revivedRec=await playerRecords(dbWrap,{token:clueTok,match_id:99,down_round:null,eliminated_round:null,withdrawn_round:null,carried:null},'submission',2943);
+  assert.deepEqual(revivedRec.clues,[{round:2941,roundIndex:1,clue:'使用持恒技'}]);
+  db.exec(`DELETE FROM game_knockdown WHERE player='${clueTok}'; DELETE FROM action_record WHERE player='${clueTok}'; DELETE FROM game_round WHERE match_id=99; DELETE FROM game_player WHERE token='${clueTok}'; DELETE FROM account WHERE token='${clueTok}';`);
+}
 db.exec("INSERT INTO game_round(id,deadline,phase,map_version,match_id,rules_version) VALUES(32,0,'settled',2,2,2)");
 const testPlayer=token('helper');
 db.prepare('UPDATE game_player SET match_id=2, cash=350, carried=NULL, withdrawn_round=NULL, eliminated_round=NULL WHERE token=?').run(testPlayer);

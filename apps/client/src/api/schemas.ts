@@ -900,6 +900,13 @@ export const gameStatusAdminMatchSchema = z.object({
   teams: z.number(),
 });
 
+export const gameStatusClueItemSchema = z.object({
+  round: z.number(),
+  roundIndex: z.number().optional(),
+  clue: z.string(),
+});
+export type GameStatusClueItem = z.infer<typeof gameStatusClueItemSchema>;
+
 export const gameStatusResponseSchema = z
   .object({
     match: z.number().default(1),
@@ -934,6 +941,7 @@ export const gameStatusResponseSchema = z
       })).default([]),
     })).optional(),
     enrolled: z.boolean().optional(),
+    operator: z.string().nullable().optional(),
     teamName: z.string().nullable().optional(),
     cell: z.string().nullable().optional(),
     planned: z.string().nullable().optional(),
@@ -997,6 +1005,7 @@ export const gameStatusResponseSchema = z
     rescueTargets: z.array(z.object({ id: z.number() })).default([]),
     searched: z.array(z.object({ cell: z.string(), round: z.number() })).default([]),
     scores: z.array(gameStatusScoreItemSchema).default([]),
+    clues: z.array(gameStatusClueItemSchema).default([]),
     ledger: z.array(gameStatusLedgerItemSchema).default([]),
   })
   .passthrough();

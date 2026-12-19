@@ -29,6 +29,52 @@ export function pickDrop(db,round,match){
       AND withdrawn_round IS NULL AND ${guard}`,round,match,round,round),
   ];
 }
+async function playerClues(db,player,visibility){
+  if(visibility<1)return [];
+  const raw=await rows(db,`SELECT a.round,
+      ((a.round-1)%30)+1 AS roundIndex,
+      a.clue,
+      EXISTS(SELECT 1 FROM game_knockdown k WHERE k.player=a.player AND k.round=a.round) AS knockedDown,
+      EXISTS(SELECT 1 FROM game_rescue rs WHERE rs.player=a.player AND rs.round=a.round) AS rescued,
+      sh.after_state AS afterState
+    FROM action_record a
+    JOIN game_round g ON g.id=a.round
+    LEFT JOIN settlement_history sh ON sh.round=a.round
+    WHERE a.player=?
+      AND g.match_id=?
+      AND a.round<=?
+      AND g.phase IN ('settled','finished')
+      AND a.clue IS NOT NULL
+      AND a.clue<>''
+      AND (? IS NULL OR a.round<?)
+      AND (? IS NULL OR a.round<?)
+      AND (? IS NULL OR a.round<?)
+      AND NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=a.player AND a.round>=f.round)
+    ORDER BY a.round ASC`,
+    player.token,player.match_id,visibility,
+    player.eliminated_round,player.eliminated_round,
+    player.down_round,player.down_round,
+    player.withdrawn_round,player.withdrawn_round);
+  const result=[];
+  for(const row of raw){
+    let activeAtEnd=!row.knockedDown;
+    if(!row.rescued&&row.afterState){
+      try{
+        const snap=JSON.parse(row.afterState);
+        const me=Array.isArray(snap?.players)?snap.players.find(p=>p.token===player.token):null;
+        if(me&&(me.down_round!=null||me.eliminated_round!=null||me.withdrawn_round!=null)){
+          activeAtEnd=false;
+        }
+      }catch{
+        // 快照解析失败时退回基于 game_knockdown 与当前状态的判断
+      }
+    }
+    if(row.rescued||activeAtEnd){
+      result.push({round:Number(row.round),roundIndex:Number(row.roundIndex),clue:String(row.clue)});
+    }
+  }
+  return result;
+}
 export async function playerRecords(db,player,phase,round){
   const visibility=phase==='settled'||phase==='finished'?round:round-1;
   return {
@@ -36,6 +82,7 @@ export async function playerRecords(db,player,phase,round){
     scores: await rows(db,`SELECT a.round,a.cell,a.kind,j.name AS judge,s.base,s.spirit,s.decision,s.comment
       FROM assignment a JOIN score s ON s.code=a.code JOIN account j ON j.token=s.judge
       WHERE a.player=? AND a.round<=? ORDER BY a.round DESC,a.kind,j.name`,player.token,visibility),
+    clues: await playerClues(db,player,visibility),
     ledger: await rows(db,'SELECT round,delta,balance,reason FROM game_cash_log WHERE player=? ORDER BY id DESC',player.token),
     dropRequested:Boolean(await one(db,'SELECT 1 FROM game_drop_request WHERE round=? AND player=?',round,player.token)),
     carried:player.carried,

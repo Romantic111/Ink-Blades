@@ -593,7 +593,7 @@ async function gameApi(request,db,route,account,token){
       const names=new Map(results.map(r=>[r.id,r.nickname]));
       for(const item of recon)item.name ||= names.get(item.id)||'未知选手';
     }
-    return {...state,previousTasks,previousTask:previousTasks.normal??null,...await actionStatus(db,current,player),...await playerRecords(db,player,phase,state.round),canDrop:Boolean(canDrop),enrolled:true,teamName:player.team_name,combat:['settled','finished'].includes(phase)?await db.prepare('SELECT team_id AS team,representative FROM game_cell_result WHERE round=? AND cell=?').bind(state.round,player.cell).first():null,cell:player.cell,cash:player.cash,teamCash:team.cash,planned:move?.cell??null,firstMove:Boolean(firstMove),moveLocked,
+    return {...state,previousTasks,previousTask:previousTasks.normal??null,...await actionStatus(db,current,player),...await playerRecords(db,player,phase,state.round),canDrop:Boolean(canDrop),enrolled:true,operator:player.operator??null,teamName:player.team_name,combat:['settled','finished'].includes(phase)?await db.prepare('SELECT team_id AS team,representative FROM game_cell_result WHERE round=? AND cell=?').bind(state.round,player.cell).first():null,cell:player.cell,cash:player.cash,teamCash:team.cash,planned:move?.cell??null,firstMove:Boolean(firstMove),moveLocked,
       withdrawn:Boolean(player.withdrawn_round),downed:Boolean(player.down_round&&!player.eliminated_round),eliminated:Boolean(player.eliminated_round), allowed:phase==='move'&&!current.draw_error?moves():[],questions,
       rescueTargets:phase==='settled'&&await operationsAllowed(db,player,state.round)?rescueTargets(db,player,state.round):[],recon,reconRound:snapshotRow?.round};
   }

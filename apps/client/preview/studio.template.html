@@ -34,9 +34,31 @@ option{color:CanvasText;background:Canvas}
 :root[data-style=glass] #props{background:var(--neutral-2)}
 @media(max-width:1090px){header{gap:4px;padding:6px}header button,#save,header select{padding:6px;font-size:12px}header span{display:none}header strong{font-size:14px}}
 @media(max-width:840px){:root[data-style=glass] main{height:auto;gap:10px}header{justify-content:center}#status{width:auto}#left{padding-bottom:12px}}
+
+#current{display:flex;align-items:center;text-align:left;gap:10px;width:100%;padding:8px;border-radius:var(--radius-md);background:var(--accent-soft)}
+#cover{width:35%;border-radius:var(--radius-sm)}
+#current small,#catalog small{display:block;margin-top:4px;overflow-wrap:anywhere}
+#browse{width:100%;margin:8px 0;color:var(--accent)}
+#library{width:min(850px,95vw);max-height:88dvh;padding:20px;overflow:hidden;background-color:var(--neutral-1)}
+#library h2{margin:0}#closeLib,#total{margin-left:auto}
+#order{width:auto;margin:0}#query{min-width:140px}
+#catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(165px,100%),1fr));gap:12px;max-height:calc(88dvh - 196px);overflow:auto;padding:3px}
+#catalog article{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-md);padding:10px}
+#catalog article.active{border-color:var(--accent);background:var(--accent-soft)}
+#catalog button.pick{display:block;width:100%;border:0;border-radius:var(--radius-sm);background:transparent;text-align:left;padding:0}
+.pick img{display:block;width:100%;border-radius:var(--radius-sm);margin-bottom:8px}
+#catalog .line{margin:6px 0 0;justify-content:space-between}
+#catalog p{grid-column:1/-1}
+@media(max-width:840px){#cover{width:48px}#catalog{grid-template-columns:repeat(2,minmax(0,1fr));max-height:calc(88dvh - 235px)}}
 </style>
 <header><img src="__LOGO__" width="32" height="32" alt="IB"><strong>Ink & Blades</strong><span>设计工坊</span><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="project">保存工程</button><button id="open">打开工程</button><small id="status"></small><select id="style" aria-label="界面风格"><option value="ink">墨刃默认</option><option value="glass">霜琉璃</option></select><select id="theme" aria-label="明暗模式"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select><button id="save">导出图片 ↓</button></header>
-<main><aside id="left"><h2>卡牌模板</h2><nav></nav><label><input type="checkbox" id="sync" style="width:auto;display:inline"> 切换时沿用武将与技能</label>
+<main><aside id="left"><h2>卡牌模板</h2><button id="current" disabled aria-label="打开模板库"><img id="cover" alt=""><span><b id="title"></b><small id="credit"></small></span></button>
+<button id="browse" disabled>切换模板</button>
+<dialog id="library" aria-label="模板库">
+<div class="line"><h2>模板库</h2><button id="closeLib">关闭</button></div>
+<div class="line"><input id="query" type="search" placeholder="搜索模板名、版本或来源" aria-label="搜索模板"><select id="order" aria-label="模板排序"><option>默认排序</option><option>名称排序</option><option>来源排序</option><option>最近使用</option><option>收藏优先</option></select></div>
+<div class="line"><button id="only">☆ 只看收藏</button><small id="total"></small></div>
+<div id="catalog"></div></dialog><label><input type="checkbox" id="sync" style="width:auto;display:inline"> 切换时沿用武将与技能</label>
 <h3>素材</h3><div class="line"><button id="upload">替换立绘</button><button id="cut">人物出框</button><button id="extra">＋ 图片</button><button id="text">＋ 文字</button></div>
 <small>出框请使用已抠好的人物透明 PNG。自定义素材位于最上方。</small>
 <h3>图层</h3><div id="layers"></div></aside>

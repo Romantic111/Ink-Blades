@@ -1,5 +1,10 @@
 // 在预览目录运行 node build.cjs 白银之城文件路径 告示牌文件路径
-if(process.argv.length!==4)throw Error('请依次提供两份模板')
+// 已有模板的顺序对应旧工程索引，新增同版式模板时追加，展示排序单独处理。
+const catalog=[
+ {id:'silver-city',name:'白银之城',source:'绯瞳',layout:'silver',variant:'星纹卷宗版（柔光新字版）'},
+ {id:'notice-board',name:'告示牌',source:'绯瞳',layout:'paper',variant:'复古报刊'}
+]
+if(process.argv.length!==catalog.length+2)throw Error('请按模板目录顺序提供 PSD 文件')
 const fs=require('fs'),ag=require('ag-psd'),{createCanvas,ImageData}=require('@napi-rs/canvas')
 ag.initializeCanvas(createCanvas,(width,height)=>new ImageData(width,height))
 function extract(file){
@@ -59,7 +64,7 @@ function extract(file){
  data.overlay=url(c,'webp')
  return data
 }
-const templates=process.argv.slice(2).map(extract)
+const templates=process.argv.slice(2).map((file,i)=>({...catalog[i],...extract(file)}))
 // 把社区样式和标识内联，离线打开时无需访问网站。
 const read=path=>fs.readFileSync(path,'utf8')
 const glass=read('../src/styles/main.css').match(/:root\[data-style='glass'\],\s*:root\[data-style='glass'\] body\s*\{[^}]+\}/)

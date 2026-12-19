@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),canvas=$('card'),ctx=canvas.getContext('2d'),names=['白银之城','告示牌'],nav=document.querySelector('nav')
+const $=id=>document.getElementById(id),canvas=$('card'),ctx=canvas.getContext('2d'),names=cards.map(c=>c.name)
 const fonts=['宋体','微软雅黑','楷体','黑体','仿宋','Georgia'],tones=['原色','深蓝','朱红','墨黑','金色','白色'],inks=['','midnightblue','firebrick','black','darkgoldenrod','ivory']
 const assets=new Map(),past=[],future=[]
 let state,selected='立绘',hits=[],drag,timer,lastEdit,db
@@ -49,7 +49,8 @@ function update(){
 function change(fn){mark();fn();render();update()}
 async function restore(raw,record=false){
  const next=JSON.parse(raw)
- if(![0,1].includes(next.index)||next.docs.length!==2)throw Error()
+ if(!Number.isInteger(next.index)||!cards[next.index]||next.docs.length>cards.length||!next.docs[next.index])throw Error()
+ while(next.docs.length<cards.length)next.docs.push(seed(cards[next.docs.length]))
  for(const d of next.docs){
  if(!d.skills.length||d.skills.length>10||!d.layers||!d.values||!Array.isArray(d.extras))throw Error()
  for(const src of [d.art,...d.extras.map(e=>e.src)].filter(Boolean)){
@@ -107,7 +108,10 @@ function render(){
  const c=card(),d=doc(),open=[...$('panel').children].map(a=>a.open),scroll=$('panel').parentElement.scrollTop
  canvas.width=c.w;canvas.height=c.h
  $('info').textContent=names[state.index]+'　/　'+c.w+' × '+c.h+' px'
- Array.from(nav.children).forEach((b,i)=>b.classList.toggle('active',state.index===i))
+ $('cover').src=c.thumb
+ $('title').textContent=c.name
+ $('credit').textContent='来源：'+c.source
+ $('browse').disabled=$('current').disabled=false
  $('panel').replaceChildren()
  const basic=group('武将资料',true)
  for(const k of ['武将名称','体力数字','势力','武将称号','英文名','扩展名'])field(basic,k,d.values,k,k==='体力数字'?'number':'text',[1,9])
@@ -120,13 +124,13 @@ function render(){
  skillsUI()
  const other=group('引文与署名')
  for(const k of ['引文','评价者','设计师','画师'])field(other,k,d.values,k,k==='引文'?'area':'text')
- if(state.index){const press=group('报刊信息');for(const k of ['报头','报头英文','特刊','刊号','刊年','版次','图号','说明','图注副题'])field(press,k,d.values,k)}
+ if(c.layout==='paper'){const press=group('报刊信息');for(const k of ['报头','报头英文','特刊','刊号','刊年','版次','图号','说明','图注副题'])field(press,k,d.values,k)}
  Array.from($('panel').children).forEach((a,i)=>a.open=open[i]??a.open)
  layersUI();draw();$('panel').parentElement.scrollTop=scroll
 }
 function layersUI(){
  const d=doc(),keys=[...d.extras.map(e=>e.id).reverse(),'技能区',...card().fields.filter(f=>!f.key.startsWith('技能')).map(f=>f.key),'立绘']
- if(!state.index)keys.splice(-1,0,'体力数字')
+ if(card().layout==='silver')keys.splice(-1,0,'体力数字')
  if(!keys.includes(selected))selected='立绘'
  $('layers').replaceChildren()
  for(const k of keys){
@@ -180,7 +184,7 @@ function parse(body){
  return parts
 }
 function skills(){
- const c=card(),d=doc(),paper=state.index,count=d.skills.length
+ const c=card(),d=doc(),paper=c.layout==='paper',count=d.skills.length
  if(layer('技能区').hidden)return
  const x=paper?135:78,y=paper?1355:1350,w=paper?1376:1304,h=paper?682:568
  const cols=d.columns==='双栏'||(d.columns==='自动'&&count>=4)?2:1
@@ -233,7 +237,7 @@ function skills(){
  })
 }
 function draw(){
- const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=state.index
+ const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper'
  hits=[];$('hint').textContent='';$('save').disabled=false
  ctx.drawImage(c.bg,0,0)
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
@@ -317,7 +321,7 @@ canvas.onwheel=e=>{
 $('zoom').onclick=()=>canvas.classList.add('large')
 document.onkeydown=e=>{
  if(e.key==='Escape')canvas.classList.remove('large')
- if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||$('export').open)return
+ if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||$('library').open||$('export').open)return
  if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)){e.preventDefault();$(e.shiftKey||e.key==='y'?'redo':'undo').click()}
  const l=layer(selected)
  if(e.key.startsWith('Arrow')&&!l.lock){
@@ -373,14 +377,15 @@ $('download').onclick=()=>{
  const type=$('format').value.toLowerCase()
  out.toBlob(blob=>{if(blob)download(blob,(doc().values.武将名称||'武将')+'-'+names[state.index]+'.'+blob.type.split('/')[1]);$('export').close()},'image/'+type,.96)
 }
-async function start(){
- state={index:0,docs:cards.map(seed)}
- for(const c of cards){
- for(const k of ['bg','overlay','band'])c[k]=await picture(c[k])
- for(const f of [...c.fields,c.orb,c.sign,c.art].filter(Boolean))f.img=await picture(f.img)
- }
- cards.forEach((c,i)=>{
- const b=button(nav,'',()=>{
+
+const prefsKey='ib-studio-library'
+let prefs={stars:[],recent:[],order:0},onlyStars=false
+try{Object.assign(prefs,JSON.parse(localStorage.getItem(prefsKey)))}catch{}
+function remember(){try{localStorage.setItem(prefsKey,JSON.stringify(prefs))}catch{}}
+function choose(i){
+ $('library').close()
+ prefs.recent=[cards[i].id,...prefs.recent.filter(id=>id!==cards[i].id)]
+ remember()
  if(i===state.index)return
  change(()=>{
  const prev=doc();state.index=i;selected='立绘'
@@ -390,9 +395,51 @@ async function start(){
  d.skills=structuredClone(prev.skills);d.art=prev.art;d.layers.立绘={}
  }
  })
- })
+}
+function listCards(){
+ const grid=$('catalog'),q=$('query').value.trim().toLowerCase()
+ const starred=c=>prefs.stars.includes(c.id)
+ const recent=c=>prefs.recent.includes(c.id)?prefs.recent.indexOf(c.id):cards.length
+ const compare=[()=>0,(a,b)=>a.name.localeCompare(b.name,'zh-CN'),(a,b)=>a.source.localeCompare(b.source,'zh-CN')||a.name.localeCompare(b.name,'zh-CN'),(a,b)=>recent(a)-recent(b),(a,b)=>Number(starred(b))-Number(starred(a))]
+ const matches=cards.filter(c=>(!onlyStars||starred(c))&&[c.name,c.variant,c.source].some(t=>t.toLowerCase().includes(q))).sort(compare[prefs.order])
+ $('total').textContent='显示 '+matches.length+' / '+cards.length+' 套'
+ grid.replaceChildren()
+ if(!matches.length)el(grid,'p',onlyStars?'没有符合条件的收藏，试试关闭「只看收藏」。':'没有找到模板，试试搜索来源。')
+ for(const c of matches){
+ const row=el(grid,'article',null,c===card()?'active':''),pick=button(row,'',()=>choose(cards.indexOf(c)),'pick')
+ const img=el(pick,'img');img.alt='';img.src=c.thumb
+ el(pick,'b',c.name+(c===card()?' · 当前':''));el(pick,'small',c.variant)
+ const line=el(row,'div',null,'line')
+ el(line,'small','来源：'+c.source)
+ const star=button(line,starred(c)?'★':'☆',()=>{
+ prefs.stars=starred(c)?prefs.stars.filter(id=>id!==c.id):[...prefs.stars,c.id]
+ remember();listCards()
+ },starred(c)?'accent':'')
+ star.title=(starred(c)?'取消收藏':'收藏')+c.name
+ star.setAttribute('aria-label',star.title)
+ }
+}
+$('browse').onclick=$('current').onclick=()=>{
+ $('order').selectedIndex=prefs.order
+ $('query').value='';onlyStars=false;$('only').classList.remove('active')
+ listCards();$('library').showModal();$('query').focus()
+}
+$('closeLib').onclick=()=>$('library').close()
+$('only').onclick=()=>{onlyStars=!onlyStars;$('only').classList.toggle('active',onlyStars);listCards()}
+$('query').oninput=listCards
+$('order').onchange=()=>{prefs.order=$('order').selectedIndex;remember();listCards()}
+async function start(){
+ state={index:0,docs:cards.map(seed)}
+ for(const c of cards){
+ for(const k of ['bg','overlay','band'])c[k]=await picture(c[k])
+ for(const f of [...c.fields,c.orb,c.sign,c.art].filter(Boolean))f.img=await picture(f.img)
+ }
+ cards.forEach((c,i)=>{
  state.index=i;canvas.width=c.w;canvas.height=c.h;draw()
- const im=el(b,'img');im.src=canvas.toDataURL('image/jpeg',.8);el(b,'span',names[i])
+ const small=document.createElement('canvas')
+ small.width=360;small.height=Math.round(360*c.h/c.w)
+ small.getContext('2d').drawImage(canvas,0,0,small.width,small.height)
+ c.thumb=small.toDataURL('image/jpeg',.88)
  })
  state.index=0;render();$('undo').disabled=$('redo').disabled=true
  try{

@@ -173,14 +173,17 @@ export async function callDeepSeek(messages, config) {
     signal: AbortSignal.timeout(25000),
   });
   if (!response.ok) {
-    throw new Error(`DeepSeek API HTTP ${response.status}`);
+    throw Object.assign(new Error(`DeepSeek API HTTP ${response.status}`), {status:response.status});
   }
   const data = await response.json();
-  if(config.usage){
-    const stmt=config.usage.prepare('INSERT INTO ib_calls(model,input,output,created) VALUES(?,?,?,?)');
-    const args=[config.model,data.usage?.prompt_tokens||0,data.usage?.completion_tokens||0,Date.now()];
-    if(stmt.bind)stmt.bind(...args).run();else stmt.run(...args);
-  }
+  // 用量统计失败时仍保留已获取的模型回复。
+  try {
+    if(config.usage){
+      const stmt=config.usage.prepare('INSERT INTO ib_calls(model,input,output,created) VALUES(?,?,?,?)');
+      const args=[config.model,data.usage?.prompt_tokens||0,data.usage?.completion_tokens||0,Date.now()];
+      if(stmt.bind)stmt.bind(...args).run();else stmt.run(...args);
+    }
+  } catch { console.warn('[ai-bot] 用量记录失败'); }
   return data?.choices?.[0]?.message?.content ?? '';
 }
 
@@ -208,18 +211,36 @@ export async function runBotDm(db,botId,config,{sender,msg}){
   if(rows.at(-1)?.id!==msg||rows.at(-1).sender!==sender){clear();return;}
   let body;
   try{
-    const raw=await callDeepSeek([
+    const messages=[
       {role:'system',content:config.systemPrompt+'\n这里是你和一位用户的私聊。直接回复对方，不需要被提及。只使用本段对话，不生成附件或引用标记。'},
       ...rows.map(r=>({role:r.sender===botId?'assistant':'user',content:r.body.slice(0,1200)}))
-    ],{...config,maxTokens:450});
+    ];
+    let raw;
+    try {
+      raw=await callDeepSeek(messages,{...config,maxTokens:450});
+    } catch (error) {
+      const transient=error.name==='TimeoutError'||error instanceof TypeError||[408,500,502,503,504].includes(error.status);
+      if(!transient)throw error;
+      console.warn('[ai-bot] 私聊请求重试',error.status||error.name);
+      await new Promise(resolve=>setTimeout(resolve,900));
+      if(config.isCurrent?.()===false||history().at(-1)?.id!==msg)return;
+      raw=await callDeepSeek(messages,{...config,maxTokens:450});
+    }
     body=sanitizeReply(raw,950).replace(/\[\[/g,'［［');
-  }catch{
-    body='暂时没连上模型，请稍后再发一次。';
+  }catch(error){
+    console.warn('[ai-bot] 私聊请求失败',error.status||error.name);
+    if(error.status===429)body='模型请求过于频繁，请稍后再试。';
+    else if([400,401,402,403,404,422].includes(error.status))body='模型服务配置或账户异常，请联系管理员检查。';
+    else if(error.name==='TimeoutError')body='模型回复超时，请稍后再试。';
+    else body='模型服务暂时不可用，请稍后再试。';
   }
   if(config.isCurrent?.()===false||history().map(r=>r.id).join()!==rows.map(r=>r.id).join())return;
   db.exec('BEGIN IMMEDIATE');
   try{
     if(clear().changes){
+      db.prepare(`INSERT INTO chat_dm_pref(user_id,peer_id,pinned,muted,dm_last_read_id)
+        VALUES(?,?,0,0,?) ON CONFLICT(user_id,peer_id) DO UPDATE SET
+        dm_last_read_id=MAX(chat_dm_pref.dm_last_read_id,excluded.dm_last_read_id)`).run(botId,sender,msg);
       const now=Date.now();
       body ||= '刚才没能生成回复，换个说法试试吧。';
       db.prepare('INSERT INTO platform_dm(sender,recipient,body,posted) VALUES(?,?,?,?)').run(botId,sender,body,now);

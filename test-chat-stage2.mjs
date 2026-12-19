@@ -6,11 +6,13 @@ import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 const prompts=[];
+const failures=[];
 const model=createServer(async(req,res)=>{
   let body='';
   req.setEncoding('utf8');
   for await(const chunk of req)body+=chunk;
   prompts.push(JSON.parse(body));
+  if(failures.length){res.writeHead(failures.shift());res.end();return;}
   res.end(JSON.stringify({choices:[{message:{content:'私聊回复😊'}}]}));
 });
 await new Promise(resolve=>model.listen(0,'127.0.0.1',resolve));
@@ -259,6 +261,23 @@ try {
     const before=prompts.length;
     await runBotDm(dmDb,BOT_ID,{baseUrl:'http://127.0.0.1:'+model.address().port},{sender,msg});
     assert.equal(prompts.length,before);
+    // 停止后台轮询，避免与下面手动触发的私聊任务争抢同一条消息。
+    const stopped=new Promise(resolve=>child.once('exit',resolve));
+    child.kill();
+    await stopped;
+    const receipt=()=>dmDb.prepare('SELECT dm_last_read_id AS id FROM chat_dm_pref WHERE user_id=? AND peer_id=?').get(BOT_ID,sender).id;
+    assert.ok(receipt()>0 && receipt()<msg);
+    async function simulate(status){
+      failures.push(status);
+      const next=Number(dmDb.prepare('INSERT INTO platform_dm(sender,recipient,body,posted) VALUES(?,?,?,?)').run(sender,BOT_ID,'测试',Date.now()).lastInsertRowid);
+      dmDb.prepare('INSERT OR REPLACE INTO bot_dm_pending(sender,msg) VALUES(?,?)').run(sender,next);
+      await runBotDm(dmDb,BOT_ID,{baseUrl:'http://127.0.0.1:'+model.address().port},{sender,msg:next});
+      assert.equal(receipt(),next);
+      return dmDb.prepare('SELECT body FROM platform_dm WHERE sender=? AND recipient=? ORDER BY id DESC LIMIT 1').get(BOT_ID,sender).body;
+    }
+    assert.match(await simulate(429),/频繁/);
+    assert.match(await simulate(401),/管理员/);
+    assert.equal(await simulate(503),'私聊回复😊');
   } finally { dmDb.close(); }
   console.log('Stage 2 chat enhancements tests PASS');
 } finally {

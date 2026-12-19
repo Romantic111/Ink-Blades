@@ -12,11 +12,13 @@ import { toolbox, snapshot, recordSettlement, audit, controls, changes } from '.
 import { cashContext, clearCashContext, dropUsed, operationsAllowed, pickDrop, playerRecords, rankings, competitionApi, collectHeart, awardHeart } from './complete-rules.mjs';
 Object.assign(roles,{gameDeadline:'admin',gameDrop:'player',gamePublish:'admin',gameHeartMark:'admin',questionBank:'admin',saveQuestionBank:'admin',gameSwitch:'player',gameWithdraw:'player',gameRescue:'player'});
 Object.assign(methods,{gameDeadline:'POST',gameDrop:'POST',gamePublish:'POST',gameHeartMark:'POST',questionBank:'GET',saveQuestionBank:'POST',gameSwitch:'POST',gameWithdraw:'POST',gameRescue:'POST'});
+roles.proxySubmit='admin';
+methods.proxySubmit='POST';
 roles.grantSubmissionEdit='admin';
 methods.grantSubmissionEdit='POST';
 roles.setSubmissionDeadline='admin';
 methods.setSubmissionDeadline='POST';
-import { removeForfeitedMembers } from './teams-social.mjs';
+import { proxySubmit, removeForfeitedMembers } from './teams-social.mjs';
 const json = (data,status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 function fail(status,message){throw Object.assign(new Error(message),{status});}
 function checkedText(value,max){
@@ -115,6 +117,11 @@ async function reviewApi(request,env,route){
     rounds:await rows('SELECT id,locked FROM review_round ORDER BY id'),
     assignments:await rows(`SELECT account.name,COALESCE(CAST(registration.id AS TEXT),account.name) AS playerId,
       assignment.round,assignment.cell,assignment.code,assignment.kind,assignment.skill IS NOT NULL AS submitted,
+      u.uid AS proxyUid,u.nickname AS proxyName,gp.team_name AS proxyTeam,
+      f.player IS NOT NULL AS forfeited,
+      COALESCE(g.phase IN ('submission','review') AND assignment.confirmed=0
+        AND gp.down_round IS NULL AND gp.eliminated_round IS NULL AND gp.token IS NOT NULL
+        AND (gp.withdrawn_round IS NULL OR f.player IS NOT NULL),0) AS canProxy,
       assignment.confirmed AS confirmed,assignment.prompt,assignment.extra_edits AS extraEdits,
       COALESCE(g.phase IN ('move','submission','review'),0) AS canGrantEdit,
       COALESCE(assignment.rarity,(SELECT q.rarity FROM game_question q WHERE q.round=assignment.round AND q.cell=assignment.cell)) AS rarity,
@@ -124,6 +131,9 @@ async function reviewApi(request,env,route){
       COALESCE(assignment.explanation,'') AS explanation,COALESCE(assignment.example,'') AS example
       FROM assignment JOIN account ON account.token=assignment.player
       LEFT JOIN game_round g ON g.id=assignment.round
+      LEFT JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=assignment.player
+      LEFT JOIN game_player gp ON gp.token=assignment.player AND gp.match_id=g.match_id
+      LEFT JOIN submission_forfeit f ON f.player=assignment.player AND f.round=assignment.round
       LEFT JOIN registration ON registration.token=assignment.player ORDER BY assignment.round DESC,assignment.cell,account.name`),
   };
   if(route==='results'){
@@ -221,6 +231,7 @@ async function reviewApi(request,env,route){
     return {deadline,changed:result.meta.changes};
   }
 
+  if(route==='proxySubmit')return db.transaction(()=>proxySubmit(db,data));
   if(route==='grantSubmissionEdit'){
     if(typeof data.code!=='string'||!data.code)fail(400,'请选择要增加投稿次数的稿件。');
     db.transaction(()=>{

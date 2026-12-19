@@ -221,7 +221,7 @@ const filteredAssignments = computed(() => {
   const q = assignmentSearch.value.trim().toLowerCase();
   if (!q) return assignments.value;
   return assignments.value.filter((r) =>
-    `${r.name} ${r.prompt} ${r.generalName} ${r.skill}`.toLowerCase().includes(q)
+    `${r.name} ${r.proxyName} ${r.proxyUid} ${r.prompt} ${r.generalName} ${r.skill}`.toLowerCase().includes(q)
   );
 });
 
@@ -317,6 +317,39 @@ async function executePhaseAction(): Promise<void> {
     await Promise.all([loadAdmin(), loadGame(), ...(action === 'gameStart' ? [loadRegistrations()] : [])]);
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '操作执行失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+const proxyDialog = ref<HTMLDialogElement>();
+const proxyRow = ref<AdminAssignmentRow>();
+const proxyError = ref('');
+const draft = reactive({ generalName:'', hp:'', title:'', skill:'', faq:'', designIdea:'' });
+
+function openProxy(row: AdminAssignmentRow) {
+  proxyRow.value = row;
+  proxyError.value = '';
+  for (const key of Object.keys(draft) as (keyof typeof draft)[]) draft[key] = row[key] ?? '';
+  proxyDialog.value?.showModal();
+}
+
+async function saveProxy() {
+  const row = proxyRow.value;
+  if (!row || busy.value) return;
+  busy.value = true;
+  proxyError.value = '';
+  try {
+    await platformApi.reviewPost('proxySubmit', {
+      ...draft, code:row.code, round:row.round, uid:row.proxyUid, prompt:row.prompt,
+      restore:!!row.forfeited, previousSkill:row.skill
+    });
+    proxyDialog.value?.close();
+    statusMessage.value = row.forfeited ? '已恢复原队伍和参赛资格，稿件已送评。' : '已代投并送评。';
+    await Promise.all([loadAdmin(),loadGame(),loadRegistrations()]);
+  } catch (err) {
+    if (proxyDialog.value?.open) proxyError.value = err instanceof Error ? err.message : '代投失败';
+    else errorText.value = '代投成功，请刷新查看最新状态。';
   } finally {
     busy.value = false;
   }
@@ -561,6 +594,33 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <dialog ref="proxyDialog" class="m-auto w-[min(94vw,38rem)] max-h-[88dvh] overflow-y-auto rounded-2xl border border-line bg-surface text-ink-1 p-5 backdrop:bg-black/60" @cancel="busy && $event.preventDefault()">
+    <form v-if="proxyRow" class="space-y-4 text-sm [&_input]:w-full [&_textarea]:w-full [&_input]:rounded-lg [&_textarea]:rounded-lg [&_input]:border [&_textarea]:border [&_input]:border-line [&_textarea]:border-line [&_input]:bg-transparent [&_textarea]:bg-transparent [&_input]:p-2 [&_textarea]:p-2" @submit.prevent="saveProxy">
+      <h2 class="text-lg font-bold">{{ proxyRow.forfeited ? '代投与恢复弃权' : '主办代投' }}</h2>
+      <div class="space-y-1 rounded-xl border border-line p-3">
+        <strong>{{ proxyRow.proxyName || proxyRow.name }} · UID {{ proxyRow.proxyUid }} · {{ proxyRow.proxyTeam }}</strong>
+        <p>第 {{ Math.ceil(proxyRow.round/30) }} 局 · 第 {{ (proxyRow.round-1)%30+1 }} 轮 · {{ proxyRow.cell }}</p>
+        <p>{{ proxyRow.prompt }}</p>
+      </div>
+      <p v-if="proxyRow.forfeited" class="text-accent">提交后会同时撤销本轮超时弃权，恢复原队伍和参赛资格。</p>
+      <p v-if="proxyRow.skill">已带入未确认的旧稿，请先核对是否符合当前题目。</p>
+      <div class="grid grid-cols-2 gap-3">
+        <label>武将名<input v-model.trim="draft.generalName" maxlength="60" required /></label>
+        <label>血量<input v-model.trim="draft.hp" maxlength="30" required /></label>
+      </div>
+      <label class="block">称号（选填）<input v-model="draft.title" maxlength="60" /></label>
+      <label class="block">技能<textarea v-model="draft.skill" rows="7" required maxlength="20000" placeholder="可直接粘贴多条技能和概念说明"></textarea></label>
+      <details><summary class="cursor-pointer">设计思路与 FAQ（选填）</summary>
+        <label class="block">设计思路<textarea v-model="draft.designIdea" maxlength="20000"></textarea></label>
+        <label class="block">FAQ<textarea v-model="draft.faq" maxlength="20000"></textarea></label>
+      </details>
+      <p v-if="proxyError" role="alert" class="text-accent">{{ proxyError }}</p>
+      <div class="flex justify-end gap-3">
+        <button type="button" :disabled="busy" @click="proxyDialog?.close()">取消</button>
+        <button type="submit" class="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-50" :disabled="busy">{{ busy ? '提交中…' : proxyRow.forfeited ? '恢复参赛并送评' : '确认代投并送评' }}</button>
+      </div>
+    </form>
+  </dialog>
   <div class="space-y-[var(--space-2)]" data-testid="workstation-admin-view">
     <!-- 回合总控台 -->
     <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
@@ -846,7 +906,7 @@ onUnmounted(() => {
         <input
           v-model="assignmentSearch"
           type="search"
-          placeholder="搜索选手 / 题目 / 武将名..."
+          placeholder="搜索 UID / 选手 / 题目 / 武将名..."
           class="h-9 w-full sm:w-64 rounded-[var(--radius-sm)] border border-line bg-canvas px-3 text-[length:var(--text-sm)] text-ink-1"
         />
         <ArchiveImport ref="importer" />
@@ -931,7 +991,10 @@ onUnmounted(() => {
                 <AppButton v-if="row.submitted" variant="secondary" size="sm" @click="openScoreEditor(row.code)">
                   录入 / 查看评分
                 </AppButton>
-                <span v-else class="text-ink-3">—</span>
+                <span v-else-if="!row.canProxy" class="text-ink-3">—</span>
+                <AppButton v-if="row.canProxy" class="mt-1 block" variant="secondary" size="sm" :disabled="busy" @click="openProxy(row)">
+                  {{ row.forfeited ? '代投与恢复弃权' : '主办代投' }}
+                </AppButton>
                 <button v-if="row.submitted" class="block mt-2 text-accent text-sm" @click="importer?.open([row.code])">导入荣誉殿堂</button>
                 <div v-if="row.confirmed && row.canGrantEdit" class="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <AppButton variant="secondary" size="sm" :disabled="busy" @click="grantSubmissionEdit(row.code)">增加 1 次投稿</AppButton>

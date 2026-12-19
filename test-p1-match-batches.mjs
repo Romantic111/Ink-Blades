@@ -370,6 +370,21 @@ assert.notEqual(secondSwitch,firstSwitch);
   await request('/review/api/gameStatus?match=92',{cookie:organizer});
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM submission_deadline WHERE enforced_at IS NOT NULL').get().n,2);
   assert.equal(db.prepare("SELECT withdrawn_round FROM game_player WHERE token='deadline-no-forfeit'").get().withdrawn_round,null);
+  db.exec("UPDATE game_player SET team_name='第39队' WHERE team_id='deadline-team'");
+  const proxy={code:'deadline-draft',round:2710,restore:true,previousSkill:'测试草稿',prompt:'未确认',
+    uid:db.prepare("SELECT uid FROM platform_user WHERE id='captain'").get().uid,
+    generalName:'补稿',hp:'5',skill:'代投技能'};
+  const postProxy=(cookie,data,status=200)=>request('/review/api/proxySubmit',{cookie,data,status});
+  const listed=(await request('/review/api/admin',{cookie:organizer})).json.assignments.find(r=>r.code===proxy.code);
+  assert.ok(listed.canProxy && listed.forfeited);
+  await postProxy(judgeCookie,proxy,403);
+  await postProxy(organizer,{...proxy,prompt:'旧题'},409);
+  await postProxy(organizer,proxy);
+  await postProxy(organizer,proxy,409);
+  assert.equal(db.prepare("SELECT withdrawn_round FROM game_player WHERE token='captain'").get().withdrawn_round,null);
+  assert.equal(db.prepare('SELECT size FROM contest_team WHERE id=1').get().size,2);
+  assert.equal(db.prepare("SELECT status FROM registration WHERE token='captain'").get().status,'approved');
+  assert.ok((await request('/review/api/review',{cookie:judgeCookie})).json.entries.some(r=>r.code===proxy.code&&r.skill===proxy.skill));
   console.log('PASS 批量投稿截止、到期锁稿、弃权名单、队长交接和已确认稿件留存。');
 }
 console.log('PASS 队伍公示、不同选手可同题、个人重题换题及旧稿留存、按题级结算、投稿、跨轮次题目去重及无题轮次自动推进。');

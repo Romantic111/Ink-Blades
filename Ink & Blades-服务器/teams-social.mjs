@@ -518,3 +518,50 @@ export function cancelSignup(db,user,phase,id){
     fail(409,'已有其他队员的队伍，请联系主办取消。');
   return cancelTeam(db,own.id,[own.id],[]);
 }
+
+// 同一事务内校验原题、恢复队伍并确认稿件。
+export function proxySubmit(db,data){
+  const field=(key,max,required=false)=>{
+    const value=typeof data[key]==='string'?data[key].trim():'';
+    if((required&&!value)||value.length>max)fail(400,'请检查武将名、血量、技能和各字段长度。');
+    return value;
+  };
+  const values=[field('generalName',60,true),field('hp',30,true),field('title',60),field('skill',20000,true),field('faq',20000),field('designIdea',20000)];
+  const a=one(db,`SELECT a.*,p.team_id,p.team_name,p.match_id,p.withdrawn_round,u.id AS userId,u.uid,r.operator,r.status,
+    f.player AS forfeited FROM assignment a JOIN game_round g ON g.id=a.round
+    JOIN review_round rr ON rr.id=a.round JOIN game_player p ON p.token=a.player AND p.match_id=g.match_id
+    JOIN platform_user u ON ${tokenOf}=p.token JOIN registration r ON r.token=p.token
+    LEFT JOIN submission_forfeit f ON f.player=p.token AND f.round=a.round
+    WHERE a.code=? AND a.round=? AND a.confirmed=0 AND g.phase IN ('submission','review')
+    AND p.down_round IS NULL AND p.eliminated_round IS NULL
+    AND NOT EXISTS(SELECT 1 FROM score WHERE code=a.code)`,field('code',128,true),Number(data.round));
+  if(!a||a.prompt!==data.prompt||a.uid!==data.uid||Boolean(a.forfeited)!==data.restore||
+    (a.skill??'')!==data.previousSkill)fail(409,'稿件、选手或轮次状态已变化，请刷新后核对。');
+  if(a.forfeited){
+    if(a.withdrawn_round!==a.round||a.status!=='cancelled'||current(db,a.userId)||!a.team_name)
+      fail(409,'弃权状态或原队伍异常，无法自动恢复。');
+    if(one(db,`SELECT 1 FROM assignment WHERE player=? AND round=? AND code<>? AND (confirmed=0 OR skill IS NULL)`,a.player,a.round,a.code))
+      fail(409,'该选手还有其他未交题目，无法仅凭这一稿恢复。');
+    let team=one(db,'SELECT * FROM contest_team WHERE name_key=?',a.team_name.toLowerCase());
+    const peers=rows(db,`SELECT m.team_id FROM game_player p JOIN platform_user u ON ${tokenOf}=p.token
+      JOIN contest_member m ON m.user_id=u.id WHERE p.match_id=? AND p.team_id=?`,a.match_id,a.team_id);
+    if(peers.some(m=>m.team_id!==team?.id))fail(409,'原队友已变更队伍。');
+    if(team){
+      const members=memberList(db,team.id);
+      if(!peers.length||members.length!==peers.length||members.length>=3||members.some(m=>m.operator===a.operator))
+        fail(409,'队伍成员、人数或干员冲突。');
+      team.size=members.length+1;
+      run(db,'UPDATE contest_team SET size=?,matching=0 WHERE id=?',team.size,team.id);
+    }else{
+      run(db,'INSERT INTO contest_team(captain,name,name_key,size,matching) VALUES(?,?,?,1,0)',a.userId,a.team_name,a.team_name.toLowerCase());
+      team=one(db,'SELECT id,size FROM contest_team WHERE captain=?',a.userId);
+    }
+    run(db,'INSERT INTO contest_member(user_id,team_id,operator) VALUES(?,?,?)',a.userId,team.id,a.operator);
+    run(db,"UPDATE registration SET status='approved' WHERE token=?",a.player);
+    syncTeam(db,team);
+    run(db,'DELETE FROM submission_forfeit WHERE player=? AND round=?',a.player,a.round);
+    run(db,'UPDATE game_player SET withdrawn_round=NULL WHERE token=?',a.player);
+  }else if(a.withdrawn_round!=null||a.status!=='approved')fail(409,'选手不在赛。');
+  run(db,`UPDATE assignment SET general_name=?,hp=?,title=?,skill=?,faq=?,design_idea=?,confirmed=1 WHERE code=?`,...values,a.code);
+  return {restored:Boolean(a.forfeited)};
+}

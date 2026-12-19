@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.55",
+  "uiVersion": "1.0.56",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "b6d80546d5665030",
-  "notes": "社区四大升级：主页内联留言与广场创作空间、三国杀用语体检与查重、强度快评与技能逐条批注、全站点人直达主页与审稿XP勋章闭环",
-  "publishedAt": 1797422281702
+  "hash": "c9adc8f2857efb8d",
+  "notes": "主办工作台支持按 UID 搜索、代投和恢复超时弃权",
+  "publishedAt": 1797672661054
 }

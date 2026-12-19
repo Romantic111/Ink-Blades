@@ -13,7 +13,7 @@ const schema=z.object({
 const data=ref<z.infer<typeof schema>>(),uid=ref(0),delta=ref<number>(),reason=ref(''),expanded=ref(false);
 const {busy,message,send}=useTools(schema);
 const chosen=computed(()=>data.value?.players?.find(p=>p.uid===uid.value));
-const names:Record<string,string>={gameStart:'开赛 / 补队',gameDeadline:'选格截止',setSubmissionDeadline:'投稿截止',lock:'锁稿',gameSettle:'手动结算',gameNext:'推进轮次',gamePublish:'公示成绩',gameHeartMark:'非洲之心标记',saveQuestionBank:'更新题库',manualScores:'主办评分',grantSubmissionEdit:'增加投稿次数',cancelContestTeam:'取消队伍',organizerAddMember:'补录成员'};
+const names:Record<string,string>={gameStart:'开赛 / 补队',gameDeadline:'选格截止',setSubmissionDeadline:'投稿截止',lock:'锁稿',gameSettle:'手动结算',gameNext:'推进轮次',gamePublish:'公示成绩',gameHeartMark:'非洲之心标记',saveQuestionBank:'更新题库',manualScores:'主办评分',proxySubmit:'代投与恢复弃权',grantSubmissionEdit:'增加投稿次数',cancelContestTeam:'取消队伍',organizerAddMember:'补录成员'};
 function describe(raw:string){
   const render=(v:unknown):string=>{
     if(v==null)return '无';

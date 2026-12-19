@@ -9,7 +9,8 @@ export const BOT_ID = createHash('sha256').update('sjd-bot:daqiao:9178').digest(
 
 const DAY_MS = 86400000;
 const DEFAULT_BASE_URL = 'https://api.deepseek.com';
-const DEFAULT_MODEL = 'deepseek-chat';
+// 貂蝉单独配置模型，避免战报等功能的旧配置覆盖聊天模型。
+const botModel = env => env.DAQIAO_MODEL?.trim() || 'deepseek-flash';
 
 const DEFAULT_SYSTEM_PROMPT = [
   '你是 Ink & Blades 社区的 AI 助手貂蝉。被问及身份时，直接说明你是 AI 助手。',
@@ -40,7 +41,7 @@ export function botSettings(stored, env = process.env) {
   return {
     settings,
     providerReady: Boolean(env.DEEPSEEK_API_KEY?.trim()) && env.DAQIAO_BOT_ENABLED !== '0',
-    model: (env.DEEPSEEK_MODEL || DEFAULT_MODEL).trim(),
+    model: botModel(env),
   };
 }
 
@@ -164,6 +165,7 @@ export async function callDeepSeek(messages, config) {
     },
     body: JSON.stringify({
       model: config.model,
+      ...(config.thinking ? { thinking: config.thinking } : {}),
       messages,
       temperature: config.temperature ?? 0.9,
       max_tokens: config.maxTokens ?? 180,
@@ -456,7 +458,8 @@ export function startDaqiaoBot(db, env = process.env) {
         usage:db,
         apiKey,
         baseUrl: (env.DEEPSEEK_BASE_URL || DEFAULT_BASE_URL).trim(),
-        model: (env.DEEPSEEK_MODEL || DEFAULT_MODEL).trim(),
+        model: botModel(env),
+        thinking: botModel(env)==='deepseek-flash' ? {type:'disabled'} : undefined,
         systemPrompt: [DEFAULT_SYSTEM_PROMPT, policy.knowledge && '资料参考：'+policy.knowledge,policy.stickers && '可选表情：'+policy.stickers, env.DAQIAO_SYSTEM_PROMPT, settings.persona && '人设：' + settings.persona,
           settings.style && '说话风格：' + settings.style,settings.examples && '语气示例，按场景借鉴，避免照抄：'+settings.examples,
           '仅在公共聊天室情绪合适时，偶尔在句末追加一个贴纸，如【贴纸：赞同】、【贴纸：疑惑】、【贴纸：惊喜】、【贴纸：无语】、【贴纸：加油】。接话时不要重复自己最近说过的话。被要求评设计时先指出具体技能的时机或收益，再给一条改法。'].filter(Boolean).join('\n'),

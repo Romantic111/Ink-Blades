@@ -10,7 +10,7 @@ const model=createServer(async(req,res)=>{
   let body='';
   req.setEncoding('utf8');
   for await(const chunk of req)body+=chunk;
-  prompts.push(JSON.parse(body).messages);
+  prompts.push(JSON.parse(body));
   res.end(JSON.stringify({choices:[{message:{content:'私聊回复😊'}}]}));
 });
 await new Promise(resolve=>model.listen(0,'127.0.0.1',resolve));
@@ -20,6 +20,7 @@ const port = '18781';
 const base = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, ['Ink & Blades-服务器/server.mjs'], {
   env: { ...process.env, TRID_DATA: dir, TRID_PORT: port, DEEPSEEK_API_KEY:'test',DAQIAO_BOT_ENABLED:'1',
+    DAQIAO_MODEL:'',DEEPSEEK_MODEL:'deepseek-chat',
     DEEPSEEK_BASE_URL:'http://127.0.0.1:'+model.address().port,DAQIAO_MENTION_POLL_MS:'500' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
@@ -243,8 +244,10 @@ try {
       await new Promise(resolve=>setTimeout(resolve,200));
     }
     assert.equal(messages[1]?.body,'私聊回复😊');
-    const context=prompts.find(p=>p.at(-1).content===messages[0].body);
-    assert.equal(context.length,2);
+    const context=prompts.find(p=>p.messages.at(-1).content===messages[0].body);
+    assert.equal(context.messages.length,2);
+    assert.equal(context.model,'deepseek-flash');
+    assert.equal(context.thinking.type,'disabled');
   }
   const dmDb=new DatabaseSync(join(dir,'competition.sqlite'));
   try {

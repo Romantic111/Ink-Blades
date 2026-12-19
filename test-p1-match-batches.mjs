@@ -379,12 +379,27 @@ assert.notEqual(secondSwitch,firstSwitch);
   assert.ok(listed.canProxy && listed.forfeited);
   await postProxy(judgeCookie,proxy,403);
   await postProxy(organizer,{...proxy,prompt:'旧题'},409);
+  assert.equal(listed.submittedAt,null);
   await postProxy(organizer,proxy);
+  const afterProxy=(await request('/review/api/admin',{cookie:organizer})).json.assignments.find(r=>r.code===proxy.code);
+  assert.ok(afterProxy.submittedAt>0 && afterProxy.submittedAt<=Date.now());
+  assert.equal(afterProxy.scoreTotal,null);
   await postProxy(organizer,proxy,409);
   assert.equal(db.prepare("SELECT withdrawn_round FROM game_player WHERE token='captain'").get().withdrawn_round,null);
   assert.equal(db.prepare('SELECT size FROM contest_team WHERE id=1').get().size,2);
   assert.equal(db.prepare("SELECT status FROM registration WHERE token='captain'").get().status,'approved');
   assert.ok((await request('/review/api/review',{cookie:judgeCookie})).json.entries.some(r=>r.code===proxy.code&&r.skill===proxy.skill));
+  const progress=async match=>(await request('/api/tools',{cookie:organizer,data:{op:'manage',match}})).json.judgeOverview;
+  const overview=await progress(91);
+  assert.ok(overview.length);
+  assert.deepEqual(await progress(92),overview);
+  for(const judge of overview){
+    assert.equal(judge.parts.find(p=>p.match===91).total,3);
+    assert.equal(judge.parts.find(p=>p.match===92).total,0);
+    assert.equal(judge.total,judge.parts.reduce((n,p)=>n+p.total,0));
+    assert.equal(judge.done,judge.parts.reduce((n,p)=>n+p.done,0));
+    assert.equal(new Set(judge.parts.map(p=>p.match)).size,judge.parts.length);
+  }
   console.log('PASS 批量投稿截止、到期锁稿、弃权名单、队长交接和已确认稿件留存。');
 }
 console.log('PASS 队伍公示、不同选手可同题、个人重题换题及旧稿留存、按题级结算、投稿、跨轮次题目去重及无题轮次自动推进。');

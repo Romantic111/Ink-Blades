@@ -4,7 +4,11 @@ import {z} from 'zod';
 import {useTools} from '@/api/tools';
 const props=defineProps<{match:number}>();
 const emit=defineEmits<{refresh:[]}>();
+const phases:Record<string,string>={move:'选格',submission:'投稿',review:'阅卷',settled:'已结算',finished:'已结束'};
 const schema=z.object({
+  judgeOverview:z.array(z.object({name:z.string(),done:z.number(),total:z.number(),parts:z.array(z.object({
+    match:z.number(),round:z.number(),phase:z.string(),done:z.number(),total:z.number()
+  }))})).optional(),
   autoReport:z.boolean(),round:z.number().optional(),phase:z.string().optional(),last:z.number().optional(),
   players:z.array(z.object({uid:z.number(),nickname:z.string(),team:z.string(),cash:z.number()})).optional(),
   pending:z.string().array().optional(),judges:z.array(z.object({name:z.string(),done:z.number(),total:z.number()})).optional(),
@@ -63,15 +67,32 @@ onUnmounted(()=>clearInterval(timer));
 <template>
 <details class="tools" @toggle="toggle">
   <summary>赛事管理 · 评委进度 / 催稿 / 资金 / 回滚 / 日志</summary>
-  <div class="line"><strong>第 {{ match }} 局</strong><button :disabled="busy" @click="refresh">刷新</button><span class="text-accent" role="status">{{message}}</span></div>
+  <div class="line"><strong>{{data?.judgeOverview ? '全部场次' : '第 '+match+' 局'}}</strong><button :disabled="busy" @click="refresh">刷新</button><span class="text-accent" role="status">{{message}}</span></div>
   <div v-if="data" class="line">
     <button :disabled="busy" @click="confirmAction('autoReport')">{{data.autoReport?'关闭':'开启'}}全场自动战报</button>
     <small>仅处理开启后的新结算轮次 · 未开启时仍有数据摘要</small>
   </div>
   <template v-if="data?.round">
-    <article>
+    <article v-if="data.judgeOverview">
+      <b>阅卷总进度</b> <small>按各局最新一轮汇总 · 已评 / 已确认稿件</small>
+      <p v-if="!data.judgeOverview.length">暂无评委</p>
+      <section v-for="(j,i) in data.judgeOverview" :key="i" class="judge">
+        <div class="line"><strong>{{j.name}}</strong><progress :aria-label="j.name+'阅卷进度'" :value="j.done" :max="j.total||1" />已评 {{j.done}} / {{j.total}} · 剩余 {{j.total-j.done}}</div>
+        <div class="parts">
+          <div v-for="p in j.parts" :key="p.match">
+            <b>第 {{p.match}} 局</b> · {{(p.round-1)%30+1}} 轮
+            <div :class="{'text-accent':p.done<p.total}">{{p.total ? p.done+' / '+p.total : '暂无稿件'}}</div>
+            <small>{{phases[p.phase] || p.phase}}</small>
+          </div>
+        </div>
+      </section>
+    </article>
+    <article v-else>
       <b>本轮阅卷</b>
       <div v-for="(j,i) in data.judges" :key="i" class="line"><span>{{j.name}}</span><progress :value="j.done" :max="j.total||1" />已评 {{j.done}} / {{j.total}} · 剩余 {{j.total-j.done}}</div>
+    </article>
+    <article>
+      <b>单局操作 · {{label(data.round)}}</b>
       <div v-if="data.phase==='submission'" class="line">
         <button :disabled="busy||!data.pending?.length" @click="confirmAction('remind')">一键催稿 · {{data.pending?.length}} 人</button>
         <small>{{data.pending?.join('、') || '已全部交齐'}} · 每局每轮间隔 10 分钟</small>
@@ -115,4 +136,7 @@ onUnmounted(()=>clearInterval(timer));
 .tools article{padding:12px 0;border-top:1px solid var(--hairline)}
 .tools p{white-space:pre-wrap;margin:8px 0}
 .tools progress{accent-color:var(--accent);max-width:100%}
+.judge{margin-top:14px}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr));gap:6px}
+.parts>div{background:var(--well);padding:8px 10px;border-radius:var(--radius-sm);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
 </style>

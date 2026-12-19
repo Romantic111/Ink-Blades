@@ -217,12 +217,32 @@ const groupedRegistrations = computed(() => {
     .filter((sec) => sec.groups.length > 0);
 });
 
+const initialFilters = () => ({order:'latest',from:'',until:'',min:'',max:'',state:''});
+const filters = reactive(initialFilters());
+const beijingTime = (time:number) => new Date(time+8*3600000).toISOString().slice(0,19).replace('T',' ');
+const invalidRange = computed(() => (filters.from && filters.until && filters.from>filters.until) ||
+  (filters.min!=='' && filters.max!=='' && Number(filters.min)>Number(filters.max)));
 const filteredAssignments = computed(() => {
   const q = assignmentSearch.value.trim().toLowerCase();
-  if (!q) return assignments.value;
-  return assignments.value.filter((r) =>
-    `${r.name} ${r.proxyName} ${r.proxyUid} ${r.prompt} ${r.generalName} ${r.skill}`.toLowerCase().includes(q)
-  );
+  const {order,from,until,min,max,state}=filters;
+  const rows=assignments.value.filter(r=>{
+    if (invalidRange.value) return false;
+    const day=r.submittedAt ? beijingTime(r.submittedAt).slice(0,10) : '';
+    if ((from && day<from) || (until && (!day || day>until))) return false;
+    if ((min!=='' && (r.scoreTotal==null || r.scoreTotal<Number(min))) ||
+        (max!=='' && (r.scoreTotal==null || r.scoreTotal>Number(max)))) return false;
+    if (state==='missing' && r.confirmed) return false;
+    if (state==='pending' && (!r.confirmed || r.scoreTotal!=null)) return false;
+    if (state==='scored' && r.scoreTotal==null) return false;
+    return `${r.name} ${r.proxyName??''} ${r.proxyUid??''} ${r.prompt} ${r.generalName} ${r.skill}`.toLowerCase().includes(q);
+  });
+  if(order==='original')return rows;
+  const key=order==='high'||order==='low'?'scoreTotal':'submittedAt';
+  const direction=order==='latest'||order==='high'?-1:1;
+  return rows.sort((a,b)=>{
+    const x=a[key],y=b[key];
+    return x==null ? (y==null?0:1) : y==null ? -1 : (x-y)*direction;
+  });
 });
 
 const bankCounts = computed(() => ({
@@ -464,6 +484,7 @@ async function handleToggleHeart(): Promise<void> {
       eligible: targetEligible,
     });
     await openScoreEditor(editorCode.value);
+    await loadAdmin();
     statusMessage.value = targetEligible
       ? '已标记满足非洲之心四项条件。'
       : '已取消非洲之心命中标记。';
@@ -919,12 +940,35 @@ onUnmounted(() => {
           </AppButton>
         </div>
       </div>
+      <div class="flex flex-wrap items-center gap-2 text-sm [&_input]:rounded-lg [&_input]:border [&_input]:border-line [&_input]:bg-surface [&_input]:p-2 [&_select]:rounded-lg [&_select]:border [&_select]:border-line [&_select]:bg-surface [&_select]:p-2">
+        <select v-model="filters.order" aria-label="投稿排序">
+          <option value="latest">投稿时间 · 最新优先</option><option value="early">投稿时间 · 最早优先</option>
+          <option value="high">分数从高到低</option><option value="low">分数从低到高</option>
+          <option value="original">原顺序 · 场次、轮次、格位</option>
+        </select>
+        <select v-model="filters.state" aria-label="稿件状态">
+          <option value="">全部状态</option><option value="missing">未交或待确认</option>
+          <option value="pending">已交未评分</option><option value="scored">已有评分</option>
+        </select>
+        <span>共 {{filteredAssignments.length}} 条</span>
+        <button class="text-accent" @click="Object.assign(filters,initialFilters()); assignmentSearch=''">重置筛选</button>
+        <div class="flex w-full flex-wrap items-center gap-2">
+          <span>投稿日期（北京时间）</span>
+          <input v-model="filters.from" type="date" aria-label="开始日期" />至
+          <input v-model="filters.until" type="date" aria-label="结束日期" />
+          <span>基础分合计</span>
+          <input v-model="filters.min" type="number" step="any" class="w-24" aria-label="最低分" placeholder="最低分" />至
+          <input v-model="filters.max" type="number" step="any" class="w-24" aria-label="最高分" placeholder="最高分" />
+        </div>
+        <small v-if="invalidRange" role="alert" class="text-accent">开始日期或最低分不能大于对应上限。</small>
+        <small v-else class="text-ink-3">按最近一次正式投稿记录时间，旧稿无时间时排在时间列表末尾。分数仅统计已打分的评委。</small>
+      </div>
 
       <div class="overflow-x-auto">
         <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
           <thead>
             <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
-              <th class="py-2 pr-3 font-medium">选手</th>
+              <th class="py-2 pr-3 font-medium">选手 / 投稿时间</th>
               <th class="py-2 pr-3 font-medium">状态</th>
               <th class="py-2 pr-3 font-medium">题目与投稿设计</th>
               <th class="py-2 font-medium">操作</th>
@@ -935,12 +979,16 @@ onUnmounted(() => {
               <td colspan="4" class="py-4 text-center text-ink-3">暂无匹配的投稿分配记录。</td>
             </tr>
             <tr v-for="row in filteredAssignments" :key="row.code" class="border-b border-line/60 align-top last:border-b-0">
-              <td class="whitespace-nowrap py-2.5 pr-3 text-ink-1">{{ row.name }}</td>
+              <td class="whitespace-nowrap py-2.5 pr-3 text-ink-1">{{ row.name }}
+                <div class="text-xs text-ink-3">第 {{Math.ceil(row.round/30)}} 局 · 第 {{(row.round-1)%30+1}} 轮</div>
+                <div v-if="row.confirmed" class="text-xs text-ink-3">{{row.submittedAt ? beijingTime(row.submittedAt) : '时间未记录'}}</div>
+              </td>
               <td class="whitespace-nowrap py-2.5 pr-3">
                 <AppBadge
                   :variant="row.submitted ? 'accent' : 'neutral'"
                   :label="row.submitted ? (row.confirmed === false ? '旧稿待确认' : '已投稿') : '未投稿'"
                 />
+                <div v-if="row.confirmed" class="mt-1 text-sm">{{row.scoreTotal==null ? '未评分' : row.scoreTotal+' 分 · '+row.scoreCount+' 人已评'}}</div>
               </td>
               <td class="min-w-72 py-2.5 pr-3 space-y-1.5">
                 <div class="flex flex-wrap items-center gap-1.5">

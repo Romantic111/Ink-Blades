@@ -117,6 +117,9 @@ async function reviewApi(request,env,route){
     rounds:await rows('SELECT id,locked FROM review_round ORDER BY id'),
     assignments:await rows(`SELECT account.name,COALESCE(CAST(registration.id AS TEXT),account.name) AS playerId,
       assignment.round,assignment.cell,assignment.code,assignment.kind,assignment.skill IS NOT NULL AS submitted,
+      CASE WHEN assignment.confirmed=1 THEN (SELECT submitted_at FROM submission_time WHERE code=assignment.code) END AS submittedAt,
+      (SELECT ROUND(SUM(s.base),2) FROM score s WHERE s.code=assignment.code) AS scoreTotal,
+      (SELECT COUNT(*) FROM score s WHERE s.code=assignment.code) AS scoreCount,
       u.uid AS proxyUid,u.nickname AS proxyName,gp.team_name AS proxyTeam,
       f.player IS NOT NULL AS forfeited,
       COALESCE(g.phase IN ('submission','review') AND assignment.confirmed=0

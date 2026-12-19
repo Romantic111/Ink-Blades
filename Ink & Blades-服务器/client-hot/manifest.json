@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.56",
+  "uiVersion": "1.0.57",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "c9adc8f2857efb8d",
-  "notes": "主办工作台支持按 UID 搜索、代投和恢复超时弃权",
-  "publishedAt": 1797672661054
+  "hash": "a0e8e26693afb2f3",
+  "notes": "全场阅卷进度汇总；投稿按北京时间和基础分排序、筛选",
+  "publishedAt": 1797673284115
 }

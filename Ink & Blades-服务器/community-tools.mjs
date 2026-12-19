@@ -324,7 +324,22 @@ function manage(db,user,b){
   const judges=all(db,`SELECT j.name,COUNT(a.code) total,COUNT(s.code) done FROM account j
     LEFT JOIN assignment a ON a.round=? AND a.skill IS NOT NULL AND a.confirmed=1
     LEFT JOIN score s ON s.code=a.code AND s.judge=j.token WHERE j.role='judge' GROUP BY j.token ORDER BY j.name`,id);
-  return {autoReport,round:id,phase:round.phase,last,players:players(),judges,pending:round.phase==='submission'?pending().map(p=>p.nickname):[],logs:logs()};
+  // 每局独立推进，只统计各局最新一轮，按账号分组避免同名评委合并。
+  const overview=new Map();
+  for(const row of all(db,`WITH latest AS (SELECT match_id,MAX(id) id FROM game_round GROUP BY match_id)
+    SELECT j.token,j.name,g.match_id AS match,g.id AS round,g.phase,COUNT(a.code) total,COUNT(s.code) done
+    FROM latest l JOIN game_round g ON g.id=l.id CROSS JOIN account j
+    LEFT JOIN assignment a ON a.round=g.id AND a.skill IS NOT NULL AND a.confirmed=1
+    LEFT JOIN score s ON s.code=a.code AND s.judge=j.token
+    WHERE j.role='judge' GROUP BY j.token,g.id ORDER BY j.name,j.token,g.match_id`)){
+    const {token,name,...part}=row;
+    if(!overview.has(token))overview.set(token,{name,done:0,total:0,parts:[]});
+    const judge=overview.get(token);
+    judge.parts.push(part);
+    judge.done+=part.done;
+    judge.total+=part.total;
+  }
+  return {autoReport,round:id,phase:round.phase,last,players:players(),judges,judgeOverview:[...overview.values()],pending:round.phase==='submission'?pending().map(p=>p.nickname):[],logs:logs()};
 }
 const generating=new Set();
 // 只处理开启后新结算的数据，失败后由主办手动重试，避免循环调用模型。

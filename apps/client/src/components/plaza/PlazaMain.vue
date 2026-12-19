@@ -8,6 +8,8 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
 import PullToRefreshContainer from '@/components/ui/PullToRefreshContainer.vue';
+import ViewModeMorphToggle, { type CollectionViewMode } from '@/components/ui/ViewModeMorphToggle.vue';
+import { useLayoutMorph } from '@/composables/useLayoutMorph';
 import ColumnsView from './ColumnsView.vue';
 import PlazaPostCard from './PlazaPostCard.vue';
 import PostComposerDialog from './PostComposerDialog.vue';
@@ -25,6 +27,15 @@ const lightbox = useLightboxStore();
 
 const composerOpen = ref(false);
 const showSpaceUpdates = ref(false);
+const feedListRef = ref<HTMLElement | null>(null);
+const feedViewMode = ref<CollectionViewMode>('cards');
+const { morph: morphFeedLayout } = useLayoutMorph(feedListRef);
+
+function handleFeedViewModeChange(next: CollectionViewMode): void {
+  void morphFeedLayout(() => {
+    feedViewMode.value = next;
+  });
+}
 const ptrRef = ref<InstanceType<typeof PullToRefreshContainer> | null>(null);
 const spaceUpdateItems = ref<NotificationItem[]>([]);
 const repostSource = ref<FeedPost | null>(null);
@@ -382,9 +393,18 @@ defineExpose({ openComposer });
                 <span>热门</span>
               </button>
             </div>
-            <span class="text-[length:var(--text-xs)] text-ink-3">
-              {{ store.posts.length }} 条讨论
-            </span>
+            <div class="flex items-center gap-2">
+              <span class="text-[length:var(--text-xs)] text-ink-3">
+                {{ store.posts.length }} 条讨论
+              </span>
+              <ViewModeMorphToggle
+                :model-value="feedViewMode"
+                cards-label="动态流"
+                list-label="紧凑"
+                aria-label="切换广场视图密度"
+                @update:model-value="handleFeedViewModeChange"
+              />
+            </div>
           </div>
 
           <div
@@ -539,11 +559,13 @@ defineExpose({ openComposer });
                 <AppButton size="sm" @click="openComposer">立即发帖</AppButton>
               </div>
 
-              <div v-else key="plaza-list" class="space-y-[var(--space-2)]">
+              <div ref="feedListRef" v-else key="plaza-list" class="space-y-[var(--space-2)]">
                 <PlazaPostCard
                   v-for="post in store.sortedPosts"
                   :key="post.id"
+                  :data-morph-id="`post-${post.id}`"
                   :post="post"
+                  :compact="feedViewMode === 'list'"
                   :topics="store.topicsByPost[String(post.id)]"
                   :repost-count="store.repostCountByPost[String(post.id)]"
                   :repost-source="store.repostSourceByPost[String(post.id)]"

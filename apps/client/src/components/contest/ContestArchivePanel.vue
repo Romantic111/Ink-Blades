@@ -14,7 +14,11 @@ import type {
 } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import DesignerHoverCard from '@/components/ui/DesignerHoverCard.vue';
 import StackedMetaPills, { type StackedMetaItem } from '@/components/ui/StackedMetaPills.vue';
+import TextSelectionBar from '@/components/ui/TextSelectionBar.vue';
+import ViewModeMorphToggle, { type CollectionViewMode } from '@/components/ui/ViewModeMorphToggle.vue';
+import { useLayoutMorph } from '@/composables/useLayoutMorph';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileModalStore } from '@/stores/profileModal';
 
@@ -39,6 +43,23 @@ const loadingList = ref(false);
 const loadingEntries = ref(false);
 const errorMsg = ref('');
 const selectedRound = ref('全部');
+const archiveGridRef = ref<HTMLElement | null>(null);
+const archiveViewMode = ref<CollectionViewMode>('cards');
+const expandedArchiveIds = ref<Set<number>>(new Set());
+const { morph: morphArchiveLayout } = useLayoutMorph(archiveGridRef);
+
+function handleArchiveViewChange(next: CollectionViewMode): void {
+  void morphArchiveLayout(() => {
+    archiveViewMode.value = next;
+  });
+}
+
+function toggleArchiveRowExpand(id: number): void {
+  const next = new Set(expandedArchiveIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  expandedArchiveIds.value = next;
+}
 
 function buildEntryMetaPills(entry: ContestArchiveEntry): StackedMetaItem[] {
   const pills: StackedMetaItem[] = [];
@@ -539,14 +560,19 @@ onMounted(() => {
                 <Trophy v-if="item.rank <= 3" class="size-3" />
                 <span>#{{ item.rank }}</span>
               </span>
-              <button
+              <DesignerHoverCard
                 v-if="item.authorUid"
-                type="button"
-                class="cursor-pointer text-[length:var(--text-sm)] font-bold text-ink-1 hover:text-accent hover:underline"
-                @click.stop="profileModal.open(item.authorUid)"
+                :uid="item.authorUid"
+                :nickname="item.authorName"
               >
-                {{ item.authorName }}
-              </button>
+                <button
+                  type="button"
+                  class="cursor-pointer text-[length:var(--text-sm)] font-bold text-ink-1 hover:text-accent hover:underline"
+                  @click.stop="profileModal.open(item.authorUid)"
+                >
+                  {{ item.authorName }}
+                </button>
+              </DesignerHoverCard>
               <span v-else class="text-[length:var(--text-sm)] font-bold text-ink-1">{{ item.authorName }}</span>
               <button
                 v-if="item.authorUid"
@@ -641,16 +667,25 @@ onMounted(() => {
               荣誉殿堂作品（{{ filteredEntries.length }}<template v-if="selectedRound !== '全部'"> / {{ entries.length }}</template>）
             </span>
           </h3>
-          <AppButton
-            v-if="isOwner"
-            size="sm"
-            variant="secondary"
-            data-testid="contest-archive-create-btn"
-            @click="openCreateEntry"
-          >
-            <Plus class="size-3.5" />
-            <span>新增作品</span>
-          </AppButton>
+          <div class="flex items-center gap-2">
+            <ViewModeMorphToggle
+              :model-value="archiveViewMode"
+              cards-label="卡片"
+              list-label="列表"
+              aria-label="切换荣誉殿堂作品布局"
+              @update:model-value="handleArchiveViewChange"
+            />
+            <AppButton
+              v-if="isOwner"
+              size="sm"
+              variant="secondary"
+              data-testid="contest-archive-create-btn"
+              @click="openCreateEntry"
+            >
+              <Plus class="size-3.5" />
+              <span>新增作品</span>
+            </AppButton>
+          </div>
         </div>
 
         <!-- 按比赛轮次筛选 -->
@@ -695,14 +730,23 @@ onMounted(() => {
           <p v-else-if="!filteredEntries.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
             当前筛选条件下暂无归档作品，版主可直接点击右上角「新增作品」或前往管理后台录入。
           </p>
-          <div v-else class="grid gap-3 lg:grid-cols-2">
+          <div
+            v-else
+            ref="archiveGridRef"
+            class="grid gap-3"
+            :class="archiveViewMode === 'list' ? 'grid-cols-1 gap-2' : 'lg:grid-cols-2'"
+          >
             <article
               v-for="entry in filteredEntries"
               :key="entry.id"
+              :data-morph-id="`archive-${entry.id}`"
               class="space-y-2.5 rounded-[var(--radius-sm)] border border-line bg-canvas p-3"
               :data-testid="`contest-archive-entry-${entry.id}`"
             >
-              <div class="flex items-start justify-between gap-2 border-b border-line pb-2">
+              <div
+                class="flex items-start justify-between gap-2"
+                :class="archiveViewMode === 'cards' || expandedArchiveIds.has(entry.id) ? 'border-b border-line pb-2' : ''"
+              >
                 <div class="min-w-0 flex-1 space-y-1.5">
                   <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[length:var(--text-xs)] text-ink-2">
                     <span class="text-[length:var(--text-sm)] font-bold font-[family-name:var(--heading-font)] text-ink-1">
@@ -710,16 +754,29 @@ onMounted(() => {
                     </span>
                     <span>
                       <strong class="text-ink-2">Des：</strong>
-                      <button
+                      <DesignerHoverCard
                         v-if="entry.authorUid"
-                        type="button"
-                        class="cursor-pointer font-medium text-ink-1 hover:text-accent hover:underline"
-                        @click.stop="profileModal.open(entry.authorUid)"
+                        :uid="entry.authorUid"
+                        :nickname="entry.authorName"
                       >
-                        {{ entry.authorName }}
-                      </button>
+                        <button
+                          type="button"
+                          class="cursor-pointer font-medium text-ink-1 hover:text-accent hover:underline"
+                          @click.stop="profileModal.open(entry.authorUid)"
+                        >
+                          {{ entry.authorName }}
+                        </button>
+                      </DesignerHoverCard>
                       <template v-else>{{ entry.authorName }}</template>
                     </span>
+                    <button
+                      v-if="archiveViewMode === 'list'"
+                      type="button"
+                      class="ml-auto cursor-pointer text-[11px] font-medium text-accent hover:underline"
+                      @click="toggleArchiveRowExpand(entry.id)"
+                    >
+                      {{ expandedArchiveIds.has(entry.id) ? '收起技能' : `展开技能 (${entry.skills.length || 1})` }}
+                    </button>
                   </div>
                   <StackedMetaPills
                     :items="buildEntryMetaPills(entry)"
@@ -749,30 +806,32 @@ onMounted(() => {
                 </div>
               </div>
 
-              <!-- 独立技能框列表 -->
-              <div v-if="entry.skills.length" class="space-y-2">
-                <div
-                  v-for="(skill, idx) in entry.skills"
-                  :key="idx"
-                  class="space-y-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 py-2"
-                  :data-testid="`contest-archive-skill-${entry.id}-${idx}`"
-                >
-                  <div v-if="skill.name" class="text-[length:var(--text-xs)] font-bold text-accent">
-                    【{{ skill.name }}】
+              <!-- 独立技能框列表（支持划词高亮与摘录） -->
+              <TextSelectionBar v-if="archiveViewMode === 'cards' || expandedArchiveIds.has(entry.id)">
+                <div v-if="entry.skills.length" class="space-y-2">
+                  <div
+                    v-for="(skill, idx) in entry.skills"
+                    :key="idx"
+                    class="space-y-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 py-2"
+                    :data-testid="`contest-archive-skill-${entry.id}-${idx}`"
+                  >
+                    <div v-if="skill.name" class="text-[length:var(--text-xs)] font-bold text-accent">
+                      【{{ skill.name }}】
+                    </div>
+                    <p v-if="skill.desc" class="m-0 whitespace-pre-line text-[length:var(--text-xs)] leading-relaxed text-ink-2">
+                      {{ skill.desc }}
+                    </p>
                   </div>
-                  <p v-if="skill.desc" class="m-0 whitespace-pre-line text-[length:var(--text-xs)] leading-relaxed text-ink-2">
-                    {{ skill.desc }}
+                </div>
+                <div
+                  v-else-if="entry.summary"
+                  class="rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 py-2"
+                >
+                  <p class="m-0 whitespace-pre-line text-[length:var(--text-xs)] leading-relaxed text-ink-2">
+                    {{ entry.summary }}
                   </p>
                 </div>
-              </div>
-              <div
-                v-else-if="entry.summary"
-                class="rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 py-2"
-              >
-                <p class="m-0 whitespace-pre-line text-[length:var(--text-xs)] leading-relaxed text-ink-2">
-                  {{ entry.summary }}
-                </p>
-              </div>
+              </TextSelectionBar>
             </article>
           </div>
         </div>

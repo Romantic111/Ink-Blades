@@ -1,14 +1,34 @@
 <script setup lang="ts">
 /**
- * 全站统一搜索弹窗：跨用户、帖子、专栏、聊天记录与 DIY 武将作品，支持话题/势力/赛事届数筛选
+ * 全站统一搜索与 Ctrl+K 快捷命令面板：
+ * 支持跨用户、帖子、专栏、聊天记录与 DIY 武将检索，以及键盘直达页面/切换风格与明暗主题。
  */
-import { ref, watch } from 'vue';
-import { BookOpen, Compass, Hash, MessageSquare, Search, Sparkles, Trophy, User, X } from 'lucide-vue-next';
+import { computed, nextTick, ref, watch } from 'vue';
+import {
+  BookOpen,
+  Command,
+  Compass,
+  Hash,
+  MessageSquare,
+  Moon,
+  Palette,
+  Search,
+  Settings,
+  Sparkles,
+  Sun,
+  Trophy,
+  User,
+  Users,
+  X,
+} from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { GlobalSearchResponse } from '@/api/schemas';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import { useThemeStore } from '@/stores/theme';
+
+export type CommandNavTarget = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
 
 const props = defineProps<{
   open: boolean;
@@ -16,12 +36,169 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
+  navigate: [tab: CommandNavTarget];
   openUserPortfolio: [uid: number];
   openPost: [postId: number];
   openTopic: [topic: string];
   openColumn: [columnId: number];
   openChat: [payload: { scope: 'public' | 'group' | 'dm'; targetId: number; msgId: number }];
 }>();
+
+const theme = useThemeStore();
+const inputRef = ref<HTMLInputElement | null>(null);
+const activeCmdIndex = ref(-1);
+
+interface QuickCommand {
+  id: string;
+  label: string;
+  group: '外观' | '前往';
+  keywords: string;
+  badge?: string;
+  icon: 'glass' | 'ink' | 'dark' | 'light' | 'messages' | 'contest' | 'plaza' | 'contacts' | 'me' | 'settings';
+  run: () => void;
+}
+
+const allCommands = computed<QuickCommand[]>(() => [
+  {
+    id: 'style-glass',
+    label: '切换界面风格：霜琉璃 · 液态玻璃',
+    group: '外观',
+    keywords: '风格 界面 霜琉璃 液态玻璃 玻璃拟态 glass ui style',
+    badge: theme.uiStyle === 'glass' ? '当前' : '新风格',
+    icon: 'glass',
+    run: () => {
+      void theme.setUiStyle('glass');
+    },
+  },
+  {
+    id: 'style-ink',
+    label: '切换界面风格：墨刃默认',
+    group: '外观',
+    keywords: '风格 界面 墨刃 默认 宣纸 ink ui style',
+    badge: theme.uiStyle === 'ink' ? '当前' : undefined,
+    icon: 'ink',
+    run: () => {
+      void theme.setUiStyle('ink');
+    },
+  },
+  {
+    id: 'theme-dark',
+    label: '切换暗色模式',
+    group: '外观',
+    keywords: '暗色 深色 夜间 dark theme',
+    badge: theme.preference === 'dark' ? '当前' : undefined,
+    icon: 'dark',
+    run: () => {
+      void theme.setPreference('dark');
+    },
+  },
+  {
+    id: 'theme-light',
+    label: '切换浅色模式',
+    group: '外观',
+    keywords: '浅色 日间 亮色 light theme',
+    badge: theme.preference === 'light' ? '当前' : undefined,
+    icon: 'light',
+    run: () => {
+      void theme.setPreference('light');
+    },
+  },
+  {
+    id: 'nav-plaza',
+    label: '前往设计广场',
+    group: '前往',
+    keywords: '广场 帖子 动态 专栏 设计库 plaza',
+    icon: 'plaza',
+    run: () => emit('navigate', 'plaza'),
+  },
+  {
+    id: 'nav-contest',
+    label: '前往赛事中心与荣誉殿堂',
+    group: '前往',
+    keywords: '赛事 荣誉殿堂 排行榜 三角D 旌旗 contest',
+    icon: 'contest',
+    run: () => emit('navigate', 'contest'),
+  },
+  {
+    id: 'nav-messages',
+    label: '前往消息聊天',
+    group: '前往',
+    keywords: '消息 聊天 群聊 私聊 messages chat',
+    icon: 'messages',
+    run: () => emit('navigate', 'messages'),
+  },
+  {
+    id: 'nav-contacts',
+    label: '前往通讯录与好友申请',
+    group: '前往',
+    keywords: '通讯录 好友 申请 群聊 contacts',
+    icon: 'contacts',
+    run: () => emit('navigate', 'contacts'),
+  },
+  {
+    id: 'nav-me',
+    label: '前往我的主页与勋章墙',
+    group: '前往',
+    keywords: '我的 主页 勋章 作品集 资料 me profile',
+    icon: 'me',
+    run: () => emit('navigate', 'me'),
+  },
+  {
+    id: 'nav-settings',
+    label: '打开系统设置',
+    group: '前往',
+    keywords: '设置 外观 字体 缓存 settings',
+    icon: 'settings',
+    run: () => emit('navigate', 'settings'),
+  },
+]);
+
+const isCommandPrefix = computed(() => query.value.trim().startsWith('>'));
+
+const matchedCommands = computed<QuickCommand[]>(() => {
+  const raw = query.value.trim();
+  const term = raw.replace(/^>\s*/, '').toLowerCase();
+  if (!raw) {
+    // 空输入时展示最常用的 6 条快捷命令
+    return allCommands.value.slice(0, 6);
+  }
+  if (isCommandPrefix.value && !term) {
+    return allCommands.value;
+  }
+  return allCommands.value.filter(
+    (cmd) =>
+      cmd.label.toLowerCase().includes(term) ||
+      cmd.keywords.toLowerCase().includes(term),
+  );
+});
+
+function executeCommand(cmd: QuickCommand): void {
+  cmd.run();
+  emit('close');
+}
+
+function handleInputKeydown(event: KeyboardEvent): void {
+  const cmds = matchedCommands.value;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    emit('close');
+    return;
+  }
+  if (!cmds.length) return;
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    activeCmdIndex.value = (activeCmdIndex.value + 1) % cmds.length;
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    activeCmdIndex.value = activeCmdIndex.value <= 0 ? cmds.length - 1 : activeCmdIndex.value - 1;
+  } else if (event.key === 'Enter' && (activeCmdIndex.value >= 0 || isCommandPrefix.value)) {
+    const target = cmds[Math.max(0, activeCmdIndex.value)];
+    if (target) {
+      event.preventDefault();
+      executeCommand(target);
+    }
+  }
+}
 
 type SearchTab = 'all' | 'users' | 'posts' | 'columns' | 'chat' | 'works';
 
@@ -64,11 +241,19 @@ watch(
   () => [props.open, activeType.value, selectedTopic.value, selectedFaction.value, selectedSeason.value] as const,
   ([isOpen]) => {
     if (isOpen) {
-      void runSearch();
+      activeCmdIndex.value = -1;
+      void nextTick(() => inputRef.value?.focus());
+      if (!isCommandPrefix.value) {
+        void runSearch();
+      }
     }
   },
   { immediate: true }
 );
+
+watch(query, () => {
+  activeCmdIndex.value = isCommandPrefix.value ? 0 : -1;
+});
 </script>
 
 <template>
@@ -86,12 +271,14 @@ watch(
       <form class="flex shrink-0 items-center gap-2 border-b border-line p-[var(--space-2)]" @submit.prevent="runSearch">
         <Search class="size-4 shrink-0 text-accent" />
         <input
+          ref="inputRef"
           v-model="query"
           type="search"
           autofocus
-          placeholder="搜索用户 / 帖子 / 专栏 / 聊天记录 / DIY 武将..."
+          placeholder="搜索用户 / 帖子 / 武将，或输入 > 执行快捷命令（↑↓ 选择，Enter 执行）..."
           data-testid="global-search-input"
           class="h-9 flex-1 bg-transparent text-[length:var(--text-base)] text-ink-1 placeholder:text-ink-3 focus:outline-none"
+          @keydown="handleInputKeydown"
         />
         <AppButton type="submit" size="sm" :loading="loading" data-testid="global-search-submit">
           搜索
@@ -173,13 +360,60 @@ watch(
         </div>
       </div>
 
-      <!-- 搜索结果 -->
+      <!-- 搜索结果与快捷命令面板 -->
       <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-3)]" data-testid="global-search-results">
-        <p v-if="loading && !result" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
+        <!-- 快捷命令区（空输入、输入 > 或命中命令关键词时展示，支持方向键直达） -->
+        <section v-if="matchedCommands.length" class="space-y-1.5" data-testid="command-palette-section">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="m-0 flex items-center gap-1 text-[length:var(--text-xs)] font-semibold text-ink-2">
+              <Command class="size-3.5 text-accent" />
+              <span>快捷命令（↑↓ 选择 · Enter 直达）</span>
+            </h3>
+            <span class="text-[11px] text-ink-3 font-[family-name:var(--font-mono)]">Ctrl+K</span>
+          </div>
+          <div class="grid gap-1 sm:grid-cols-2">
+            <button
+              v-for="(cmd, idx) in matchedCommands"
+              :key="cmd.id"
+              type="button"
+              class="flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-2.5 py-2 text-left text-[length:var(--text-xs)] transition-colors"
+              :class="
+                activeCmdIndex === idx
+                  ? 'border-accent bg-accent-soft text-accent font-semibold'
+                  : 'border-hairline bg-canvas text-ink-1 hover:border-accent/60 hover:bg-subtle'
+              "
+              :data-testid="`command-item-${cmd.id}`"
+              @mouseenter="activeCmdIndex = idx"
+              @click="executeCommand(cmd)"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <Sparkles v-if="cmd.icon === 'glass'" class="size-3.5 shrink-0 text-accent" />
+                <Palette v-else-if="cmd.icon === 'ink'" class="size-3.5 shrink-0 text-ink-2" />
+                <Moon v-else-if="cmd.icon === 'dark'" class="size-3.5 shrink-0 text-accent" />
+                <Sun v-else-if="cmd.icon === 'light'" class="size-3.5 shrink-0 text-accent" />
+                <MessageSquare v-else-if="cmd.icon === 'messages'" class="size-3.5 shrink-0 text-ink-2" />
+                <Trophy v-else-if="cmd.icon === 'contest'" class="size-3.5 shrink-0 text-accent" />
+                <Compass v-else-if="cmd.icon === 'plaza'" class="size-3.5 shrink-0 text-ink-2" />
+                <Users v-else-if="cmd.icon === 'contacts'" class="size-3.5 shrink-0 text-ink-2" />
+                <User v-else-if="cmd.icon === 'me'" class="size-3.5 shrink-0 text-ink-2" />
+                <Settings v-else class="size-3.5 shrink-0 text-ink-2" />
+                <span class="truncate">{{ cmd.label }}</span>
+              </span>
+              <span
+                v-if="cmd.badge"
+                class="shrink-0 rounded-[var(--radius-sm)] bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent"
+              >
+                {{ cmd.badge }}
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <p v-if="!isCommandPrefix && loading && !result" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
           搜索中...
         </p>
 
-        <template v-else-if="result">
+        <template v-else-if="!isCommandPrefix && result">
           <p
             v-if="
               !result.users.length &&

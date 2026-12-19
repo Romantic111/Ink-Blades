@@ -254,6 +254,40 @@
   box-shadow: inset 0 1px 0 var(--glass-specular);
 }
 
+:root[data-style='glass'] .ib-hover-card,
+:root[data-style='glass'] .ib-context-menu,
+:root[data-style='glass'] .ib-selection-bar {
+  background-color: var(--glass-modal-bg);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    var(--shadow-lg);
+}
+
+:root[data-style='glass'] .ib-bouncy-capsule {
+  backdrop-filter: blur(16px) saturate(175%);
+  -webkit-backdrop-filter: blur(16px) saturate(175%);
+  box-shadow: inset 0 1px 0 var(--glass-specular);
+}
+
+/* 原生 CSS Custom Highlight API 划词高亮色（双风格自适应，不改动 Vue DOM 结构） */
+::highlight(ib-note-accent) {
+  background-color: color-mix(in oklab, var(--accent) 26%, transparent);
+  color: inherit;
+}
+
+::highlight(ib-note-jade) {
+  background-color: color-mix(in oklab, var(--profile-jade) 28%, transparent);
+  color: inherit;
+}
+
+::highlight(ib-note-amber) {
+  background-color: color-mix(in oklab, var(--profile-amber) 30%, transparent);
+  color: inherit;
+}
+
 @media (forced-colors: active) {
   :root[data-style='glass'] html,
   :root[data-style='glass'] body {

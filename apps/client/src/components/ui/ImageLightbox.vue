@@ -3,8 +3,9 @@
  * 高清卡图灯箱查看器：支持双指/滚轮缩放、拖拽平移、左右翻页与一键保存原图
  */
 import { computed, onUnmounted, ref, watch } from 'vue';
-import { ChevronLeft, ChevronRight, Download, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight, Columns2, Download, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-vue-next';
 import { downloadAuthorizedFile, fetchAuthorizedMedia } from '@/adapters/media';
+import ElasticImageCompare from '@/components/ui/ElasticImageCompare.vue';
 import { useLightboxStore } from '@/stores/lightbox';
 
 const store = useLightboxStore();
@@ -12,7 +13,13 @@ const store = useLightboxStore();
 const resolvedSrc = ref<string | null>(null);
 const loading = ref(false);
 const saving = ref(false);
+const compareMode = ref(false);
 const scale = ref(1);
+
+const nextCompareItem = computed(() => {
+  if (store.items.length < 2) return null;
+  return store.items[(store.index + 1) % store.items.length] ?? null;
+});
 const translateX = ref(0);
 const translateY = ref(0);
 const dragging = ref(false);
@@ -151,6 +158,7 @@ watch(
     resetTransform();
     if (!open || !src) {
       resolvedSrc.value = null;
+      compareMode.value = false;
       return;
     }
     if (!src.startsWith('/api/')) {
@@ -212,6 +220,18 @@ onUnmounted(() => {
 
       <div class="flex shrink-0 items-center gap-1">
         <button
+          v-if="store.items.length >= 2"
+          type="button"
+          class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-[length:var(--text-xs)] transition-colors"
+          :class="compareMode ? 'bg-accent text-accent-ink font-semibold' : 'bg-surface/15 hover:bg-surface/25'"
+          data-testid="lightbox-compare-toggle"
+          @click="compareMode = !compareMode"
+        >
+          <Columns2 class="size-3.5" />
+          <span class="hidden sm:inline">{{ compareMode ? '退出对比' : '双图对比' }}</span>
+        </button>
+        <button
+          v-if="!compareMode"
           type="button"
           class="inline-flex size-8 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] bg-surface/15 hover:bg-surface/25"
           aria-label="缩小"
@@ -221,12 +241,14 @@ onUnmounted(() => {
           <ZoomOut class="size-4" />
         </button>
         <span
+          v-if="!compareMode"
           class="min-w-12 text-center text-[length:var(--text-xs)] font-[family-name:var(--font-mono)]"
           data-testid="lightbox-scale-label"
         >
           {{ Math.round(scale * 100) }}%
         </span>
         <button
+          v-if="!compareMode"
           type="button"
           class="inline-flex size-8 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] bg-surface/15 hover:bg-surface/25"
           aria-label="放大"
@@ -236,6 +258,7 @@ onUnmounted(() => {
           <ZoomIn class="size-4" />
         </button>
         <button
+          v-if="!compareMode"
           type="button"
           class="inline-flex size-8 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] bg-surface/15 hover:bg-surface/25"
           aria-label="重置缩放"
@@ -285,7 +308,21 @@ onUnmounted(() => {
         <ChevronLeft class="size-5" />
       </button>
 
-      <div v-if="loading" class="text-[length:var(--text-sm)] text-accent-ink/80">正在加载高清原图...</div>
+      <div
+        v-if="compareMode && store.currentItem && nextCompareItem"
+        class="w-full max-w-4xl px-12"
+        @click.stop
+      >
+        <ElasticImageCompare
+          :before-src="store.currentItem.src"
+          :after-src="nextCompareItem.src"
+          :before-label="`图 ${store.index + 1}`"
+          :after-label="`图 ${((store.index + 1) % store.items.length) + 1}`"
+          height-class="h-[74vh]"
+          aria-label="灯箱双图对比滑杆"
+        />
+      </div>
+      <div v-else-if="loading" class="text-[length:var(--text-sm)] text-accent-ink/80">正在加载高清原图...</div>
       <img
         v-else-if="resolvedSrc"
         :src="resolvedSrc"

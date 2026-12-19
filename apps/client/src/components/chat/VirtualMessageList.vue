@@ -5,6 +5,8 @@ import { ArrowDown, Loader2 } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBubble from '@/components/ui/AppBubble.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import AppContextMenu, { type ContextMenuEntry } from '@/components/ui/AppContextMenu.vue';
+import DesignerHoverCard from '@/components/ui/DesignerHoverCard.vue';
 import type { ChatBubbleMessage } from '@/stores/conversations';
 import { useProfileModalStore } from '@/stores/profileModal';
 
@@ -222,6 +224,48 @@ async function scrollToMessage(msgId: number): Promise<boolean> {
   return false;
 }
 
+function buildMessageMenu(msg: ChatBubbleMessage): ContextMenuEntry[] {
+  if (msg.recalled) return [];
+  const entries: ContextMenuEntry[] = [
+    {
+      id: `quote-${msg.id}`,
+      label: '引用回复',
+      action: () => emit('quote', msg),
+    },
+    {
+      id: `copy-${msg.id}`,
+      label: '复制消息内容',
+      action: () => {
+        if (msg.body) void navigator.clipboard?.writeText(msg.body);
+      },
+    },
+  ];
+  if (!msg.mine && props.conversationType !== 'dm') {
+    entries.push({
+      id: `mention-${msg.id}`,
+      label: `@ ${msg.sender}`,
+      action: () => emit('mention', msg),
+    });
+  }
+  entries.push({
+    id: `pin-${msg.id}`,
+    label: props.pinnedIds.has(msg.id) ? '取消置顶消息' : '置顶消息',
+    action: () => emit('pin', msg),
+  });
+  if (props.canRecall(msg)) {
+    entries.push(
+      { kind: 'separator', id: `sep-${msg.id}` },
+      {
+        id: `recall-${msg.id}`,
+        label: '撤回此条消息',
+        danger: true,
+        action: () => emit('recall', msg.id),
+      },
+    );
+  }
+  return entries;
+}
+
 defineExpose({
   scrollToBottom,
   scrollToMessage,
@@ -285,56 +329,66 @@ defineExpose({
             </div>
           </template>
           <template v-else-if="rows[vItem.index]?.kind === 'message'">
-            <AppBubble
-              :sender="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
-              :body="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.body"
-              :time="formatClock((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.posted)"
-              :mine="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mine"
-              :show-header="conversationType !== 'dm'"
-              :recalled="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.recalled"
-              :can-recall="canRecall((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
-              :can-pin="!(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.recalled"
-              :pinned="pinnedIds.has((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
-              :highlighted="highlightedMsgId === (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id"
-              :mentions-me="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mentionsMe"
-              :sender-clickable="Boolean((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid)"
-              :receipt-label="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.receiptLabel"
-              :read-by-names="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.readByNames"
-              @recall="emit('recall', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
-              @mention="emit('mention', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
-              @quote="emit('quote', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
-              @pin="emit('pin', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
-              @click-sender="
-                (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid &&
-                  profileModal.open((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid!)
-              "
-              @jump-to-message="scrollToMessage($event)"
-              @preview-image="emit('previewImage', $event)"
-            >
-              <template #avatar>
-                <button
-                  v-if="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid"
-                  type="button"
-                  class="shrink-0 cursor-pointer rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-accent"
-                  aria-label="查看发送者主页"
-                  @click.stop="profileModal.open((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid!)"
+            <AppContextMenu :items="buildMessageMenu((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)">
+              <div>
+                <AppBubble
+                  :sender="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
+                  :body="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.body"
+                  :time="formatClock((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.posted)"
+                  :mine="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mine"
+                  :show-header="conversationType !== 'dm'"
+                  :recalled="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.recalled"
+                  :can-recall="canRecall((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+                  :can-pin="!(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.recalled"
+                  :pinned="pinnedIds.has((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
+                  :highlighted="highlightedMsgId === (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id"
+                  :mentions-me="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.mentionsMe"
+                  :sender-clickable="Boolean((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid)"
+                  :receipt-label="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.receiptLabel"
+                  :read-by-names="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.readByNames"
+                  @recall="emit('recall', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.id)"
+                  @mention="emit('mention', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+                  @quote="emit('quote', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+                  @pin="emit('pin', (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg)"
+                  @click-sender="
+                    (rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid &&
+                      profileModal.open((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid!)
+                  "
+                  @jump-to-message="scrollToMessage($event)"
+                  @preview-image="emit('previewImage', $event)"
                 >
-                  <AppAvatar
-                    size="sm"
-                    :src="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.avatarPath"
-                    :has-image="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.hasAvatar"
-                    :name="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
-                  />
-                </button>
-                <AppAvatar
-                  v-else
-                  size="sm"
-                  :src="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.avatarPath"
-                  :has-image="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.hasAvatar"
-                  :name="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
-                />
-              </template>
-            </AppBubble>
+                  <template #avatar>
+                    <DesignerHoverCard
+                      v-if="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid"
+                      :uid="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid"
+                      :nickname="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
+                      :has-avatar="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.hasAvatar"
+                    >
+                      <button
+                        type="button"
+                        class="shrink-0 cursor-pointer rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-accent"
+                        aria-label="查看发送者主页"
+                        @click.stop="profileModal.open((rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.uid!)"
+                      >
+                        <AppAvatar
+                          size="sm"
+                          :src="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.avatarPath"
+                          :has-image="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.hasAvatar"
+                          :name="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
+                        />
+                      </button>
+                    </DesignerHoverCard>
+                    <AppAvatar
+                      v-else
+                      size="sm"
+                      :src="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.avatarPath"
+                      :has-image="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.hasAvatar"
+                      :name="(rows[vItem.index] as Extract<VirtualRow, { kind: 'message' }>).msg.sender"
+                    />
+                  </template>
+                </AppBubble>
+              </div>
+            </AppContextMenu>
           </template>
         </div>
       </div>

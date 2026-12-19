@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import {
   Folder,
   FolderPlus,
@@ -14,11 +14,23 @@ import {
 } from 'lucide-vue-next';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import BouncyInviteCapsule, { type BouncyInviteItem } from '@/components/ui/BouncyInviteCapsule.vue';
 import { useContactsStore, type ContactsSection } from '@/stores/contacts';
 import { useNotificationsStore } from '@/stores/notifications';
 
 const store = useContactsStore();
 const notifications = useNotificationsStore();
+
+const incomingCapsuleItems = computed<BouncyInviteItem[]>(() =>
+  store.incomingRequests.map((req) => ({
+    id: req.uid,
+    name: req.nickname,
+    subtitle: '请求添加你为好友',
+    badge: `#${req.uid}`,
+    avatarSrc: req.hasAvatar ? `/api/platform/avatar/${req.uid}` : null,
+    hasAvatar: Boolean(req.hasAvatar),
+  })),
+);
 
 const newCategoryName = ref('');
 const showNewCategory = ref(false);
@@ -95,6 +107,17 @@ async function handleRenameCategory(catId: number): Promise<void> {
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-3)]">
+      <!-- 好友申请弹性收纳胶囊（有待处理好友请求时置顶折叠提示） -->
+      <BouncyInviteCapsule
+        v-if="incomingCapsuleItems.length"
+        title="新朋友申请"
+        :items="incomingCapsuleItems"
+        accept-label="同意"
+        decline-label="忽略"
+        @accept="store.acceptFriendRequest(Number($event))"
+        @decline="store.removeFriend(Number($event))"
+      />
+
       <!-- 主功能入口 -->
       <section class="space-y-0.5">
         <button

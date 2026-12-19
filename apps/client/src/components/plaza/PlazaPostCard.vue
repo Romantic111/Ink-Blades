@@ -4,8 +4,10 @@ import {
   Award,
   Bookmark,
   Check,
+  Columns2,
   Flag,
   Heart,
+  LayoutGrid,
   MessageCircle,
   Pin,
   Repeat2,
@@ -17,10 +19,14 @@ import {
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import DesignerHoverCard from '@/components/ui/DesignerHoverCard.vue';
+import ElasticImageCompare from '@/components/ui/ElasticImageCompare.vue';
 import StackedMetaPills, { type StackedMetaItem } from '@/components/ui/StackedMetaPills.vue';
+import TextSelectionBar from '@/components/ui/TextSelectionBar.vue';
 import PostCommentsPanel from './PostCommentsPanel.vue';
 import type { FeedPost, PlazaRepostSource, PostSkillNote, StrengthStance } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
+import { useLightboxStore } from '@/stores/lightbox';
 import { usePlazaStore } from '@/stores/plaza';
 import { useProfileModalStore } from '@/stores/profileModal';
 import { parseSgsSkills } from '@/utils/sgsLinter';
@@ -33,6 +39,7 @@ const props = defineProps<{
   reported?: boolean;
   pinned?: boolean;
   featured?: boolean;
+  compact?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -238,6 +245,38 @@ function handleMetaPillSelect(item: StackedMetaItem): void {
   }
 }
 
+const lightbox = useLightboxStore();
+const compareImagesMode = ref(false);
+const compareLeftIdx = ref(0);
+const compareRightIdx = ref(1);
+
+function openPostGallery(startIdx: number): void {
+  if (props.post.images.length >= 2) {
+    lightbox.open(
+      props.post.images.map((src, i) => ({
+        src,
+        title: `${props.post.nickname} 的配图 (${i + 1}/${props.post.images.length})`,
+      })),
+      startIdx,
+    );
+  } else if (props.post.images[startIdx]) {
+    emit('previewImage', props.post.images[startIdx]);
+  }
+}
+
+function handleSelectionAnnotate(quote: string): void {
+  if (!parsedSkills.value.length) return;
+  // 优先定位包含所划文本的对应技能，否则落到首个技能并带入引用
+  const matched =
+    parsedSkills.value.find(
+      (sk) => sk.body.includes(quote) || quote.includes(sk.name),
+    ) ?? parsedSkills.value[0];
+  if (!matched) return;
+  activeSkillIdx.value = matched.index;
+  noteFeedback.value = '';
+  noteDraft.value = `「${quote}」 `;
+}
+
 function formatPosted(ts: number): string {
   return new Date(ts).toLocaleString('zh-CN', {
     month: '2-digit',
@@ -277,28 +316,32 @@ async function handleDeletePost(): Promise<void> {
     <!-- 顶部作者信息与关注/删除/举报 -->
     <div class="flex flex-wrap items-center justify-between gap-x-[var(--space-2)] gap-y-[var(--space-1)]">
       <div class="flex min-w-[160px] flex-1 items-center gap-[var(--space-1)]">
-        <button
-          type="button"
-          class="shrink-0 cursor-pointer rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-accent"
-          aria-label="查看作者主页"
-          @click.stop="profileModal.open(post.uid)"
-        >
-          <AppAvatar
-            size="md"
-            :src="post.hasAvatar ? `/api/platform/avatar/${post.uid}` : null"
-            :has-image="post.hasAvatar"
-            :name="post.nickname"
-          />
-        </button>
+        <DesignerHoverCard :uid="post.uid" :nickname="post.nickname" :has-avatar="post.hasAvatar">
+          <button
+            type="button"
+            class="shrink-0 cursor-pointer rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-accent"
+            aria-label="查看作者主页"
+            @click.stop="profileModal.open(post.uid)"
+          >
+            <AppAvatar
+              size="md"
+              :src="post.hasAvatar ? `/api/platform/avatar/${post.uid}` : null"
+              :has-image="post.hasAvatar"
+              :name="post.nickname"
+            />
+          </button>
+        </DesignerHoverCard>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
-            <button
-              type="button"
-              class="cursor-pointer truncate text-left text-[length:var(--text-base)] font-semibold text-ink-1 hover:text-accent hover:underline"
-              @click.stop="profileModal.open(post.uid)"
-            >
-              {{ post.nickname }}
-            </button>
+            <DesignerHoverCard :uid="post.uid" :nickname="post.nickname" :has-avatar="post.hasAvatar">
+              <button
+                type="button"
+                class="cursor-pointer truncate text-left text-[length:var(--text-base)] font-semibold text-ink-1 hover:text-accent hover:underline"
+                @click.stop="profileModal.open(post.uid)"
+              >
+                {{ post.nickname }}
+              </button>
+            </DesignerHoverCard>
             <span
               v-if="pinned"
               class="shrink-0 rounded-[var(--radius-sm)] bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink"
@@ -409,28 +452,35 @@ async function handleDeletePost(): Promise<void> {
       </div>
     </div>
 
-    <!-- 正文（自动解析 #话题#） -->
-    <p
+    <!-- 正文（自动解析 #话题#，支持划词悬浮高亮与直达逐技能批注） -->
+    <TextSelectionBar
       v-if="post.body"
-      :id="bodyId"
-      ref="bodyElement"
-      class="m-0 text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 whitespace-pre-wrap break-words"
-      :style="expanded ? undefined : { maxHeight: `calc(${previewLines} * var(--leading-base))`, overflow: 'hidden' }"
+      :can-annotate="parsedSkills.length > 0"
+      annotate-label="引用写批注"
+      @annotate="handleSelectionAnnotate"
     >
-      <template v-if="overflows && !expanded">{{ post.body }}</template>
-      <template v-else v-for="(seg, idx) in bodySegments" :key="idx">
-        <button
-          v-if="seg.topic"
-          type="button"
-          class="inline font-medium text-accent hover:underline cursor-pointer"
-          @click="emit('selectTopic', seg.topic)"
-        >
-          {{ seg.text }}
-        </button>
-        <template v-else>{{ seg.text }}</template>
-      </template>
-    </p>
-    <button v-if="overflows" ref="bodyToggle" type="button" :aria-controls="bodyId" :aria-expanded="expanded"
+      <p
+        :id="bodyId"
+        ref="bodyElement"
+        class="m-0 text-[length:var(--text-base)] leading-[var(--leading-base)] text-ink-1 whitespace-pre-wrap break-words"
+        :class="compact && !expanded ? 'line-clamp-2' : ''"
+        :style="expanded || compact ? undefined : { maxHeight: `calc(${previewLines} * var(--leading-base))`, overflow: 'hidden' }"
+      >
+        <template v-if="(overflows || compact) && !expanded">{{ post.body }}</template>
+        <template v-else v-for="(seg, idx) in bodySegments" :key="idx">
+          <button
+            v-if="seg.topic"
+            type="button"
+            class="inline font-medium text-accent hover:underline cursor-pointer"
+            @click="emit('selectTopic', seg.topic)"
+          >
+            {{ seg.text }}
+          </button>
+          <template v-else>{{ seg.text }}</template>
+        </template>
+      </p>
+    </TextSelectionBar>
+    <button v-if="overflows || (compact && post.body.length > 68)" ref="bodyToggle" type="button" :aria-controls="bodyId" :aria-expanded="expanded"
       class="rounded-[var(--radius-sm)] text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
       @click="toggleBody">
       {{ expanded ? '收起' : '展开全文' }}
@@ -472,32 +522,89 @@ async function handleDeletePost(): Promise<void> {
       </div>
     </div>
 
-    <!-- 1–9 张动态图片九宫格 -->
-    <div
-      v-if="post.images.length"
-      class="grid gap-[var(--space-1)]"
-      :class="
-        post.images.length === 1
-          ? 'grid-cols-1 max-w-md'
-          : post.images.length === 2 || post.images.length === 4
-            ? 'grid-cols-2 max-w-lg'
-            : 'grid-cols-3 max-w-xl'
-      "
-    >
-      <button
-        v-for="(imgSrc, idx) in post.images"
-        :key="imgSrc"
-        type="button"
-        class="overflow-hidden rounded-[var(--radius-sm)] border border-line bg-subtle cursor-pointer"
-        :class="post.images.length === 1 ? 'max-h-80' : 'aspect-square'"
-        @click="emit('previewImage', imgSrc)"
+    <!-- 1–9 张动态图片九宫格 / 双图弹性对比模式 -->
+    <div v-if="post.images.length && (!compact || expanded)" class="space-y-1.5">
+      <div v-if="post.images.length >= 2" class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex items-center rounded-[var(--radius-sm)] border border-line bg-canvas p-0.5 text-[11px]">
+          <button
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-[calc(var(--radius-sm)-2px)] px-2 py-0.5 font-medium transition-colors"
+            :class="!compareImagesMode ? 'bg-accent text-accent-ink' : 'text-ink-2 hover:text-ink-1'"
+            @click="compareImagesMode = false"
+          >
+            <LayoutGrid class="size-3" />
+            <span>九宫格</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-[calc(var(--radius-sm)-2px)] px-2 py-0.5 font-medium transition-colors"
+            :class="compareImagesMode ? 'bg-accent text-accent-ink' : 'text-ink-2 hover:text-ink-1'"
+            :data-testid="`plaza-compare-toggle-${post.id}`"
+            @click="compareImagesMode = true"
+          >
+            <Columns2 class="size-3" />
+            <span>双图对比</span>
+          </button>
+        </div>
+
+        <div v-if="compareImagesMode && post.images.length > 2" class="flex items-center gap-1.5 text-[11px] text-ink-3">
+          <span>左</span>
+          <select
+            v-model.number="compareLeftIdx"
+            aria-label="左侧对比图"
+            class="h-6 rounded-[var(--radius-sm)] border border-line bg-canvas px-1.5 text-[11px] text-ink-1"
+          >
+            <option v-for="(_, i) in post.images" :key="`l:${i}`" :value="i">图 {{ i + 1 }}</option>
+          </select>
+          <span>右</span>
+          <select
+            v-model.number="compareRightIdx"
+            aria-label="右侧对比图"
+            class="h-6 rounded-[var(--radius-sm)] border border-line bg-canvas px-1.5 text-[11px] text-ink-1"
+          >
+            <option v-for="(_, i) in post.images" :key="`r:${i}`" :value="i">图 {{ i + 1 }}</option>
+          </select>
+        </div>
+      </div>
+
+      <ElasticImageCompare
+        v-if="compareImagesMode && post.images.length >= 2"
+        :before-src="post.images[compareLeftIdx] || post.images[0]"
+        :after-src="post.images[compareRightIdx] || post.images[1]"
+        :before-label="`图 ${compareLeftIdx + 1}`"
+        :after-label="`图 ${compareRightIdx + 1}`"
+        height-class="h-72 sm:h-80 max-w-xl"
+      />
+
+      <div
+        v-else
+        class="grid gap-[var(--space-1)]"
+        :class="
+          post.images.length === 1
+            ? 'grid-cols-1 max-w-md'
+            : post.images.length === 2 || post.images.length === 4
+              ? 'grid-cols-2 max-w-lg'
+              : 'grid-cols-3 max-w-xl'
+        "
       >
-        <AppMediaImage
-          :src="imgSrc"
-          :alt="`动态附图 ${idx + 1}`"
-          :img-class="post.images.length === 1 ? 'max-h-80 w-full object-cover' : 'size-full object-cover'"
-        />
-      </button>
+        <button
+          v-for="(imgSrc, idx) in post.images"
+          :key="imgSrc"
+          type="button"
+          class="overflow-hidden rounded-[var(--radius-sm)] border border-line bg-subtle cursor-pointer"
+          :class="post.images.length === 1 ? 'max-h-80' : 'aspect-square'"
+          @click="openPostGallery(idx)"
+        >
+          <AppMediaImage
+            :src="imgSrc"
+            :alt="`动态附图 ${idx + 1}`"
+            :img-class="post.images.length === 1 ? 'max-h-80 w-full object-cover' : 'size-full object-cover'"
+          />
+        </button>
+      </div>
+    </div>
+    <div v-else-if="post.images.length && compact && !expanded" class="text-[11px] text-ink-3">
+      含 {{ post.images.length }} 张附图（点击「展开全文」查看或双图对比）
     </div>
 
     <!-- DIY 强度体感快评与技能逐条批注（自动识别武将技能文本） -->

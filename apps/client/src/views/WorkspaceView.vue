@@ -51,7 +51,9 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import AppContextMenu, { type ContextMenuEntry } from '@/components/ui/AppContextMenu.vue';
 import AppListItem from '@/components/ui/AppListItem.vue';
+import BouncyInviteCapsule, { type BouncyInviteItem } from '@/components/ui/BouncyInviteCapsule.vue';
 import ClientDownloadModal from '@/components/ui/ClientDownloadModal.vue';
 import ElasticSplitHandle from '@/components/ui/ElasticSplitHandle.vue';
 import ImageLightbox from '@/components/ui/ImageLightbox.vue';
@@ -301,6 +303,50 @@ function persistSidebarWidth(value: number): void {
   } catch {
     // 忽略存储配额异常
   }
+}
+
+const inviteCapsuleItems = computed<BouncyInviteItem[]>(() =>
+  store.invitations.map((inv) => ({
+    id: inv.id,
+    name: inv.name,
+    subtitle: `${inv.inviter} 邀请你加入「${inv.name}」`,
+    badge: inv.groupNo ? `#${inv.groupNo}` : undefined,
+  })),
+);
+
+function buildConversationMenu(conv: ConversationItem): ContextMenuEntry[] {
+  const entries: ContextMenuEntry[] = [
+    {
+      id: `open-${conv.key}`,
+      label: '进入会话',
+      action: () => void openConversation(conv.key),
+    },
+  ];
+  if (conv.type !== 'public') {
+    entries.push({
+      id: `pin-${conv.key}`,
+      label: conv.pinned ? '取消置顶' : '置顶会话',
+      action: () => void handleTogglePin(conv),
+    });
+  }
+  if (isTauri()) {
+    entries.push({
+      id: `popout-${conv.key}`,
+      label: '独立窗口打开',
+      action: () => void handlePopoutConversation(conv),
+    });
+  }
+  entries.push(
+    { kind: 'separator', id: `sep-${conv.key}` },
+    {
+      id: `copy-${conv.key}`,
+      label: '复制会话名称',
+      action: () => {
+        void navigator.clipboard?.writeText(conv.title);
+      },
+    },
+  );
+  return entries;
 }
 
 const openingBot = ref(false);
@@ -853,29 +899,14 @@ onUnmounted(() => {
             <p class="text-xs text-ink-3">点击添加 AI 好友 · 私聊文字由 DeepSeek 处理，请勿发送隐私信息</p>
             <p v-if="botError" role="alert" class="text-accent">{{botError}}</p>
           </div>
-          <!-- 待处理入群邀请卡片 -->
-          <div
-            v-for="inv in store.invitations"
-            :key="`inv:${inv.id}`"
-            class="mb-[var(--space-1)] rounded-[var(--radius-sm)] border border-accent bg-accent-soft p-[var(--space-2)] space-y-[var(--space-1)]"
-          >
-            <div class="flex items-center justify-between gap-2 text-[length:var(--text-xs)]">
-              <span class="font-semibold text-accent">入群邀请</span>
-              <span v-if="inv.groupNo" class="text-ink-3">#{{ inv.groupNo }}</span>
-            </div>
-            <p class="m-0 text-[length:var(--text-sm)] text-ink-1">
-              {{ inv.inviter }} 邀请你加入「{{ inv.name }}」
-            </p>
-            <div class="flex gap-[var(--space-1)]">
-              <AppButton size="sm" @click="store.respondGroupInvitation(inv.id, 'accept')">
-                <Check class="size-3.5" />
-                <span>接受</span>
-              </AppButton>
-              <AppButton variant="secondary" size="sm" @click="store.respondGroupInvitation(inv.id, 'decline')">
-                <X class="size-3.5" />
-                <span>忽略</span>
-              </AppButton>
-            </div>
+          <!-- 待处理入群邀请弹性收纳胶囊 -->
+          <div v-if="inviteCapsuleItems.length" class="mb-[var(--space-1)] px-2 pt-1 md:px-0 md:pt-0">
+            <BouncyInviteCapsule
+              title="入群邀请"
+              :items="inviteCapsuleItems"
+              @accept="store.respondGroupInvitation(Number($event), 'accept')"
+              @decline="store.respondGroupInvitation(Number($event), 'decline')"
+            />
           </div>
 
           <p
@@ -891,42 +922,48 @@ onUnmounted(() => {
             暂无匹配会话
           </p>
 
-          <AppListItem
+          <AppContextMenu
             v-for="conv in filteredConversations"
             :key="conv.key"
-            :title="conv.title"
-            :subtitle="conv.subtitle"
-            :time="formatClock(conv.lastPosted)"
-            :active="store.activeKey === conv.key"
-            :pinned="conv.pinned"
-            :muted="conv.muted"
-            :unread="conv.unread"
-            :mention-count="conv.unreadMentions"
-            draggable="true"
-            @dragend="handleConversationDragEnd(conv, $event)"
-            @dblclick="desktopStore.doubleClickPopout && handlePopoutConversation(conv)"
-            @select="openConversation(conv.key)"
+            :items="buildConversationMenu(conv)"
           >
-            <template #leading>
-              <AppAvatar
-                size="md"
-                :src="conv.avatarPath"
-                :has-image="conv.hasAvatar"
-                :name="conv.title"
-              />
-            </template>
-            <template v-if="conv.type !== 'public'" #actions>
-              <button
-                type="button"
-                class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-3 transition-colors hover:bg-canvas hover:text-accent cursor-pointer"
-                :title="conv.pinned ? '取消置顶' : '置顶会话'"
-                :aria-label="conv.pinned ? '取消置顶' : '置顶会话'"
-                @click.stop="handleTogglePin(conv)"
+            <div>
+              <AppListItem
+                :title="conv.title"
+                :subtitle="conv.subtitle"
+                :time="formatClock(conv.lastPosted)"
+                :active="store.activeKey === conv.key"
+                :pinned="conv.pinned"
+                :muted="conv.muted"
+                :unread="conv.unread"
+                :mention-count="conv.unreadMentions"
+                draggable="true"
+                @dragend="handleConversationDragEnd(conv, $event)"
+                @dblclick="desktopStore.doubleClickPopout && handlePopoutConversation(conv)"
+                @select="openConversation(conv.key)"
               >
-                <Pin class="size-3.5" aria-hidden="true" />
-              </button>
-            </template>
-          </AppListItem>
+                <template #leading>
+                  <AppAvatar
+                    size="md"
+                    :src="conv.avatarPath"
+                    :has-image="conv.hasAvatar"
+                    :name="conv.title"
+                  />
+                </template>
+                <template v-if="conv.type !== 'public'" #actions>
+                  <button
+                    type="button"
+                    class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-3 transition-colors hover:bg-canvas hover:text-accent cursor-pointer"
+                    :title="conv.pinned ? '取消置顶' : '置顶会话'"
+                    :aria-label="conv.pinned ? '取消置顶' : '置顶会话'"
+                    @click.stop="handleTogglePin(conv)"
+                  >
+                    <Pin class="size-3.5" aria-hidden="true" />
+                  </button>
+                </template>
+              </AppListItem>
+            </div>
+          </AppContextMenu>
         </div>
         </template>
 
@@ -1383,10 +1420,11 @@ onUnmounted(() => {
       @navigate="handleNotificationNavigate"
     />
 
-    <!-- 全站统一搜索弹窗 (Ctrl+K) -->
+    <!-- 全站统一搜索与快捷命令面板 (Ctrl+K) -->
     <GlobalSearchModal
       :open="globalSearchOpen"
       @close="globalSearchOpen = false"
+      @navigate="switchTab($event)"
       @open-user-portfolio="profileModal.open($event, 'profile')"
       @open-post="handleGlobalSearchPost"
       @open-topic="

@@ -39,7 +39,7 @@ defineExpose({open});
     </div>
     <div class="mt-4 flex justify-between items-center">
       <button :disabled="busy" @click="selected=selected.length===eligible.length?[]:eligible">{{selected.length===eligible.length?'取消全选':'全选'}}</button>
-      <button class="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-50" :disabled="busy||!selected.length" @click="save">确认导入 {{selected.length}} 篇</button>
+      <button class="rounded-lg bg-accent px-4 py-2 text-accent-ink disabled:opacity-50" :disabled="busy||!selected.length" @click="save">确认导入 {{selected.length}} 篇</button>
     </div>
   </template>
 </dialog>

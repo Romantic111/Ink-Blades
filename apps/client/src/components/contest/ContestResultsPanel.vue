@@ -252,7 +252,7 @@ onUnmounted(() => {
             :aria-selected="activeLiveTab === tab.key"
             :data-testid="`live-tab-${tab.key}`"
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors"
-            :class="activeLiveTab === tab.key ? 'bg-accent text-white font-semibold' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
+            :class="activeLiveTab === tab.key ? 'bg-accent text-accent-ink font-semibold' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
             @click="activeLiveTab = tab.key"
           >
             <Crown v-if="tab.key === 'prodigy'" class="size-3.5" />

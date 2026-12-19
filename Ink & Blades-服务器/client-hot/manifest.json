@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.61",
+  "uiVersion": "1.0.62",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "31cba1233ae78791",
-  "notes": "骇爪非洲之心线索改为按轮次累计记录并补齐历史已获线索",
-  "publishedAt": 1797681762612
+  "hash": "91a0149f5636a345",
+  "notes": "新增「藏经手札」界面风格切换，并全站上线叠放标签、弹性分栏拖拽与齿孔印章卡组件",
+  "publishedAt": 1797684307823
 }

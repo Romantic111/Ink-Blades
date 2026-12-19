@@ -638,7 +638,7 @@ onUnmounted(() => {
       <p v-if="proxyError" role="alert" class="text-accent">{{ proxyError }}</p>
       <div class="flex justify-end gap-3">
         <button type="button" :disabled="busy" @click="proxyDialog?.close()">取消</button>
-        <button type="submit" class="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-50" :disabled="busy">{{ busy ? '提交中…' : proxyRow.forfeited ? '恢复参赛并送评' : '确认代投并送评' }}</button>
+        <button type="submit" class="rounded-lg bg-accent px-4 py-2 text-accent-ink disabled:opacity-50" :disabled="busy">{{ busy ? '提交中…' : proxyRow.forfeited ? '恢复参赛并送评' : '确认代投并送评' }}</button>
       </div>
     </form>
   </dialog>

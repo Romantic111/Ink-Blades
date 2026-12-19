@@ -32,6 +32,7 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import StampCard from '@/components/ui/StampCard.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -837,25 +838,30 @@ watch(
           </button>
         </div>
 
-        <div v-if="medalsList.length" class="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
-          <div
+        <div v-if="medalsList.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <StampCard
             v-for="medal in medalsList.slice(0, 8)"
             :key="medal.code"
-            class="flex items-start gap-2.5 py-1"
+            as="article"
+            compact
+            :selected="medal.tier === 'special'"
+            :aria-label="`${medal.label}${medal.seasonName ? `，${medal.seasonName}` : ''}`"
           >
-            <div class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent-soft text-accent">
-              <Sparkles v-if="medal.tier === 'special'" class="size-3.5" />
-              <Trophy v-else class="size-3.5" />
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-[length:var(--text-sm)] font-bold font-[family-name:var(--font-serif)] text-ink-1">
-                {{ medal.label }}
+            <div class="flex items-start gap-2.5">
+              <div class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent-soft text-accent">
+                <Sparkles v-if="medal.tier === 'special'" class="size-3.5" />
+                <Trophy v-else class="size-3.5" />
               </div>
-              <p v-if="medal.seasonName || medal.reason" class="m-0 text-[11px] leading-snug text-ink-3">
-                {{ [medal.seasonName, medal.reason].filter(Boolean).join(' · ') }}
-              </p>
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-[length:var(--text-sm)] font-bold font-[family-name:var(--font-serif)] text-ink-1">
+                  {{ medal.label }}
+                </div>
+                <p v-if="medal.seasonName || medal.reason" class="m-0 mt-0.5 text-[11px] leading-snug text-ink-3">
+                  {{ [medal.seasonName, medal.reason].filter(Boolean).join(' · ') }}
+                </p>
+              </div>
             </div>
-          </div>
+          </StampCard>
         </div>
         <p v-else class="m-0 text-[length:var(--text-xs)] text-ink-3">
           暂无荣誉勋章{{ isSelf ? '，参赛并在广场分享作品可点亮。' : '。' }}

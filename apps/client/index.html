@@ -13,6 +13,10 @@
           document.querySelector('meta[name="color-scheme"]').setAttribute('content', mode);
           document.documentElement.dataset.theme = mode;
         }
+        var style = localStorage.getItem('ink-blades-ui-style');
+        if (style === 'academia') {
+          document.documentElement.dataset.style = style;
+        }
       } catch (e) {}
     </script>
     <title>Ink &amp; Blades</title>

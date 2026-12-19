@@ -3,7 +3,6 @@ import { computed, nextTick, ref, useId, watch } from 'vue';
 import {
   Award,
   Bookmark,
-  BookOpen,
   Check,
   Flag,
   Heart,
@@ -18,6 +17,7 @@ import {
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import StackedMetaPills, { type StackedMetaItem } from '@/components/ui/StackedMetaPills.vue';
 import PostCommentsPanel from './PostCommentsPanel.vue';
 import type { FeedPost, PlazaRepostSource, PostSkillNote, StrengthStance } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
@@ -203,6 +203,40 @@ const bodySegments = computed<BodySegment[]>(() => {
       };
     });
 });
+
+const stackedMetaPills = computed<StackedMetaItem[]>(() => {
+  const list: StackedMetaItem[] = [];
+  for (const tag of props.topics ?? []) {
+    list.push({
+      id: `t:${tag}`,
+      label: `#${tag}#`,
+      tone: 'accent',
+      clickable: true,
+      title: `按话题 #${tag}# 筛选`,
+    });
+  }
+  for (const col of props.post.columns) {
+    list.push({
+      id: `c:${col.id}`,
+      label: `专栏：${col.title}`,
+      tone: 'brass',
+      clickable: true,
+      title: `打开专栏「${col.title}」`,
+    });
+  }
+  return list;
+});
+
+function handleMetaPillSelect(item: StackedMetaItem): void {
+  if (item.id.startsWith('t:')) {
+    emit('selectTopic', item.id.slice(2));
+  } else if (item.id.startsWith('c:')) {
+    const colId = Number(item.id.slice(2));
+    if (Number.isFinite(colId) && colId > 0) {
+      emit('openColumn', colId);
+    }
+  }
+}
 
 function formatPosted(ts: number): string {
   return new Date(ts).toLocaleString('zh-CN', {
@@ -402,27 +436,14 @@ async function handleDeletePost(): Promise<void> {
       {{ expanded ? '收起' : '展开全文' }}
     </button>
 
-    <!-- 话题标签与所属专栏条 -->
-    <div v-if="(topics && topics.length) || post.columns.length" class="flex flex-wrap items-center gap-[var(--space-1)]">
-      <button
-        v-for="tag in topics ?? []"
-        :key="`t:${tag}`"
-        type="button"
-        class="inline-flex items-center rounded-[var(--radius-sm)] bg-accent-soft px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] font-medium text-accent hover:opacity-85 cursor-pointer"
-        @click="emit('selectTopic', tag)"
-      >
-        #{{ tag }}#
-      </button>
-      <button
-        v-for="col in post.columns"
-        :key="`c:${col.id}`"
-        type="button"
-        class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-xs)] text-ink-2 hover:border-accent hover:text-accent cursor-pointer"
-        @click="emit('openColumn', col.id)"
-      >
-        <BookOpen class="size-3" />
-        <span>专栏：{{ col.title }}</span>
-      </button>
+    <!-- 话题标签与所属专栏条（多标签自动叠放，悬停/聚焦/点击弹簧舒展） -->
+    <div v-if="stackedMetaPills.length" class="flex flex-wrap items-center">
+      <StackedMetaPills
+        :items="stackedMetaPills"
+        :overlap="8"
+        aria-label="动态话题与专栏标签"
+        @select="handleMetaPillSelect"
+      />
     </div>
 
     <!-- 转发原帖引用卡片 -->

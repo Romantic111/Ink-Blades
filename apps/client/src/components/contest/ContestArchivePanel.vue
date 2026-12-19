@@ -14,6 +14,7 @@ import type {
 } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import StackedMetaPills, { type StackedMetaItem } from '@/components/ui/StackedMetaPills.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileModalStore } from '@/stores/profileModal';
 
@@ -38,6 +39,21 @@ const loadingList = ref(false);
 const loadingEntries = ref(false);
 const errorMsg = ref('');
 const selectedRound = ref('全部');
+
+function buildEntryMetaPills(entry: ContestArchiveEntry): StackedMetaItem[] {
+  const pills: StackedMetaItem[] = [];
+  if (entry.awardTitle) {
+    pills.push({ id: `round-${entry.id}`, label: entry.awardTitle, tone: 'brass' });
+  }
+  if (entry.title) {
+    pills.push({ id: `title-${entry.id}`, label: `称号：${entry.title}` });
+  }
+  pills.push({ id: `hp-${entry.id}`, label: `血量 ${formatArchiveHp(entry.hp)}` });
+  if (entry.score) {
+    pills.push({ id: `score-${entry.id}`, label: `总分 ${entry.score}`, tone: 'accent' });
+  }
+  return pills;
+}
 const viewMode = ref<'archive' | 'leaderboard'>('archive');
 const leaderboardData = ref<DesignerLeaderboardResponse | null>(null);
 const loadingLeaderboard = ref(false);
@@ -389,7 +405,7 @@ onMounted(() => {
             <button
               type="button"
               class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
-              :class="viewMode === 'archive' ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink-1'"
+              :class="viewMode === 'archive' ? 'bg-accent text-accent-ink' : 'text-ink-2 hover:text-ink-1'"
               data-testid="archive-tab-works"
               @click="switchView('archive')"
             >
@@ -399,7 +415,7 @@ onMounted(() => {
             <button
               type="button"
               class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
-              :class="viewMode === 'leaderboard' ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink-1'"
+              :class="viewMode === 'leaderboard' ? 'bg-accent text-accent-ink' : 'text-ink-2 hover:text-ink-1'"
               data-testid="archive-tab-leaderboard"
               @click="switchView('leaderboard')"
             >
@@ -514,7 +530,7 @@ onMounted(() => {
                 class="inline-flex min-w-12 items-center justify-center gap-1 rounded-[var(--radius-sm)] border px-2 py-0.5 text-[11px] font-bold"
                 :class="
                   item.rank === 1
-                    ? 'border-accent bg-accent text-white'
+                    ? 'border-accent bg-accent text-accent-ink'
                     : item.rank <= 3
                       ? 'border-accent/50 bg-accent-soft text-accent'
                       : 'border-line bg-surface text-ink-2'
@@ -687,33 +703,29 @@ onMounted(() => {
               :data-testid="`contest-archive-entry-${entry.id}`"
             >
               <div class="flex items-start justify-between gap-2 border-b border-line pb-2">
-                <div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-[length:var(--text-xs)] text-ink-2">
-                  <span>
-                    <strong class="text-ink-1">武将名：</strong>
-                    <span class="text-[length:var(--text-sm)] font-bold text-ink-1">{{ entry.workTitle }}</span>
-                  </span>
-                  <span>
-                    <strong class="text-ink-1">称号：</strong>{{ entry.title || '—' }}
-                  </span>
-                  <span>
-                    <strong class="text-ink-1">血量：</strong>{{ formatArchiveHp(entry.hp) }}
-                  </span>
-                  <span>
-                    <strong class="text-ink-1">Des：</strong>
-                    <button
-                      v-if="entry.authorUid"
-                      type="button"
-                      class="cursor-pointer text-ink-1 hover:text-accent hover:underline"
-                      @click.stop="profileModal.open(entry.authorUid)"
-                    >
-                      {{ entry.authorName }}
-                    </button>
-                    <template v-else>{{ entry.authorName }}</template>
-                  </span>
-                  <span>
-                    <strong class="text-ink-1">总分：</strong>
-                    <span class="font-semibold text-accent">{{ entry.score || '—' }}</span>
-                  </span>
+                <div class="min-w-0 flex-1 space-y-1.5">
+                  <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[length:var(--text-xs)] text-ink-2">
+                    <span class="text-[length:var(--text-sm)] font-bold font-[family-name:var(--heading-font)] text-ink-1">
+                      {{ entry.workTitle }}
+                    </span>
+                    <span>
+                      <strong class="text-ink-2">Des：</strong>
+                      <button
+                        v-if="entry.authorUid"
+                        type="button"
+                        class="cursor-pointer font-medium text-ink-1 hover:text-accent hover:underline"
+                        @click.stop="profileModal.open(entry.authorUid)"
+                      >
+                        {{ entry.authorName }}
+                      </button>
+                      <template v-else>{{ entry.authorName }}</template>
+                    </span>
+                  </div>
+                  <StackedMetaPills
+                    :items="buildEntryMetaPills(entry)"
+                    :overlap="8"
+                    :aria-label="`${entry.workTitle} 作品属性标签`"
+                  />
                 </div>
                 <div v-if="isOwner" class="flex shrink-0 items-center gap-1">
                   <button

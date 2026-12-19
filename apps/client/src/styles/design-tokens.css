@@ -17,10 +17,17 @@
   /* 1 个强调色（Light / Dark 自适应） */
   --accent-light: #c83e37;
   --accent-dark: #e25b50;
+  --accent-ink-light: #ffffff;
+  --accent-ink-dark: #ffffff;
   --accent: var(--accent-light);
   --accent-hover: color-mix(in oklab, var(--accent) 88%, black);
   --accent-soft: color-mix(in oklab, var(--accent) 12%, transparent);
-  --accent-ink: #ffffff;
+  --accent-ink: var(--accent-ink-light);
+
+  /* 古铜印章辅色（供印章卡与藏经手札细线点缀使用） */
+  --style-brass-light: #9a7428;
+  --style-brass-dark: #c99d4a;
+  --style-brass: var(--style-brass-light);
 
   /* 3 档中性灰 + 纸墨文字阶梯 */
   --neutral-1-light: #f6f5f1;
@@ -51,10 +58,58 @@
   --ink-2: var(--ink-2-light);
   --ink-3: var(--ink-3-light);
 
+  /* 通用印章卡与弹性组件语义 Token（双风格通用） */
+  --stamp-paper: var(--surface);
+  --stamp-border: color-mix(in oklab, var(--neutral-3) 86%, var(--style-brass));
+  --stamp-sheen: color-mix(in oklab, var(--accent) 11%, transparent);
+  --split-handle-idle: color-mix(in oklab, var(--neutral-3) 76%, transparent);
+  --split-handle-active: var(--accent);
+
+  /* 风格预览色板 Token（用于设置页「墨刃默认」与「藏经手札」预览卡） */
+  --preview-ink-canvas-light: #f6f5f1;
+  --preview-ink-surface-light: #ffffff;
+  --preview-ink-line-light: #d8d4ca;
+  --preview-ink-accent-light: #c83e37;
+  --preview-ink-text-light: #1c1b19;
+  --preview-ink-canvas-dark: #121214;
+  --preview-ink-surface-dark: #1c1c20;
+  --preview-ink-line-dark: #2c2c32;
+  --preview-ink-accent-dark: #e25b50;
+  --preview-ink-text-dark: #f2f0ec;
+
+  --preview-academia-canvas-light: #f2eadc;
+  --preview-academia-surface-light: #faf5ea;
+  --preview-academia-line-light: #cfc0a5;
+  --preview-academia-accent-light: #9e2a2b;
+  --preview-academia-brass-light: #9a7428;
+  --preview-academia-text-light: #241c15;
+  --preview-academia-canvas-dark: #181310;
+  --preview-academia-surface-dark: #251e19;
+  --preview-academia-line-dark: #3b2f26;
+  --preview-academia-accent-dark: #d1a95e;
+  --preview-academia-brass-dark: #c99d4a;
+  --preview-academia-text-dark: #efe5d6;
+
+  --preview-ink-canvas: var(--preview-ink-canvas-light);
+  --preview-ink-surface: var(--preview-ink-surface-light);
+  --preview-ink-line: var(--preview-ink-line-light);
+  --preview-ink-accent: var(--preview-ink-accent-light);
+  --preview-ink-text: var(--preview-ink-text-light);
+
+  --preview-academia-canvas: var(--preview-academia-canvas-light);
+  --preview-academia-surface: var(--preview-academia-surface-light);
+  --preview-academia-line: var(--preview-academia-line-light);
+  --preview-academia-accent: var(--preview-academia-accent-light);
+  --preview-academia-brass: var(--preview-academia-brass-light);
+  --preview-academia-text: var(--preview-academia-text-light);
+
   /* 8 / 12 两档圆角（以及头像/圆点正圆） */
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-full: 9999px;
+
+  /* 标题字体 Token（默认无衬线，藏经手札切换为衬线书卷体） */
+  --heading-font: var(--font-sans);
 
   /* 8pt 间距栅格 */
   --space-0: 0px;
@@ -100,10 +155,52 @@
   scrollbar-color: var(--neutral-3) transparent;
 }
 
+/* 风格覆盖：藏经手札（Academia / 羊皮纸浅色 + 红木古铜暗色，与明暗偏好完全正交） */
+:root[data-style='academia'] {
+  /* 印泥朱红（浅色）与古铜金（深色，配深木按钮文字保证 >7:1 对比度） */
+  --accent-light: #9e2a2b;
+  --accent-dark: #d1a95e;
+  --accent-ink-light: #ffffff;
+  --accent-ink-dark: #1a1410;
+
+  --style-brass-light: #9a7428;
+  --style-brass-dark: #d1a95e;
+
+  /* 浅色：藏经羊皮纸、象牙笺、松烟墨 */
+  --neutral-1-light: #f2eadc;
+  --neutral-2-light: #e6dbc7;
+  --neutral-3-light: #cfc0a5;
+  --well-light: #ebe1cf;
+  --surface-light: #faf5ea;
+  --ink-1-light: #241c15;
+  --ink-2-light: #5c4d3e;
+  --ink-3-light: #877562;
+
+  /* 暗色：深红木、旧橡木、古铜与羊皮纸白墨 */
+  --neutral-1-dark: #181310;
+  --neutral-2-dark: #231c17;
+  --neutral-3-dark: #3b2f26;
+  --well-dark: #1e1814;
+  --surface-dark: #251e19;
+  --ink-1-dark: #efe5d6;
+  --ink-2-dark: #b6a48e;
+  --ink-3-dark: #877664;
+
+  /* 书籍装帧质感：略收窄圆角 + 衬线书卷标题 + 古铜边线 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --heading-font: var(--font-serif);
+  --hairline: color-mix(in oklab, var(--neutral-3) 76%, var(--style-brass) 12%);
+  --stamp-border: color-mix(in oklab, var(--style-brass) 42%, var(--neutral-3));
+  --stamp-sheen: color-mix(in oklab, var(--style-brass) 16%, transparent);
+}
+
 /* 跟随系统暗色偏好（无手动覆盖时生效） */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --accent: var(--accent-dark);
+    --accent-ink: var(--accent-ink-dark);
+    --style-brass: var(--style-brass-dark);
     --neutral-1: var(--neutral-1-dark);
     --neutral-2: var(--neutral-2-dark);
     --neutral-3: var(--neutral-3-dark);
@@ -112,6 +209,17 @@
     --ink-1: var(--ink-1-dark);
     --ink-2: var(--ink-2-dark);
     --ink-3: var(--ink-3-dark);
+    --preview-ink-canvas: var(--preview-ink-canvas-dark);
+    --preview-ink-surface: var(--preview-ink-surface-dark);
+    --preview-ink-line: var(--preview-ink-line-dark);
+    --preview-ink-accent: var(--preview-ink-accent-dark);
+    --preview-ink-text: var(--preview-ink-text-dark);
+    --preview-academia-canvas: var(--preview-academia-canvas-dark);
+    --preview-academia-surface: var(--preview-academia-surface-dark);
+    --preview-academia-line: var(--preview-academia-line-dark);
+    --preview-academia-accent: var(--preview-academia-accent-dark);
+    --preview-academia-brass: var(--preview-academia-brass-dark);
+    --preview-academia-text: var(--preview-academia-text-dark);
     --shadow-sm: 0 1px 2px color-mix(in oklab, black 35%, transparent);
     --shadow-md: 0 6px 16px color-mix(in oklab, black 42%, transparent);
     --shadow-lg: 0 14px 32px color-mix(in oklab, black 52%, transparent);
@@ -123,6 +231,8 @@
 :root:has(> head > meta[name='color-scheme'][content='dark']) {
   color-scheme: dark;
   --accent: var(--accent-dark);
+  --accent-ink: var(--accent-ink-dark);
+  --style-brass: var(--style-brass-dark);
   --neutral-1: var(--neutral-1-dark);
   --neutral-2: var(--neutral-2-dark);
   --neutral-3: var(--neutral-3-dark);
@@ -131,6 +241,17 @@
   --ink-1: var(--ink-1-dark);
   --ink-2: var(--ink-2-dark);
   --ink-3: var(--ink-3-dark);
+  --preview-ink-canvas: var(--preview-ink-canvas-dark);
+  --preview-ink-surface: var(--preview-ink-surface-dark);
+  --preview-ink-line: var(--preview-ink-line-dark);
+  --preview-ink-accent: var(--preview-ink-accent-dark);
+  --preview-ink-text: var(--preview-ink-text-dark);
+  --preview-academia-canvas: var(--preview-academia-canvas-dark);
+  --preview-academia-surface: var(--preview-academia-surface-dark);
+  --preview-academia-line: var(--preview-academia-line-dark);
+  --preview-academia-accent: var(--preview-academia-accent-dark);
+  --preview-academia-brass: var(--preview-academia-brass-dark);
+  --preview-academia-text: var(--preview-academia-text-dark);
   --shadow-sm: 0 1px 2px color-mix(in oklab, black 35%, transparent);
   --shadow-md: 0 6px 16px color-mix(in oklab, black 42%, transparent);
   --shadow-lg: 0 14px 32px color-mix(in oklab, black 52%, transparent);
@@ -141,6 +262,8 @@
 :root:has(> head > meta[name='color-scheme'][content='light']) {
   color-scheme: light;
   --accent: var(--accent-light);
+  --accent-ink: var(--accent-ink-light);
+  --style-brass: var(--style-brass-light);
   --neutral-1: var(--neutral-1-light);
   --neutral-2: var(--neutral-2-light);
   --neutral-3: var(--neutral-3-light);
@@ -149,12 +272,25 @@
   --ink-1: var(--ink-1-light);
   --ink-2: var(--ink-2-light);
   --ink-3: var(--ink-3-light);
+  --preview-ink-canvas: var(--preview-ink-canvas-light);
+  --preview-ink-surface: var(--preview-ink-surface-light);
+  --preview-ink-line: var(--preview-ink-line-light);
+  --preview-ink-accent: var(--preview-ink-accent-light);
+  --preview-ink-text: var(--preview-ink-text-light);
+  --preview-academia-canvas: var(--preview-academia-canvas-light);
+  --preview-academia-surface: var(--preview-academia-surface-light);
+  --preview-academia-line: var(--preview-academia-line-light);
+  --preview-academia-accent: var(--preview-academia-accent-light);
+  --preview-academia-brass: var(--preview-academia-brass-light);
+  --preview-academia-text: var(--preview-academia-text-light);
 }
 
 /* 现代 light-dark() 渐进增强（覆盖动态子树切换场景） */
 @supports (color: light-dark(white, black)) {
   :root {
     --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+    --style-brass: light-dark(var(--style-brass-light), var(--style-brass-dark));
     --neutral-1: light-dark(var(--neutral-1-light), var(--neutral-1-dark));
     --neutral-2: light-dark(var(--neutral-2-light), var(--neutral-2-dark));
     --neutral-3: light-dark(var(--neutral-3-light), var(--neutral-3-dark));
@@ -163,6 +299,17 @@
     --ink-1: light-dark(var(--ink-1-light), var(--ink-1-dark));
     --ink-2: light-dark(var(--ink-2-light), var(--ink-2-dark));
     --ink-3: light-dark(var(--ink-3-light), var(--ink-3-dark));
+    --preview-ink-canvas: light-dark(var(--preview-ink-canvas-light), var(--preview-ink-canvas-dark));
+    --preview-ink-surface: light-dark(var(--preview-ink-surface-light), var(--preview-ink-surface-dark));
+    --preview-ink-line: light-dark(var(--preview-ink-line-light), var(--preview-ink-line-dark));
+    --preview-ink-accent: light-dark(var(--preview-ink-accent-light), var(--preview-ink-accent-dark));
+    --preview-ink-text: light-dark(var(--preview-ink-text-light), var(--preview-ink-text-dark));
+    --preview-academia-canvas: light-dark(var(--preview-academia-canvas-light), var(--preview-academia-canvas-dark));
+    --preview-academia-surface: light-dark(var(--preview-academia-surface-light), var(--preview-academia-surface-dark));
+    --preview-academia-line: light-dark(var(--preview-academia-line-light), var(--preview-academia-line-dark));
+    --preview-academia-accent: light-dark(var(--preview-academia-accent-light), var(--preview-academia-accent-dark));
+    --preview-academia-brass: light-dark(var(--preview-academia-brass-light), var(--preview-academia-brass-dark));
+    --preview-academia-text: light-dark(var(--preview-academia-text-light), var(--preview-academia-text-dark));
   }
 }
 

@@ -53,6 +53,7 @@ import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppListItem from '@/components/ui/AppListItem.vue';
 import ClientDownloadModal from '@/components/ui/ClientDownloadModal.vue';
+import ElasticSplitHandle from '@/components/ui/ElasticSplitHandle.vue';
 import ImageLightbox from '@/components/ui/ImageLightbox.vue';
 import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-tooltip/FluidTooltipNav.vue';
 import GlassTabMenuNav from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
@@ -245,6 +246,60 @@ function switchTab(tab: NavTab): void {
     });
   } else if (tab === 'plaza' && notificationsStore.spaceUnread > 0) {
     void notificationsStore.loadNotifications('space');
+  }
+}
+
+const SIDEBAR_WIDE_KEY = 'ink-blades-sidebar-width-wide';
+const SIDEBAR_COMPACT_KEY = 'ink-blades-sidebar-width-compact';
+const DEFAULT_WIDE_SIDEBAR = 304;
+const DEFAULT_COMPACT_SIDEBAR = 224;
+
+function readStoredSidebarWidth(key: string, fallback: number, min: number, max: number): number {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = Number(window.localStorage.getItem(key));
+    if (Number.isFinite(raw) && raw >= min && raw <= max) return Math.round(raw);
+  } catch {
+    // 忽略本地存储读取异常
+  }
+  return fallback;
+}
+
+const wideSidebarWidth = ref<number>(
+  readStoredSidebarWidth(SIDEBAR_WIDE_KEY, DEFAULT_WIDE_SIDEBAR, 240, 440),
+);
+const compactSidebarWidth = ref<number>(
+  readStoredSidebarWidth(SIDEBAR_COMPACT_KEY, DEFAULT_COMPACT_SIDEBAR, 188, 320),
+);
+const sidebarResizing = ref(false);
+
+const isCompactSidebarTab = computed(
+  () => activeTab.value === 'settings' || activeTab.value === 'admin' || activeTab.value === 'me',
+);
+
+const activeSidebarWidth = computed<number>({
+  get: () => (isCompactSidebarTab.value ? compactSidebarWidth.value : wideSidebarWidth.value),
+  set: (value: number) => {
+    if (isCompactSidebarTab.value) {
+      compactSidebarWidth.value = value;
+    } else {
+      wideSidebarWidth.value = value;
+    }
+  },
+});
+
+const activeSidebarBounds = computed(() =>
+  isCompactSidebarTab.value
+    ? { min: 188, max: 320, def: DEFAULT_COMPACT_SIDEBAR, key: SIDEBAR_COMPACT_KEY }
+    : { min: 240, max: 440, def: DEFAULT_WIDE_SIDEBAR, key: SIDEBAR_WIDE_KEY },
+);
+
+function persistSidebarWidth(value: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(activeSidebarBounds.value.key, String(value));
+  } catch {
+    // 忽略存储配额异常
   }
 }
 
@@ -745,13 +800,15 @@ onUnmounted(() => {
         @select="switchTab"
       />
 
-      <!-- 中间列表栏（广场/朋友圈/通讯录/我的/设置/管理在移动端直达主工作区，消息 Tab 在推入详情后隐藏） -->
+      <!-- 中间列表栏（广场/朋友圈/通讯录/我的/设置/管理在移动端直达主工作区，消息 Tab 在推入详情后隐藏；桌面端支持弹性拖拽调宽） -->
       <section
-        class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-surface"
+        id="workspace-sidebar-pane"
+        class="ib-workspace-sidebar flex min-h-0 shrink-0 flex-col border-r border-line bg-surface"
         :class="[
-          activeTab === 'settings' || activeTab === 'admin' || activeTab === 'me' ? 'md:w-56' : 'md:w-80',
           activeTab !== 'messages' || mobileDetailOpen ? 'hidden md:flex' : 'flex',
+          sidebarResizing ? 'select-none' : '',
         ]"
+        :style="{ '--workspace-sidebar-width': `${activeSidebarWidth}px` }"
       >
         <template v-if="activeTab === 'messages'">
           <div class="flex items-center gap-[var(--space-1)] border-b border-line p-[var(--space-2)]">
@@ -903,6 +960,18 @@ onUnmounted(() => {
         <!-- 我的 Tab 个人菜单 -->
         <MeSidebar v-else v-model:section="meSection" @logout="handleLogout" />
       </section>
+
+      <!-- 桌面端弹性曲线分栏手柄（双风格通用，支持拖拽、键盘调节与双击复位） -->
+      <ElasticSplitHandle
+        v-model="activeSidebarWidth"
+        class="hidden md:flex"
+        controls-id="workspace-sidebar-pane"
+        :min="activeSidebarBounds.min"
+        :max="activeSidebarBounds.max"
+        :default-width="activeSidebarBounds.def"
+        @commit="persistSidebarWidth"
+        @drag-state="sidebarResizing = $event"
+      />
 
       <!-- 右侧内容区 -->
       <main
@@ -1338,3 +1407,15 @@ onUnmounted(() => {
     <ClientDownloadModal :open="downloadModalOpen" @close="downloadModalOpen = false" />
   </div>
 </template>
+
+<style scoped>
+.ib-workspace-sidebar {
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .ib-workspace-sidebar {
+    width: var(--workspace-sidebar-width, 304px);
+  }
+}
+</style>

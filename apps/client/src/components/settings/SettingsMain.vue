@@ -25,11 +25,12 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppSwitch from '@/components/ui/AppSwitch.vue';
+import StampCard from '@/components/ui/StampCard.vue';
 import AccountSecurityCard from './AccountSecurityCard.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useConversationsStore, type ConversationItem } from '@/stores/conversations';
 import { useDesktopStore, type FontSizeLevel, type SendHotkeyMode } from '@/stores/desktop';
-import { useThemeStore, type ThemePreference } from '@/stores/theme';
+import { useThemeStore, type ThemePreference, type UiStyle } from '@/stores/theme';
 import { useUpdaterStore } from '@/stores/updater';
 import {
   SETTINGS_PLATFORM_LABELS,
@@ -80,6 +81,26 @@ const themePreviewOptions: Array<{ key: ThemePreference; label: string }> = [
   { key: 'light', label: '浅色' },
   { key: 'dark', label: '暗色' },
   { key: 'system', label: '跟随系统' },
+];
+
+const uiStyleOptions: Array<{
+  key: UiStyle;
+  label: string;
+  badge: string;
+  desc: string;
+}> = [
+  {
+    key: 'ink',
+    label: '墨刃默认',
+    badge: '现代宣纸 / 玄墨',
+    desc: '经典冷灰宣纸与朱砂印红，简洁利落、信息高密度。',
+  },
+  {
+    key: 'academia',
+    label: '藏经手札',
+    badge: '典籍羊皮纸 / 红木古铜',
+    desc: '衬线书卷标题配羊皮纸与红木古铜，专注长文品鉴与武将阅读。',
+  },
 ];
 
 const FONT_LEVEL_ORDER: FontSizeLevel[] = ['sm', 'base', 'md', 'lg'];
@@ -348,7 +369,85 @@ onMounted(() => {
                 同步切换手机状态栏深浅
               </span>
             </div>
+            <!-- 界面风格切换（双风格正交支持浅色/暗色/跟随系统） -->
+            <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-2">
+              <div class="flex items-center justify-between gap-2 px-0.5">
+                <span class="text-[length:var(--text-xs)] font-semibold text-ink-2">界面风格</span>
+                <span class="text-[length:var(--text-xs)] text-ink-3">可自由搭配下方明暗模式</span>
+              </div>
+              <div class="grid grid-cols-1 gap-[var(--space-2)] sm:grid-cols-2">
+                <StampCard
+                  v-for="item in uiStyleOptions"
+                  :key="item.key"
+                  as="button"
+                  compact
+                  :selected="theme.uiStyle === item.key"
+                  :aria-label="`切换界面风格为${item.label}`"
+                  :data-testid="`settings-style-${item.key}`"
+                  @click="theme.setUiStyle(item.key)"
+                >
+                  <div class="space-y-2">
+                    <!-- 实时色板缩略预览（跟随当前明暗模式自动更新） -->
+                    <div
+                      v-if="item.key === 'ink'"
+                      aria-hidden="true"
+                      class="flex h-12 w-full overflow-hidden rounded-[var(--radius-sm)] border"
+                      style="background: var(--preview-ink-canvas); border-color: var(--preview-ink-line);"
+                    >
+                      <span
+                        class="w-3.5 border-r"
+                        style="background: var(--preview-ink-surface); border-color: var(--preview-ink-line);"
+                      />
+                      <span class="flex flex-1 flex-col justify-center gap-1 p-2">
+                        <span class="h-1.5 w-12 rounded-xs" style="background: var(--preview-ink-text); opacity: 0.72;" />
+                        <span class="flex items-center gap-1.5">
+                          <span class="h-2 w-8 rounded-xs" style="background: var(--preview-ink-accent);" />
+                          <span class="h-2 w-10 rounded-xs" style="background: var(--preview-ink-line);" />
+                        </span>
+                      </span>
+                    </div>
+                    <div
+                      v-else
+                      aria-hidden="true"
+                      class="flex h-12 w-full overflow-hidden rounded-[var(--radius-sm)] border"
+                      style="background: var(--preview-academia-canvas); border-color: var(--preview-academia-line);"
+                    >
+                      <span
+                        class="w-3.5 border-r"
+                        style="background: var(--preview-academia-surface); border-color: var(--preview-academia-line);"
+                      />
+                      <span class="flex flex-1 flex-col justify-center gap-1 p-2">
+                        <span class="h-1.5 w-14 rounded-xs" style="background: var(--preview-academia-text); opacity: 0.78;" />
+                        <span class="flex items-center gap-1.5">
+                          <span class="h-2 w-8 rounded-xs" style="background: var(--preview-academia-accent);" />
+                          <span class="h-2 w-6 rounded-xs" style="background: var(--preview-academia-brass);" />
+                        </span>
+                      </span>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-1.5">
+                      <span
+                        class="text-[length:var(--text-sm)] font-bold"
+                        :class="[
+                          item.key === 'academia' ? 'font-[family-name:var(--font-serif)]' : '',
+                          theme.uiStyle === item.key ? 'text-accent' : 'text-ink-1',
+                        ]"
+                      >
+                        {{ item.label }}
+                      </span>
+                      <span class="rounded-[var(--radius-sm)] bg-subtle px-1.5 py-0.5 text-[10px] text-ink-3">
+                        {{ theme.uiStyle === item.key ? '当前使用' : item.badge }}
+                      </span>
+                    </div>
+                    <p class="m-0 text-[11px] leading-snug text-ink-3">
+                      {{ item.desc }}
+                    </p>
+                  </div>
+                </StampCard>
+              </div>
+            </div>
             <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
+              <div class="mb-2 px-0.5 text-[length:var(--text-xs)] font-semibold text-ink-2">明暗模式</div>
               <div class="grid grid-cols-3 gap-[var(--space-2)]">
                 <button
                   v-for="opt in themePreviewOptions"

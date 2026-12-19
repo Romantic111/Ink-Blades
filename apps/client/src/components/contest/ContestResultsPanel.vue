@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Award, Coins, Crown, RefreshCw, Search, Users } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { LiveProdigyItem, RankingsResponse } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useProfileModalStore } from '@/stores/profileModal';
+import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 
 const profileModal = useProfileModalStore();
 
@@ -18,11 +19,21 @@ function openDesign(item: LiveProdigyItem) {
 }
 
 type LiveTabKey = 'prodigy' | 'teamSupplies' | 'wealth';
+const SJD_LIVE_TAB_KEY = 'ink-blades-sjd-live-tab';
+const LIVE_TAB_OPTIONS = ['prodigy', 'teamSupplies', 'wealth'] as const;
 
 const loading = ref(false);
 const errorText = ref('');
 const data = ref<RankingsResponse | null>(null);
-const activeLiveTab = ref<LiveTabKey>('prodigy');
+const activeLiveTab = ref<LiveTabKey>(
+  readSyncPref(SJD_LIVE_TAB_KEY, LIVE_TAB_OPTIONS, 'prodigy'),
+);
+watch(activeLiveTab, (next) => {
+  savePref(SJD_LIVE_TAB_KEY, next);
+});
+void hydratePref(SJD_LIVE_TAB_KEY, LIVE_TAB_OPTIONS, (saved) => {
+  activeLiveTab.value = saved;
+});
 const liveSearchQuery = ref('');
 const publishedSearchQuery = ref('');
 

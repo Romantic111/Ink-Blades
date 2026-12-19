@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { platformApi } from '@/api/client';
+import { readSyncPref, savePref } from '@/utils/viewPrefs';
 import type {
   ColumnArticle,
   ColumnItem,
@@ -34,9 +35,12 @@ function toFeedScope(ch: PlazaChannel): FeedApiScope {
   return 'blog';
 }
 
+const PLAZA_SORT_KEY = 'ink-blades-plaza-sort';
+const PLAZA_SORT_OPTIONS = ['latest', 'hot'] as const;
+
 export const usePlazaStore = defineStore('plaza', () => {
   const channel = ref<PlazaChannel>('blog');
-  const sort = ref<PlazaSort>('latest');
+  const sort = ref<PlazaSort>(readSyncPref(PLAZA_SORT_KEY, PLAZA_SORT_OPTIONS, 'latest'));
   const searchQuery = ref('');
   const activeTopic = ref<string | null>(null);
   const columnsScope = ref<'all' | 'mine'>('all');
@@ -361,6 +365,7 @@ export const usePlazaStore = defineStore('plaza', () => {
   async function setSort(next: PlazaSort): Promise<void> {
     if (sort.value === next) return;
     sort.value = next;
+    savePref(PLAZA_SORT_KEY, next);
     await loadFeed();
   }
 

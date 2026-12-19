@@ -5,6 +5,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { Archive, Award, Calendar, Check, Crown, Layers, Pencil, Plus, Trash2, Trophy, Users, X } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
+import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import type {
   ContestArchiveEntry,
   ContestArchiveSkill,
@@ -42,13 +43,21 @@ const entries = ref<ContestArchiveEntry[]>([]);
 const loadingList = ref(false);
 const loadingEntries = ref(false);
 const errorMsg = ref('');
+const ARCHIVE_VIEW_MODE_KEY = 'ink-blades-archive-view-mode';
+const ARCHIVE_SUBVIEW_KEY = 'ink-blades-archive-subview';
+const VIEW_MODE_OPTIONS = ['cards', 'list'] as const;
+const SUBVIEW_OPTIONS = ['archive', 'leaderboard'] as const;
+
 const selectedRound = ref('全部');
 const archiveGridRef = ref<HTMLElement | null>(null);
-const archiveViewMode = ref<CollectionViewMode>('cards');
+const archiveViewMode = ref<CollectionViewMode>(
+  readSyncPref(ARCHIVE_VIEW_MODE_KEY, VIEW_MODE_OPTIONS, 'cards'),
+);
 const expandedArchiveIds = ref<Set<number>>(new Set());
 const { morph: morphArchiveLayout } = useLayoutMorph(archiveGridRef);
 
 function handleArchiveViewChange(next: CollectionViewMode): void {
+  savePref(ARCHIVE_VIEW_MODE_KEY, next);
   void morphArchiveLayout(() => {
     archiveViewMode.value = next;
   });
@@ -75,7 +84,9 @@ function buildEntryMetaPills(entry: ContestArchiveEntry): StackedMetaItem[] {
   }
   return pills;
 }
-const viewMode = ref<'archive' | 'leaderboard'>('archive');
+const viewMode = ref<'archive' | 'leaderboard'>(
+  readSyncPref(ARCHIVE_SUBVIEW_KEY, SUBVIEW_OPTIONS, 'archive'),
+);
 const leaderboardData = ref<DesignerLeaderboardResponse | null>(null);
 const loadingLeaderboard = ref(false);
 const pendingRoundAfterSwitch = ref<string | null>(null);
@@ -193,6 +204,7 @@ async function loadLeaderboard(): Promise<void> {
 
 function switchView(mode: 'archive' | 'leaderboard'): void {
   viewMode.value = mode;
+  savePref(ARCHIVE_SUBVIEW_KEY, mode);
   if (mode === 'leaderboard') {
     void loadLeaderboard();
   }
@@ -403,7 +415,17 @@ watch(
 );
 
 onMounted(() => {
+  void hydratePref(ARCHIVE_VIEW_MODE_KEY, VIEW_MODE_OPTIONS, (saved) => {
+    archiveViewMode.value = saved;
+  });
+  void hydratePref(ARCHIVE_SUBVIEW_KEY, SUBVIEW_OPTIONS, (saved) => {
+    viewMode.value = saved;
+    if (saved === 'leaderboard') void loadLeaderboard();
+  });
   void loadSeasons();
+  if (viewMode.value === 'leaderboard') {
+    void loadLeaderboard();
+  }
 });
 </script>
 

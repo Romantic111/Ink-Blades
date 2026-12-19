@@ -15,6 +15,7 @@ import { platformApi } from '@/api/client';
 import type { FeedPost, UserProfile } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { compressImageToAvatarPng } from '@/utils/imageCompress';
+import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import type { MeSection } from './MeSidebar.vue';
 
 const props = defineProps<{
@@ -55,7 +56,18 @@ async function handleSaveNickname(nextName: string): Promise<void> {
   }
 }
 
-const postSubTab = ref<'blog' | 'bookmarks'>('blog');
+const ME_POST_TAB_KEY = 'ink-blades-me-post-tab';
+const ME_POST_TABS = ['blog', 'bookmarks'] as const;
+
+const postSubTab = ref<'blog' | 'bookmarks'>(
+  readSyncPref(ME_POST_TAB_KEY, ME_POST_TABS, 'blog'),
+);
+watch(postSubTab, (next) => {
+  savePref(ME_POST_TAB_KEY, next);
+});
+void hydratePref(ME_POST_TAB_KEY, ME_POST_TABS, (saved) => {
+  postSubTab.value = saved;
+});
 const myPosts = ref<FeedPost[]>([]);
 const loadingPosts = ref(false);
 

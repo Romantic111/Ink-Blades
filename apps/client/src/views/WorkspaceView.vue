@@ -76,6 +76,7 @@ import { useDesktopStore } from '@/stores/desktop';
 import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
+import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import { useUpdaterStore } from '@/stores/updater';
 
 type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings' | 'admin';
@@ -92,8 +93,32 @@ const theme = useThemeStore();
 const updaterStore = useUpdaterStore();
 const lightboxStore = useLightboxStore();
 
-const activeTab = ref<NavTab>('messages');
-const contestSection = ref<ContestSection>('overview');
+const LAST_NAV_TAB_KEY = 'ink-blades-last-nav-tab';
+const CONTEST_SECTION_KEY = 'ink-blades-contest-section';
+const RESTORABLE_NAV_TABS = ['messages', 'contest', 'plaza', 'moments', 'contacts', 'me', 'settings'] as const;
+const CONTEST_SECTIONS = ['overview', 'workstation', 'guide', 'teams', 'results', 'custom', 'other'] as const;
+
+const activeTab = ref<NavTab>(readSyncPref(LAST_NAV_TAB_KEY, RESTORABLE_NAV_TABS, 'messages'));
+const contestSection = ref<ContestSection>(
+  readSyncPref(CONTEST_SECTION_KEY, CONTEST_SECTIONS, 'overview'),
+);
+
+watch(activeTab, (next) => {
+  if (next !== 'admin') {
+    savePref(LAST_NAV_TAB_KEY, next);
+  }
+});
+
+watch(contestSection, (next) => {
+  savePref(CONTEST_SECTION_KEY, next);
+});
+
+void hydratePref(LAST_NAV_TAB_KEY, RESTORABLE_NAV_TABS, (saved) => {
+  if (activeTab.value !== 'admin') activeTab.value = saved;
+});
+void hydratePref(CONTEST_SECTION_KEY, CONTEST_SECTIONS, (saved) => {
+  contestSection.value = saved;
+});
 const contestSeasonId = ref<number | null>(null);
 const seasonsVersion = ref(0);
 const meSection = ref<MeSection>('profile');

@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import { z } from 'zod';
 import { Bell, BookOpen, Flame, Hash, PenSquare, RefreshCw, Search, Send, Sparkles, X } from 'lucide-vue-next';
 import { apiRequest } from '@/adapters/http';
+import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
@@ -25,13 +26,19 @@ const store = usePlazaStore();
 const notifications = useNotificationsStore();
 const lightbox = useLightboxStore();
 
+const PLAZA_VIEW_MODE_KEY = 'ink-blades-plaza-view-mode';
+const VIEW_MODE_OPTIONS = ['cards', 'list'] as const;
+
 const composerOpen = ref(false);
 const showSpaceUpdates = ref(false);
 const feedListRef = ref<HTMLElement | null>(null);
-const feedViewMode = ref<CollectionViewMode>('cards');
+const feedViewMode = ref<CollectionViewMode>(
+  readSyncPref(PLAZA_VIEW_MODE_KEY, VIEW_MODE_OPTIONS, 'cards'),
+);
 const { morph: morphFeedLayout } = useLayoutMorph(feedListRef);
 
 function handleFeedViewModeChange(next: CollectionViewMode): void {
+  savePref(PLAZA_VIEW_MODE_KEY, next);
   void morphFeedLayout(() => {
     feedViewMode.value = next;
   });
@@ -228,6 +235,9 @@ async function handleOpenSpaceUpdates(): Promise<void> {
 }
 
 onMounted(async () => {
+  void hydratePref(PLAZA_VIEW_MODE_KEY, VIEW_MODE_OPTIONS, (saved) => {
+    feedViewMode.value = saved;
+  });
   await Promise.all([
     store.loadFeed(),
     store.loadTopics(),

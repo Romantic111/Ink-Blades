@@ -107,6 +107,12 @@ pnpm --dir apps/client tauri dev
 
 部署最新版本后，在服务器的交互式终端运行 `sudo ink-admin reset-password 12345`，将 `12345` 替换为账号的 UID。可先用 `sudo ink-admin users` 查询 UID。按提示输入两次新密码，输入不会回显，该账号的现有登录会话将在重置后失效。
 
+## 网页与服务端同步更新
+
+在服务器执行 `sudo ink-admin update`。命令从 main 获取同一版本的网页、接口和数据库迁移。停服前检查网页包与源码是否对应，启动后核对网页入口和热更新标识。检查失败时查看终端提示，启动检查失败会回滚。
+
+发布网页改动时，先递增 apps/client/package.json 的补丁版本，执行下方 1b，再用 `node build-ui.mjs --verify-hot-bundle` 验证。将 client-hot 目录的新增、修改和删除随源码提交。服务器不需要安装 pnpm 或重新编译。原生安装包另行打包。
+
 ## 打包命令
 
 ```powershell

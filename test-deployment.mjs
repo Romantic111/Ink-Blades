@@ -30,7 +30,24 @@ try {
     const res = await fetch('http://127.0.0.1:'+port+path);
     assert.ok(res.ok && (await res.text()).includes(marker), path);
   }
-  console.log('部署清单启动及三项健康检查通过');
+  const base = 'http://127.0.0.1:'+port;
+  const manifest = JSON.parse(readFileSync(new URL('client-hot/manifest.json',source),'utf8'));
+  const meta = await (await fetch(base+'/api/client/update')).json();
+  assert.equal(meta.hotUpdate.hash,manifest.hash);
+  assert.equal(meta.uiVersion,manifest.uiVersion);
+  const html = readFileSync(new URL('client-hot/index.html',source),'utf8');
+  for (const route of ['/','/client-hot/index.html']) {
+    assert.equal(await (await fetch(base+route)).text(),html);
+  }
+  const main = html.match(/src="\.\/(assets\/index-[^"]+\.js)"/)[1];
+  const js = await (await fetch(base+'/'+main)).text();
+  const studio = js.match(/Studio-[\w-]+\.js/)[0];
+  for (const prefix of ['/assets/','/client-hot/assets/']) {
+    const chunk = await fetch(base+prefix+studio);
+    assert.equal(chunk.status,200);
+    assert.ok((await chunk.text()).includes('/api/portfolio/versions'));
+  }
+  console.log('部署清单、网页入口、工坊资源及版本检查通过');
 } finally {
   if (child && child.exitCode === null && !child.signalCode) {
     const done = once(child,'exit');

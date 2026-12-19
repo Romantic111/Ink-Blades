@@ -9,6 +9,7 @@
 - **构建与旧版下线**：
   - 默认运行 `node build-ui.mjs` 编译独立客户端 `apps/client/dist`，禁止把新客户端打进 `Ink & Blades-服务器/site.mjs`。
   - 运维可通过 `TRID_DISABLE_LEGACY_UI=1` 停用旧网页入口，或执行 `node build-ui.mjs --minimal-site` 精简旧版静态资源；切勿提交 `site.mjs.before-ui`。
+- **网页发布**：更改客户端网页后，递增 `apps/client/package.json` 的补丁版本，运行 `node build-ui.mjs --hot-bundle --notes="更新说明"` 和 `node build-ui.mjs --verify-hot-bundle`，将 `Ink & Blades-服务器/client-hot/` 与源码一起提交。完成后附上服务器部署命令 `sudo ink-admin update`。
 - **双端打包**：
   - Windows：`powershell -ExecutionPolicy Bypass -File apps/client/scripts/build-win.ps1 -Bundles all`
   - Android：`powershell -ExecutionPolicy Bypass -File apps/client/scripts/build-android.ps1`

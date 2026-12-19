@@ -1,8 +1,9 @@
 {
-  "uiVersion": "1.0.67",
+  "uiVersion": "1.0.68",
   "nativeVersion": "1.0.4",
+  "sourceHash": "bb4b201e99476f00",
   "minNativeVersion": "1.0.0",
-  "hash": "8ff954665889c7b7",
-  "notes": "全站上线 7 项视图偏好记忆：广场视图密度/排序、荣誉殿堂卡片与子视图、三角D实时榜页签、上次停留导航板块与个人动态子页签",
-  "publishedAt": 1797687027604
+  "hash": "e134e077d78f60a9",
+  "notes": "设计工坊上线，支持 PSD 文字图层、自由变换、模板共享、云端版本及赛事作品联动",
+  "publishedAt": 1797712479764
 }

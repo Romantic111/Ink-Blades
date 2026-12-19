@@ -156,7 +156,10 @@ function sanitizeReply(text, maxLen) {
 }
 
 export async function callDeepSeek(messages, config) {
-  const endpoint = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+  const url = new URL(config.baseUrl.trim());
+  const base = url.pathname.replace(/\/+$/, '');
+  url.pathname = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
+  const endpoint = url.toString();
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -173,6 +176,12 @@ export async function callDeepSeek(messages, config) {
     signal: AbortSignal.timeout(25000),
   });
   if (!response.ok) {
+    // 旧网关可能仍仅识别 Flash 兼容名称，始终使用原地址和同一账户。
+    if (response.status === 404 && config.model === 'deepseek-flash') {
+      await response.body?.cancel();
+      console.warn('[ai-bot] Flash 返回 404，尝试兼容名称');
+      return callDeepSeek(messages, {...config, model:'deepseek-v4-flash'});
+    }
     throw Object.assign(new Error(`DeepSeek API HTTP ${response.status}`), {status:response.status});
   }
   const data = await response.json();
@@ -230,7 +239,8 @@ export async function runBotDm(db,botId,config,{sender,msg}){
   }catch(error){
     console.warn('[ai-bot] 私聊请求失败',error.status||error.name);
     if(error.status===429)body='模型请求过于频繁，请稍后再试。';
-    else if([400,401,402,403,404,422].includes(error.status))body='模型服务配置或账户异常，请联系管理员检查。';
+    else if(error.status===404)body='模型接口或模型名称未找到（404），请联系管理员检查。';
+    else if([400,401,402,403,422].includes(error.status))body='模型服务配置或账户异常，请联系管理员检查。';
     else if(error.name==='TimeoutError')body='模型回复超时，请稍后再试。';
     else body='模型服务暂时不可用，请稍后再试。';
   }

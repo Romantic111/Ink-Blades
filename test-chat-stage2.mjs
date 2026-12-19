@@ -7,10 +7,12 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 const prompts=[];
 const failures=[];
+const routes=[];
 const model=createServer(async(req,res)=>{
   let body='';
   req.setEncoding('utf8');
   for await(const chunk of req)body+=chunk;
+  routes.push(req.url);
   prompts.push(JSON.parse(body));
   if(failures.length){res.writeHead(failures.shift());res.end();return;}
   res.end(JSON.stringify({choices:[{message:{content:'私聊回复😊'}}]}));
@@ -278,6 +280,14 @@ try {
     assert.match(await simulate(429),/频繁/);
     assert.match(await simulate(401),/管理员/);
     assert.equal(await simulate(503),'私聊回复😊');
+    const {callDeepSeek}=await import('./Ink & Blades-服务器/ai-bot.mjs');
+    failures.push(404);
+    const config={baseUrl:'http://127.0.0.1:'+model.address().port+'/v1/chat/completions/',model:'deepseek-flash'};
+    assert.equal(await callDeepSeek([],config),'私聊回复😊');
+    assert.deepEqual(routes.slice(-2),['/v1/chat/completions','/v1/chat/completions']);
+    assert.deepEqual(prompts.slice(-2).map(p=>p.model),['deepseek-flash','deepseek-v4-flash']);
+    failures.push(404,404);
+    await assert.rejects(callDeepSeek([],config),{status:404});
   } finally { dmDb.close(); }
   console.log('Stage 2 chat enhancements tests PASS');
 } finally {

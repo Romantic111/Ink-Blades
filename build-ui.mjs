@@ -123,6 +123,37 @@ function runMinimalSite() {
   console.log('已将 site.mjs 精简为纯服务端 + 最小静态兜底。');
 }
 
+// 统一路径与文本换行，保证 Windows 构建与 Linux 检查得到相同结果。
+function fingerprint(base, files) {
+  const hash = createHash('sha256');
+  const paths = files.map(file => path.relative(base, file).split(path.sep).join('/')).sort();
+  for (const rel of paths) {
+    const bytes = fs.readFileSync(path.join(base, rel));
+    hash.update(rel);
+    hash.update(/\.(js|mjs|ts|vue|html|css|json|yaml|svg)$/.test(rel)
+      ? bytes.toString('utf8').replace(/\r\n/g, '\n') : bytes);
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+
+function sourceHash() {
+  const files = ['package.json', 'pnpm-lock.yaml', 'index.html', 'vite.config.mjs', 'tsconfig.json']
+    .map(name => path.join(clientDir, name));
+  return fingerprint(clientDir, [...files, ...walk(path.join(clientDir, 'src')), ...walk(path.join(clientDir, 'public'))]);
+}
+
+function verifyHotBundle() {
+  const manifestPath = path.join(hotOutDir, 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const pkg = JSON.parse(fs.readFileSync(path.join(clientDir, 'package.json'), 'utf8'));
+  if (manifest.uiVersion !== pkg.version || manifest.sourceHash !== sourceHash() ||
+      !fs.existsSync(path.join(hotOutDir, 'index.html')) ||
+      manifest.hash !== fingerprint(hotOutDir, walk(hotOutDir).filter(file => file !== manifestPath))) {
+    throw new Error('前端发布包不完整或与源码不匹配，请运行 node build-ui.mjs --hot-bundle 后重新提交。');
+  }
+  console.log('网页发布包校验通过 v' + manifest.uiVersion + ' · ' + manifest.hash);
+}
+
 function syncHotBundle() {
   if (!fs.existsSync(distDir)) {
     throw new Error('未找到 apps/client/dist，无法生成热更新包。');
@@ -140,17 +171,11 @@ function syncHotBundle() {
   fs.rmSync(hotOutDir, { recursive: true, force: true });
   fs.cpSync(distDir, hotOutDir, { recursive: true });
 
-  const hasher = createHash('sha256');
-  const files = walk(hotOutDir).sort();
-  for (const file of files) {
-    const rel = path.relative(hotOutDir, file).split(path.sep).join('/');
-    hasher.update(rel);
-    hasher.update(fs.readFileSync(file));
-  }
-  const hash = hasher.digest('hex').slice(0, 16);
+  const hash = fingerprint(hotOutDir, walk(hotOutDir));
   const manifest = {
     uiVersion,
     nativeVersion,
+    sourceHash: sourceHash(),
     minNativeVersion: '1.0.0',
     hash,
     notes: releaseNotes,
@@ -160,7 +185,9 @@ function syncHotBundle() {
   console.log(`热更新包已生成：Ink & Blades-服务器/client-hot（uiVersion=${uiVersion}, hash=${hash}）。`);
 }
 
-if (legacySync) {
+if (process.argv.includes('--verify-hot-bundle')) {
+  verifyHotBundle();
+} else if (legacySync) {
   runLegacySync();
 } else if (minimalSite) {
   runMinimalSite();

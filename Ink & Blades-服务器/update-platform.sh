@@ -26,6 +26,9 @@ if [[ ! -x "$node_bin" ]]; then node_bin="$(command -v node)"; fi
 "$node_bin" --check "$source_dir/site.mjs"
 for file in "${files[@]}"; do test -f "$source_dir/$file"; done
 test -f "$source_dir/ink-admin.sh"
+# 停服之前核对发布包，避免只部署新版接口而继续提供旧页面。
+"$node_bin" "$source_dir/../build-ui.mjs" --verify-hot-bundle
+ui_hash=$("$node_bin" -p 'require(process.argv[1]).hash' "$source_dir/client-hot/manifest.json")
 
 umask 077
 backup="$(mktemp -d /var/backups/sjd-action.XXXXXX)"
@@ -77,7 +80,9 @@ fi
 systemctl start "$service"
 healthy=false
 for attempt in {1..20}; do
-  if curl -fsS --max-time 2 "http://127.0.0.1:$port/review/" | grep -F 'id="review-access"' >/dev/null &&
+  if curl -fs --max-time 2 "http://127.0.0.1:$port/api/client/update" | grep -F "\"hash\":\"$ui_hash\"" >/dev/null &&
+    curl -fsS --max-time 2 "http://127.0.0.1:$port/client-hot/index.html" | cmp -s - "$source_dir/client-hot/index.html" &&
+    curl -fsS --max-time 2 "http://127.0.0.1:$port/review/" | grep -F 'id="review-access"' >/dev/null &&
     curl -fsS --max-time 2 "http://127.0.0.1:$port/profile.html" | grep -F 'id="profile-card"' >/dev/null &&
     curl -fsS --max-time 2 "http://127.0.0.1:$port/api/platform/session" | grep -F '"user":null' >/dev/null; then
     healthy=true
@@ -111,4 +116,5 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable --now ink-backup.timer || echo "未启用定时备份，请检查 systemd"
+echo "网页与服务端已同步，网页包 $ui_hash。"
 echo "Update complete. Backup: $backup"

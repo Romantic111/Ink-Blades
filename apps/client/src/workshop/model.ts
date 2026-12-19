@@ -22,6 +22,9 @@ export const layerSchema = z.object({
     .string()
     .regex(/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i)
     .optional(),
+  text: z.string().optional(),
+  useText: z.boolean().optional(),
+  opacity: z.number().min(0).max(1).optional(),
   label: z.string().max(100).optional(),
   hidden: z.boolean().optional(),
   flip: z.boolean().optional(),
@@ -47,6 +50,7 @@ export function layer(
 }
 export function initial() {
   return {
+    source: '',
     theme: 0,
     name: '云起',
     title: '山河故人',
@@ -125,6 +129,7 @@ export function draw(
   for (const l of d.layers) {
     if (l.hidden) continue;
     ctx.save();
+    ctx.globalAlpha = l.opacity ?? 1;
     const { x, y, w, h, kind } = l;
     if (kind === 'image' && l.mask && l.mask !== 'none') {
       ctx.beginPath();
@@ -144,7 +149,7 @@ export function draw(
       ctx.lineWidth = 4;
       ctx.strokeRect(30, 30, w - 60, h - 60);
       ctx.strokeRect(10, 10, w - 20, h - 20);
-    } else if (kind === 'image') {
+    } else if (kind === 'image' && !l.useText) {
       const img = images.get(l.src || '');
       if (img?.naturalWidth) ctx.drawImage(img, 0, 0, w, h);
     } else {
@@ -161,7 +166,12 @@ export function draw(
       ctx.beginPath();
       ctx.rect(0, 0, w, h);
       ctx.clip();
-      const text = kind === 'hp' ? d.faction + '  ◆ ' + d.hp : d[kind];
+      const text =
+        kind === 'hp'
+          ? d.faction + '  ◆ ' + d.hp
+          : kind === 'image'
+            ? (l.text ?? '')
+            : d[kind];
       let size = l.size;
       const wrap = () => {
         ctx.font =

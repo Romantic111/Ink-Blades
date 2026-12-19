@@ -40,17 +40,36 @@ export async function importPsd(file: File) {
   function collect(items: typeof psd.children, hidden = false) {
     for (const item of items || []) {
       if (item.children) collect(item.children, hidden || item.hidden);
-      else if (item.canvas) {
+      else if (item.canvas || item.text) {
         const l = layer(
           'image',
           (item.left || 0) * scale,
           (item.top || 0) * scale,
-          item.canvas.width * scale,
-          item.canvas.height * scale,
+          Math.max(
+            1,
+            (item.canvas?.width ||
+              (item.right ?? 0) - (item.left ?? 0) ||
+              300) * scale,
+          ),
+          Math.max(
+            1,
+            (item.canvas?.height ||
+              (item.bottom ?? 0) - (item.top ?? 0) ||
+              80) * scale,
+          ),
         );
         l.label = item.name?.slice(0, 100);
         l.hidden = hidden || item.hidden;
-        l.src = item.canvas.toDataURL();
+        l.opacity = item.opacity ?? 1;
+        if (item.text) {
+          l.text = item.text.text.replace(/\r\n?/g, '\n');
+          l.size = Math.min(
+            160,
+            Math.max(8, Math.round((item.text.style?.fontSize ?? 32) * scale)),
+          );
+          l.useText = !item.canvas;
+        }
+        l.src = item.canvas?.toDataURL();
         layers.push(l);
       }
     }

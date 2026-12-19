@@ -71,6 +71,16 @@ try {
   const tokenB = regB.data.token;
   const tokenC = regC.data.token;
   const template = { name:'测试', theme:0, layers:[{kind:'name',x:1,y:2,w:50,h:80,angle:0,size:32}] };
+  const cloud = '/api/portfolio/versions';
+  assert.equal((await api(cloud,tokenA,{design:template,archiveId:999999})).status,403);
+  assert.equal((await api(cloud,tokenA,{design:template})).status,200);
+  const [version] = (await api(cloud,tokenA)).data.versions;
+  assert.deepEqual((await api(cloud,tokenB)).data.versions,[]);
+  assert.equal((await api(cloud+'?id='+version.id,tokenB)).status,404);
+  await api(cloud,tokenB,{remove:version.id});
+  assert.deepEqual((await api(cloud+'?id='+version.id,tokenA)).data.design,template);
+  await api(cloud,tokenA,{remove:version.id});
+  assert.deepEqual((await api(cloud,tokenA)).data.versions,[]);
   const path = '/api/portfolio/templates';
   assert.equal((await api(path,tokenA,{...template,layers:[]})).status,400);
   for (const token of [tokenA,tokenA,tokenB]) assert.equal((await api(path,token,template)).status,200);
@@ -111,6 +121,11 @@ try {
     db.prepare(
       "INSERT INTO contest_archive_entry(season_id,rank_label,award_title,author_name,author_uid,work_title,faction,summary,score,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
     ).run(seasonId, '第1名', '测试轮', '设计甲', userA.uid, '霜翎测试将', '魏', '测试殿堂机制描述', '24', now);
+
+    const archiveId = db.prepare('SELECT id FROM contest_archive_entry WHERE author_uid=? ORDER BY id DESC').get(userA.uid).id;
+    assert.equal((await api(cloud,tokenB,{design:template,archiveId})).status,403);
+    assert.equal((await api(cloud,tokenA,{design:template,archiveId})).status,200);
+    assert.equal((await api(cloud,tokenA)).data.versions[0].archiveId,archiveId);
 
     workIdShort = Number(
       db

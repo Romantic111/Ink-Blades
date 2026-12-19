@@ -3,6 +3,8 @@ import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
 import { z } from 'zod';
 import { compressImageToJpeg } from '@/utils/imageCompress';
 import { platformApi as api } from '@/api/client';
+import { fetchAuthorizedMedia } from '@/adapters/media';
+import { layerSchema } from './model';
 import { apiRequest } from '@/adapters/http';
 import { useAuthStore } from '@/stores/auth';
 import type { PortfolioCard, ContestArchiveEntry } from '@/api/schemas';
@@ -323,7 +325,7 @@ function upload(e: Event, font = false) {
       const layers = await importPsd(file);
       await loadImages(layers);
       layers.forEach(add);
-      info.value = '已导入像素图层，混合模式与特效请核对';
+      info.value = '已导入图层。选中文字层即可改字或切回原像素，请核对特效。';
       return;
     }
     const src = await new Promise<string>((resolve, reject) => {
@@ -355,7 +357,11 @@ function upload(e: Event, font = false) {
 async function publish() {
   const layout = layoutSchema.parse({
     theme: d.value.theme,
-    layers: d.value.layers,
+    layers: d.value.layers.map(({ text, ...l }) =>
+      text === undefined
+        ? l
+        : { ...l, label: '文字占位', src: undefined, useText: true },
+    ),
   });
   const body = { name: templateName.value, ...layout };
   if (JSON.stringify(body).length > 475000)
@@ -442,7 +448,112 @@ function download() {
   a.download = d.value.name + '.png';
   a.click();
 }
+const cloudPath = '/api/portfolio/versions';
+const cloud = ref<
+  { id: number; name: string; created: number; archiveId: number | null }[]
+>([]);
+const cloudDesign = z.object({
+  source: z.string().default(''),
+  name: z.string(),
+  title: z.string(),
+  hp: z.string(),
+  faction: z.enum(factions),
+  skills: z.string(),
+  font: z.string().regex(/^(?:data:[a-zA-Z0-9.+/-]*;base64,[a-zA-Z0-9+/=]+)?$/),
+  theme: z.number().int().min(0).max(2),
+  layers: z.array(layerSchema).min(1).max(200),
+});
+async function refreshCloud() {
+  cloud.value = (
+    await apiRequest(cloudPath, {
+      method: 'GET',
+      schema: z.object({
+        versions: z.array(
+          z.object({
+            id: z.number(),
+            name: z.string(),
+            created: z.number(),
+            archiveId: z.number().nullable(),
+          }),
+        ),
+      }),
+    })
+  ).versions;
+}
+async function cloudSave(w?: ContestArchiveEntry) {
+  const current = last;
+  const parsed = cloudDesign.safeParse(snapshot());
+  if (!parsed.success)
+    throw Error('请检查图层数量（最多 200 层）、尺寸、坐标与文件格式');
+  const design = parsed.data;
+  if (w) design.source = sourceLabel(w);
+  const body = { design, archiveId: w?.id };
+  if (JSON.stringify(body).length > 12000000)
+    throw Error('云端单稿限 1200 万字符，请精简图片或字体，也可保存本机版本');
+  await apiRequest(cloudPath, {
+    method: 'POST',
+    body,
+    schema: z.object({ ok: z.boolean() }),
+  });
+  if (!w) saved = current;
+  await refreshCloud();
+  info.value = w ? '已私密关联，不改变殿堂展示内容' : '已保存到个人云端';
+}
+async function openCloud(id: number) {
+  const res = await apiRequest(cloudPath + '?id=' + id, {
+    method: 'GET',
+    schema: z.object({ design: cloudDesign }),
+  });
+  await restore(res.design);
+}
+async function deleteCloud(id: number) {
+  if (!window.confirm('确认删除这个云端版本？')) return;
+  await apiRequest(cloudPath, {
+    method: 'POST',
+    body: { remove: id },
+    schema: z.object({ ok: z.boolean() }),
+  });
+  await refreshCloud();
+}
+async function loadCard(c: PortfolioCard) {
+  if (!c.imageUrl) return;
+  const url = await fetchAuthorizedMedia(c.imageUrl);
+  if (!url) throw Error('读取卡图失败');
+  const blob = await (await fetch(url)).blob();
+  const src = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  const image = layerSchema.parse({
+    ...layer('image', 0, 0, 750, 1050),
+    src,
+    label: '原卡图 · ' + c.generalName,
+  });
+  await loadImages([image]);
+  const img = pictures.get(src)!;
+  const scale = Math.min(750 / img.width, 1050 / img.height);
+  image.w = img.width * scale;
+  image.h = img.height * scale;
+  image.x = (750 - image.w) / 2;
+  image.y = (1050 - image.h) / 2;
+  add(image);
+}
+const seasonName = ref('');
+function sourceLabel(w: ContestArchiveEntry) {
+  return [
+    seasonName.value,
+    w.rankLabel,
+    w.awardTitle,
+    w.workTitle,
+    w.authorName,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 function fromArchive(w: ContestArchiveEntry) {
+  d.value.source = sourceLabel(w);
   Object.assign(d.value, {
     name: w.workTitle,
     title: w.title || w.awardTitle,
@@ -551,6 +662,24 @@ const fields = {
           </div>
         </details>
         <details>
+          <summary>云端版本 · 仅自己可见</summary>
+          <small
+            >手动同步图层、图片和字体，换设备后刷新读取。最多 50 版。</small
+          >
+          <button @click="run(() => cloudSave())">保存云端版本</button>
+          <button @click="run(refreshCloud)">刷新云端</button>
+          <div v-for="v in cloud" :key="v.id">
+            <button @click="run(() => openCloud(v.id))">
+              {{ v.name }} · {{ new Date(v.created).toLocaleString() }}
+            </button>
+            <button @click="run(() => deleteCloud(v.id))">删除</button>
+          </div>
+        </details>
+        <small v-if="d.source"
+          >来源 · {{ d.source }}
+          <button @click="d.source = ''">清除</button></small
+        >
+        <details>
           <summary>社区联动</summary>
           <button class="primary" @click="run(() => share('portfolio'))">
             新增到个人作品集
@@ -571,6 +700,7 @@ const fields = {
             :key="c.id"
             @click="
               Object.assign(d, {
+                source: '个人作品集 · ' + c.generalName,
                 name: c.generalName,
                 title: c.title,
                 hp: c.hp,
@@ -581,6 +711,11 @@ const fields = {
           >
             {{ c.generalName }}
           </button>
+          <div v-for="c in cards.filter((c) => c.imageUrl)" :key="c.id">
+            <button @click="run(() => loadCard(c))">
+              添加原卡图 · {{ c.generalName }}
+            </button>
+          </div>
           <h3>荣誉殿堂 · 我的入选稿</h3>
           <button
             v-for="s in seasons"
@@ -590,6 +725,8 @@ const fields = {
                 archive = (await api.getSeasonArchives(s.id)).entries.filter(
                   (w) => w.authorUid === uid,
                 );
+                seasonName = s.name;
+                await refreshCloud();
                 info = '找到 ' + archive.length + ' 份入选稿';
               })
             "
@@ -597,9 +734,17 @@ const fields = {
             {{ s.name }}
           </button>
           <div>
-            <button v-for="w in archive" :key="w.id" @click="fromArchive(w)">
-              载入 {{ w.workTitle }}
-            </button>
+            <div v-for="w in archive" :key="w.id">
+              <button @click="fromArchive(w)">载入 {{ w.workTitle }}</button>
+              <button @click="run(() => cloudSave(w))">私密关联当前稿</button>
+              <button
+                v-for="v in cloud.filter((v) => v.archiveId === w.id)"
+                :key="v.id"
+                @click="run(() => openCloud(v.id))"
+              >
+                恢复 {{ v.name }} · {{ new Date(v.created).toLocaleString() }}
+              </button>
+            </div>
           </div>
         </details>
       </aside>
@@ -705,10 +850,39 @@ const fields = {
               "
           /></label>
         </div>
+        <div v-if="active.kind === 'image'">
+          <label
+            >不透明度<input
+              type="range"
+              min="0"
+              max="1"
+              step=".01"
+              :value="active.opacity ?? 1"
+              @input="
+                active.opacity = Number(
+                  ($event.target as HTMLInputElement).value,
+                )
+              "
+          /></label>
+          <template v-if="active.text !== undefined || active.useText">
+            <label v-if="active.src"
+              ><input
+                type="checkbox"
+                v-model="active.useText"
+              />使用可编辑文字（取消显示原像素）</label
+            >
+            <textarea
+              v-model="active.text"
+              aria-label="PSD 图层文字"
+              placeholder="输入文字"
+              @input="active.useText = true"
+            />
+          </template>
+        </div>
         <label><input v-model="snap" type="checkbox" />智能吸附</label>
         <label><input v-model="active.flip" type="checkbox" />镜像</label>
         <select
-          v-if="active.kind === 'image'"
+          v-if="active.kind === 'image' && !active.useText"
           v-model="active.mask"
           aria-label="蒙版"
         >
@@ -734,7 +908,7 @@ const fields = {
             placeholder="模板名 · 同名更新"
           />
           <small
-            >公开当前布局和全部图层图片（含隐藏层），不含卡面文案和字体文件。</small
+            >公开布局和图片（含隐藏层）。可编辑文字层仅保留占位，像素图片内的文字会一同公开。</small
           >
           <button :disabled="!templateName || busy" @click="run(publish)">
             投稿 / 更新模板

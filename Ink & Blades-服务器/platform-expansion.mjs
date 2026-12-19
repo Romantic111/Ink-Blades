@@ -1304,6 +1304,15 @@ export async function platformExpansionApi(db, request, env, url) {
       });
     }
 
+    if (request.method === 'GET' && pathname === '/api/portfolio/versions') {
+      if (params.has('id')) {
+        const row = first(db, 'SELECT design FROM workshop_version WHERE owner=? AND id=?', user.id, parsePositiveInt(params.get('id'), '版本编号'));
+        if (!row) fail(404, '未找到该版本', 'NOT_FOUND');
+        return jsonResponse({ design: JSON.parse(row.design) });
+      }
+      return jsonResponse({ versions: rows(db, 'SELECT id,name,archive_id AS archiveId,created FROM workshop_version WHERE owner=? ORDER BY id DESC', user.id) });
+    }
+
     if (request.method === 'GET' && pathname === '/api/portfolio/templates') {
       if (params.has('id')) {
         const item = first(db, 'SELECT layout FROM workshop_template WHERE id=?', parsePositiveInt(params.get('id'), '模板编号'));
@@ -1529,7 +1538,7 @@ export async function platformExpansionApi(db, request, env, url) {
     if (request.headers.get('x-sjd-request') !== '1') {
       fail(403, '请从客户端或本站页面操作。', 'FORBIDDEN_HEADER');
     }
-    const body = await readJsonBody(request);
+    const body = await readJsonBody(request, pathname === '/api/portfolio/versions' ? 12000000 : 600000);
 
     // POST /api/account/password — 修改密码并按需下线其他设备
     if (pathname === '/api/account/password') {
@@ -1643,6 +1652,26 @@ export async function platformExpansionApi(db, request, env, url) {
     }
 
     // POST /api/portfolio/cards — 创建或更新 DIY 武将卡
+    if (pathname === '/api/portfolio/versions') {
+      if (body.remove) {
+        run(db, 'DELETE FROM workshop_version WHERE owner=? AND id=?', user.id, parsePositiveInt(body.remove, '版本编号'));
+        return jsonResponse({ ok:true });
+      }
+      const { design } = body;
+      const name = safeCleanText(design?.name, 60);
+      if (!name || !Array.isArray(design?.layers) || !design.layers.length || design.layers.length > 200)
+        fail(400, '无效的工坊稿件', 'INVALID_DESIGN');
+      const archiveId = body.archiveId == null ? null : parsePositiveInt(body.archiveId, '档案编号');
+      if (archiveId && !first(db, 'SELECT id FROM contest_archive_entry WHERE id=? AND author_uid=?', archiveId, user.uid))
+        fail(403, '只能关联自己的入选稿', 'FORBIDDEN');
+      const data = JSON.stringify(design);
+      const usage = first(db, 'SELECT count(*) AS n,coalesce(sum(length(design)),0) AS used FROM workshop_version WHERE owner=?', user.id);
+      if (usage.n >= 50 || usage.used + data.length > 60000000)
+        fail(413, '云端空间已满，请先清理旧版本', 'LIMIT');
+      run(db, 'INSERT INTO workshop_version(owner,name,archive_id,created,design) VALUES(?,?,?,?,?)', user.id,name,archiveId,Date.now(),data);
+      return jsonResponse({ ok:true });
+    }
+
     if (pathname === '/api/portfolio/templates') {
       const name = safeCleanText(body.name, 32);
       const layers = body.layers;

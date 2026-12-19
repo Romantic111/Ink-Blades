@@ -232,6 +232,7 @@ const MODERATED_WRITE_PATHS = new Set([
   '/api/feed/comments',
   '/api/plaza/repost',
   '/api/plaza/topics/bind',
+  '/api/portfolio/templates',
   '/api/portfolio/cards',
 ]);
 
@@ -1303,6 +1304,15 @@ export async function platformExpansionApi(db, request, env, url) {
       });
     }
 
+    if (request.method === 'GET' && pathname === '/api/portfolio/templates') {
+      if (params.has('id')) {
+        const item = first(db, 'SELECT layout FROM workshop_template WHERE id=?', parsePositiveInt(params.get('id'), '模板编号'));
+        if (!item) fail(404, '模板不存在', 'NOT_FOUND');
+        return jsonResponse(JSON.parse(item.layout));
+      }
+      return jsonResponse({ items: rows(db, 'SELECT id,name,revision,owner=? AS mine FROM workshop_template ORDER BY mine DESC, updated DESC LIMIT 100', user.id) });
+    }
+
     if (request.method === 'GET' && pathname === '/api/portfolio') {
       const uidRaw = params.get('uid');
       let targetRow = null;
@@ -1633,6 +1643,27 @@ export async function platformExpansionApi(db, request, env, url) {
     }
 
     // POST /api/portfolio/cards — 创建或更新 DIY 武将卡
+    if (pathname === '/api/portfolio/templates') {
+      const name = safeCleanText(body.name, 32);
+      const layers = body.layers;
+      if (!name || !Array.isArray(layers) || !layers.length || layers.length > 50 ||
+          layers.some(l => !l || !['name','title','hp','skills','frame','image'].includes(l.kind) ||
+            !['x','y','w','h','angle','size'].every(k => Number.isFinite(l[k]) && Math.abs(l[k]) <= 4000) ||
+            l.w < 1 || l.h < 1 || l.size < 8 || l.size > 160 ||
+            (l.src && (l.kind !== 'image' || !/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(l.src))))) {
+        fail(400, '模板格式错误', 'INVALID_TEMPLATE');
+      }
+      const layout = JSON.stringify({ layers, theme: body.theme });
+      if (layout.length > 480000) fail(400, '模板过大', 'INVALID_TEMPLATE');
+      if (!first(db,'SELECT id FROM workshop_template WHERE owner=? AND name=?',user.id,name) &&
+          first(db,'SELECT count(*) AS n FROM workshop_template WHERE owner=?',user.id).n >= 20)
+        fail(400,'最多发布 20 个模板','LIMIT');
+      run(db, `INSERT INTO workshop_template(owner,name,layout,updated) VALUES(?,?,?,?)
+        ON CONFLICT(owner,name) DO UPDATE SET layout=excluded.layout,updated=excluded.updated,revision=revision+1`,
+        user.id,name,layout,Date.now());
+      return jsonResponse({ ok: true });
+    }
+
     if (pathname === '/api/portfolio/cards') {
       const title = safeCleanText(body.title, 40);
       const generalName = safeCleanText(body.generalName, 24);

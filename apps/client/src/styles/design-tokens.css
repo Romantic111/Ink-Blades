@@ -10,6 +10,7 @@
  */
 
 :root {
+  --card-paper: #faf1dc;
   --profile-jade: #247961;
   --profile-amber: #bb801e;
   color-scheme: light dark;

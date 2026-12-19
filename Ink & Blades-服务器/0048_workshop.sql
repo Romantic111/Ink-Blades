@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS workshop_template (
+ id INTEGER PRIMARY KEY, owner INTEGER NOT NULL, name TEXT NOT NULL,
+ layout TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
+ updated INTEGER NOT NULL, UNIQUE(owner,name)
+);

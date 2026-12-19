@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth';
+const entryKey = 'workshop-entry-' + useAuthStore().user?.uid;
+const workshopEntry = ref(localStorage.getItem(entryKey));
+function fillWorkshopEntry() {
+  if (!workshopEntry.value || !canEditCurrent.value) return;
+  const { generalName, hp, title, skill } = JSON.parse(workshopEntry.value);
+  Object.assign(workForm, { generalName, hp, title, skill });
+}
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { AlertTriangle, Clock, RefreshCw } from 'lucide-vue-next';
 import mapLegacyImg from '@/assets/contest/map.png';
@@ -827,6 +835,7 @@ onUnmounted(() => {
         </details>
 
         <form v-if="currentQuestion" class="space-y-[var(--space-2)]" @submit.prevent="handleSubmitDesign">
+          <button v-if="workshopEntry && canEditCurrent" type="button" class="text-accent" @click="fillWorkshopEntry">填入工坊稿件（替换当前武将、称号、体力和技能）</button>
           <div
             v-if="hasLegacyUnconfirmed"
             class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-xs)] text-ink-1 space-y-1"

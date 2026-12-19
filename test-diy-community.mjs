@@ -70,6 +70,13 @@ try {
   const tokenA = regA.data.token;
   const tokenB = regB.data.token;
   const tokenC = regC.data.token;
+  const template = { name:'测试', theme:0, layers:[{kind:'name',x:1,y:2,w:50,h:80,angle:0,size:32}] };
+  const path = '/api/portfolio/templates';
+  assert.equal((await api(path,tokenA,{...template,layers:[]})).status,400);
+  for (const token of [tokenA,tokenA,tokenB]) assert.equal((await api(path,token,template)).status,200);
+  const {items} = (await api(path,tokenA)).data;
+  assert.deepEqual(items.map(i=>i.revision),[2,1]);
+  assert.deepEqual((await api(path+'?id='+items[0].id,tokenB)).data.layers,template.layers);
 
   const sessionA = (await api('/api/platform/session', tokenA)).data.user;
   const sessionB = (await api('/api/platform/session', tokenB)).data.user;

@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.65",
+  "uiVersion": "1.0.66",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "5ddecbeed4ba01ec",
-  "notes": "放宽属性胶囊与荣誉殿堂列表间距，消除标签压边显得紧凑的问题",
-  "publishedAt": 1797686683020
+  "hash": "f746a779e8438289",
+  "notes": "修复紧凑视图下纯图片帖/短文字帖缺少展开查看附图按钮的问题",
+  "publishedAt": 1797686783960
 }

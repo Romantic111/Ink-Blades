@@ -524,8 +524,11 @@ async function handleDeletePost(): Promise<void> {
 
     <!-- 1–9 张动态图片九宫格 / 双图弹性对比模式 -->
     <div v-if="post.images.length && (!compact || expanded)" class="space-y-1.5">
-      <div v-if="post.images.length >= 2" class="flex flex-wrap items-center justify-between gap-2">
-        <div class="inline-flex items-center rounded-[var(--radius-sm)] border border-line bg-canvas p-0.5 text-[11px]">
+      <div v-if="post.images.length >= 2 || (compact && expanded)" class="flex flex-wrap items-center justify-between gap-2">
+        <div
+          v-if="post.images.length >= 2"
+          class="inline-flex items-center rounded-[var(--radius-sm)] border border-line bg-canvas p-0.5 text-[11px]"
+        >
           <button
             type="button"
             class="inline-flex cursor-pointer items-center gap-1 rounded-[calc(var(--radius-sm)-2px)] px-2 py-0.5 font-medium transition-colors"
@@ -547,23 +550,34 @@ async function handleDeletePost(): Promise<void> {
           </button>
         </div>
 
-        <div v-if="compareImagesMode && post.images.length > 2" class="flex items-center gap-1.5 text-[11px] text-ink-3">
-          <span>左</span>
-          <select
-            v-model.number="compareLeftIdx"
-            aria-label="左侧对比图"
-            class="h-6 rounded-[var(--radius-sm)] border border-line bg-canvas px-1.5 text-[11px] text-ink-1"
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <div v-if="compareImagesMode && post.images.length > 2" class="flex items-center gap-1.5 text-[11px] text-ink-3">
+            <span>左</span>
+            <select
+              v-model.number="compareLeftIdx"
+              aria-label="左侧对比图"
+              class="h-6 rounded-[var(--radius-sm)] border border-line bg-canvas px-1.5 text-[11px] text-ink-1"
+            >
+              <option v-for="(_, i) in post.images" :key="`l:${i}`" :value="i">图 {{ i + 1 }}</option>
+            </select>
+            <span>右</span>
+            <select
+              v-model.number="compareRightIdx"
+              aria-label="右侧对比图"
+              class="h-6 rounded-[var(--radius-sm)] border border-line bg-canvas px-1.5 text-[11px] text-ink-1"
+            >
+              <option v-for="(_, i) in post.images" :key="`r:${i}`" :value="i">图 {{ i + 1 }}</option>
+            </select>
+          </div>
+
+          <button
+            v-if="compact && expanded"
+            type="button"
+            class="cursor-pointer rounded-[var(--radius-sm)] px-2 py-0.5 text-[length:var(--text-xs)] font-medium text-accent hover:bg-accent-soft transition-colors"
+            @click="toggleBody"
           >
-            <option v-for="(_, i) in post.images" :key="`l:${i}`" :value="i">图 {{ i + 1 }}</option>
-          </select>
-          <span>右</span>
-          <select
-            v-model.number="compareRightIdx"
-            aria-label="右侧对比图"
-            class="h-6 rounded-[var(--radius-sm)] border border-line bg-canvas px-1.5 text-[11px] text-ink-1"
-          >
-            <option v-for="(_, i) in post.images" :key="`r:${i}`" :value="i">图 {{ i + 1 }}</option>
-          </select>
+            收起附图
+          </button>
         </div>
       </div>
 
@@ -603,8 +617,16 @@ async function handleDeletePost(): Promise<void> {
         </button>
       </div>
     </div>
-    <div v-else-if="post.images.length && compact && !expanded" class="text-[11px] text-ink-3">
-      含 {{ post.images.length }} 张附图（点击「展开全文」查看或双图对比）
+    <div v-else-if="post.images.length && compact && !expanded" class="flex items-center">
+      <button
+        type="button"
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 py-1 text-[length:var(--text-xs)] font-medium text-accent hover:border-accent hover:bg-accent-soft transition-colors"
+        :data-testid="`plaza-expand-images-btn-${post.id}`"
+        @click="toggleBody"
+      >
+        <LayoutGrid class="size-3.5" />
+        <span>展开查看 {{ post.images.length }} 张附图{{ post.images.length >= 2 ? ' / 双图对比' : '' }}</span>
+      </button>
     </div>
 
     <!-- DIY 强度体感快评与技能逐条批注（自动识别武将技能文本） -->

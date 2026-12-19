@@ -4,12 +4,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+const prompts=[];
+const model=createServer(async(req,res)=>{
+  let body='';
+  req.setEncoding('utf8');
+  for await(const chunk of req)body+=chunk;
+  prompts.push(JSON.parse(body).messages);
+  res.end(JSON.stringify({choices:[{message:{content:'私聊回复😊'}}]}));
+});
+await new Promise(resolve=>model.listen(0,'127.0.0.1',resolve));
 
 const dir = mkdtempSync(join(tmpdir(), 'sjd-stage2-'));
 const port = '18781';
 const base = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, ['Ink & Blades-服务器/server.mjs'], {
-  env: { ...process.env, TRID_DATA: dir, TRID_PORT: port },
+  env: { ...process.env, TRID_DATA: dir, TRID_PORT: port, DEEPSEEK_API_KEY:'test',DAQIAO_BOT_ENABLED:'1',
+    DEEPSEEK_BASE_URL:'http://127.0.0.1:'+model.address().port,DAQIAO_MENTION_POLL_MS:'500' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -216,8 +227,39 @@ try {
   });
   assert.equal(expiredRecall.status, 403);
 
+  const botFriend=(token,uid)=>api('/api/community/friends',token,{method:'POST',body:{action:'chat-bot',uid}});
+  assert.equal((await botFriend(tokenA,sesB.uid)).status,403);
+  // 等待前面普通私聊的一秒发送冷却。
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  for(const [token,body] of [[tokenA,'甲的私聊'],[tokenB,'乙的私聊']]){
+    assert.equal((await botFriend(token,9178)).status,200);
+    assert.equal((await api('/api/community/messages',token,{method:'POST',body:{uid:9178,body}})).status,200);
+  }
+  for(const token of [tokenA,tokenB]){
+    let messages;
+    for(let i=0;i<40;i++){
+      messages=(await api('/api/community/messages?uid=9178',token)).data.messages;
+      if(messages.length===2)break;
+      await new Promise(resolve=>setTimeout(resolve,200));
+    }
+    assert.equal(messages[1]?.body,'私聊回复😊');
+    const context=prompts.find(p=>p.at(-1).content===messages[0].body);
+    assert.equal(context.length,2);
+  }
+  const dmDb=new DatabaseSync(join(dir,'competition.sqlite'));
+  try {
+    const {runBotDm,BOT_ID}=await import('./Ink & Blades-服务器/ai-bot.mjs');
+    const {id:sender}=dmDb.prepare('SELECT id FROM platform_user WHERE uid=?').get(sesA.uid);
+    const msg=Number(dmDb.prepare('INSERT INTO platform_dm(sender,recipient,body,posted) VALUES(?,?,?,?)')
+      .run(sender,BOT_ID,'撤回测试',Date.now()).lastInsertRowid);
+    assert.equal((await api('/api/chat/recall',tokenA,{method:'POST',body:{scope:'dm',id:msg}})).status,200);
+    const before=prompts.length;
+    await runBotDm(dmDb,BOT_ID,{baseUrl:'http://127.0.0.1:'+model.address().port},{sender,msg});
+    assert.equal(prompts.length,before);
+  } finally { dmDb.close(); }
   console.log('Stage 2 chat enhancements tests PASS');
 } finally {
+  model.close();
   if (!child.killed && child.exitCode === null) {
     const exitPromise = new Promise((resolve) => child.once('exit', resolve));
     child.kill();

@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.58",
+  "uiVersion": "1.0.59",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "f8de027cfdaa4a80",
-  "notes": "网页标签页和主屏幕图标采用 Ink & Blades 品牌 Logo",
-  "publishedAt": 1797673515758
+  "hash": "d0a203c9b908ab86",
+  "notes": "聊天表情与文字同行；消息列表支持添加貂蝉 AI 好友并私聊",
+  "publishedAt": 1797674233655
 }

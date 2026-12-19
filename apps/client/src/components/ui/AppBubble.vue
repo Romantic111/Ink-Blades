@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { AtSign, Copy, Download, FileText, Pin, Reply, RotateCcw } from 'lucide-vue-next';
 import { downloadAuthorizedFile, fetchAuthorizedMedia } from '@/adapters/media';
-import { parseQuotePrefix } from '@/stores/conversations';
+import { inlineFaces, parseQuotePrefix } from '@/stores/conversations';
 import AppBadge from './AppBadge.vue';
 
 const props = withDefaults(
@@ -58,7 +58,10 @@ const imageSrcMap = reactive<Record<number, string>>({});
 const imageFailedMap = reactive<Record<number, boolean>>({});
 const downloadingId = ref<number | null>(null);
 
-type TextSegment = { text: string; isMention: boolean };
+type TextSegment = { text: string; isMention: boolean; isEmoji: boolean };
+
+// 保留肤色、旗帜、键帽和连字表情的完整序列。
+const emojiPattern = /(\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)/gu;
 type AttachmentSegment =
   | { kind: 'image'; id: number; filename: string }
   | { kind: 'file'; id: number; filename: string; size: number };
@@ -70,10 +73,12 @@ function splitTextMentions(text: string): TextSegment[] {
   return text
     .split(/(@[^\s@]{1,24})/g)
     .filter((p) => p.length > 0)
-    .map((p) => ({
-      text: p,
-      isMention: p.startsWith('@') && p.length > 1,
-    }));
+    .flatMap(p => {
+      const isMention = p.startsWith('@') && p.length > 1;
+      return p.split(emojiPattern).map((text,i) => ({
+        text, isMention: isMention && i===0, isEmoji: i%2===1,
+      })).filter(part => part.text.length>0);
+    });
 }
 
 /** 拆分引用头、正文文本与独立展示的图片/文件附件 */
@@ -81,7 +86,6 @@ const parsedBody = computed<{
   quote: { id: number; sender: string; snippet: string } | null;
   textSegments: TextSegment[];
   plainText: string;
-  sticker?: string;
   attachments: AttachmentSegment[];
 }>(() => {
   const { quote, body: bodyWithoutQuote } = parseQuotePrefix(props.body);
@@ -114,10 +118,9 @@ const parsedBody = computed<{
   }
 
   const rawText=rawTextChunks.join('').trim();
-  const sticker=rawText.match(/【贴纸：(赞同|疑惑|惊喜|无语|加油)】$/)?.[1];
-  const cleanText = sticker?rawText.slice(0,-(sticker.length+5)).trim():rawText;
+  const cleanText = inlineFaces(rawText);
   const textSegments = cleanText ? splitTextMentions(cleanText) : [];
-  return { sticker, quote, textSegments, plainText: cleanText, attachments };
+  return { quote, textSegments, plainText: cleanText, attachments };
 });
 
 /** Graphite Query 长消息折叠判定（避免长武将卡或 FAQ 占据整屏） */
@@ -241,7 +244,7 @@ function handleCopy(): void {
               @click="emit('jumpToMessage', parsedBody.quote.id)"
             >
               <div class="font-semibold">{{ parsedBody.quote.sender }}</div>
-              <div class="truncate opacity-85">{{ parsedBody.quote.snippet }}</div>
+              <div class="truncate opacity-85">{{ inlineFaces(parsedBody.quote.snippet) }}</div>
             </button>
             <div
               v-if="parsedBody.textSegments.length > 0"
@@ -256,6 +259,7 @@ function handleCopy(): void {
                       : 'rounded-[var(--radius-sm)] bg-accent-soft px-1 font-semibold text-accent'
                   "
                 >{{ seg.text }}</span>
+                <span v-else-if="seg.isEmoji" class="chat-face">{{ seg.text }}</span>
                 <template v-else>{{ seg.text }}</template>
               </template>
             </div>
@@ -270,10 +274,6 @@ function handleCopy(): void {
             </button>
           </div>
 
-          <div v-if="parsedBody.sticker&&!recalled" class="my-1 self-start rounded-2xl bg-accent-soft px-4 py-3 text-center font-bold text-accent">
-            <span class="block text-4xl">{{({赞同:'👍',疑惑:'🧐',惊喜:'🤩',无语:'😶',加油:'💪'} as Record<string,string>)[parsedBody.sticker]}}</span>
-            {{parsedBody.sticker}}
-          </div>
           <!-- 独立图片与文件卡片（不套红色/气泡外框，直接清晰呈现） -->
           <template v-for="part in parsedBody.attachments" :key="`${part.kind}-${part.id}`">
             <div v-if="part.kind === 'image'" data-testid="chat-bubble-image">
@@ -417,3 +417,12 @@ function handleCopy(): void {
     </div>
   </div>
 </template>
+
+<style scoped>
+.chat-face {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 1.28em;
+  line-height: 1;
+  vertical-align: -0.08em;
+}
+</style>

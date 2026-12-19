@@ -248,6 +248,24 @@ function switchTab(tab: NavTab): void {
   }
 }
 
+const openingBot = ref(false);
+const botError = ref('');
+async function openBotChat() {
+  if (openingBot.value) return;
+  openingBot.value = true;
+  botError.value = '';
+  try {
+    await platformApi.manageFriend({ action:'chat-bot', uid:9178 });
+    await store.loadConversations({silent:true});
+    if (!store.conversations.some(c=>c.key==='dm:9178')) throw new Error('请刷新会话后重试');
+    await openConversation('dm:9178');
+  } catch (err) {
+    botError.value = err instanceof Error ? err.message : '暂时无法打开私聊';
+  } finally {
+    openingBot.value = false;
+  }
+}
+
 async function openDmConversation(uid: number): Promise<void> {
   activeTab.value = 'messages';
   await store.loadConversations({ silent: true });
@@ -771,6 +789,13 @@ onUnmounted(() => {
 
           <!-- 消息 Tab 真实会话列表与群邀请提示（移动端采用 Oat Margin 去嵌套细线排版） -->
           <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-0 md:p-[var(--space-1)] pb-[var(--space-2)] divide-y divide-hairline md:divide-y-0 md:space-y-[var(--space-half)]">
+          <div v-if="!store.conversations.some(c=>c.key==='dm:9178') || botError" class="px-3 py-2 text-sm">
+            <button class="font-medium text-accent" :disabled="openingBot" @click="openBotChat">
+              {{openingBot ? '正在连接…' : '＋ 和貂蝉私聊'}}
+            </button>
+            <p class="text-xs text-ink-3">点击添加 AI 好友 · 私聊文字由 DeepSeek 处理，请勿发送隐私信息</p>
+            <p v-if="botError" role="alert" class="text-accent">{{botError}}</p>
+          </div>
           <!-- 待处理入群邀请卡片 -->
           <div
             v-for="inv in store.invitations"

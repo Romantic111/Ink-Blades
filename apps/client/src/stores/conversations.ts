@@ -53,10 +53,15 @@ export function formatQuotePrefix(msgId: number, sender: string, rawBody: string
 }
 
 /** 将聊天附件与引用占位符转换为列表摘要与通知可读文案 */
+const faces: Record<string,string> = {赞同:'👍',疑惑:'🧐',惊喜:'🤩',无语:'😶',加油:'💪'};
+export function inlineFaces(text:string) {
+  return text.replace(/[ \t\r\n]*【贴纸：(赞同|疑惑|惊喜|无语|加油)】/g, (_, name:string) => faces[name]);
+}
+
 export function summarizeChatBody(raw: string): string {
   if (!raw) return '';
   const { quote, body } = parseQuotePrefix(raw);
-  const cleanBody = body
+  const cleanBody = inlineFaces(body)
     .replace(/\[\[img:(\d+):([^\]]+)\]\]/g, '[图片]')
     .replace(/\[\[file:(\d+):([^\]:]+):(\d+)\]\]/g, (_m, _id, name) => `[文件] ${name}`)
     .replace(/\s+/g, ' ')
@@ -417,7 +422,7 @@ export const useConversationsStore = defineStore('conversations', () => {
           type: 'dm',
           id: f.uid,
           title: f.nickname,
-          subtitle: dmPreview || `UID ${f.uid} · Lv${f.level}`,
+          subtitle: dmPreview || (f.uid===9178 ? '直接发文字聊天，无需 @' : `UID ${f.uid} · Lv${f.level}`),
           lastPosted: dMeta?.lastPosted ?? 0,
           unread: f.unread,
           unreadMentions: 0,
@@ -425,7 +430,7 @@ export const useConversationsStore = defineStore('conversations', () => {
           muted: dMeta?.muted ?? false,
           hasAvatar: f.hasAvatar,
           avatarPath: f.hasAvatar ? `/api/platform/avatar/${f.uid}` : null,
-          tag: '好友',
+          tag: f.uid===9178 ? 'AI' : '好友',
         });
       }
 

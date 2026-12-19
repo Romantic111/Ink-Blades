@@ -363,7 +363,14 @@ export function socialApi(db,user,route,data,params){
     if(peer.id===user.id)fail(400,'请选择其他平台用户。');
     const [low,high]=[user.id,peer.id].sort();
     const relation=one(db,'SELECT * FROM platform_friend WHERE low=? AND high=?',low,high);
+    const isBot=peer.uid===9178 && peer.qq==='bot9178';
     if(route==='friends'){
+      if(data.action==='chat-bot'){
+        if(!isBot)fail(403,'貂蝉账号暂不可用。');
+        run(db,`INSERT INTO platform_friend(low,high,sender,accepted) VALUES(?,?,?,1)
+          ON CONFLICT(low,high) DO UPDATE SET accepted=1`,low,high,user.id);
+        return {ok:true};
+      }
       if(data.action==='request'){
         if(relation&&!relation.accepted&&relation.sender!==user.id){
           run(db,'UPDATE platform_friend SET accepted=1 WHERE low=? AND high=?',low,high);
@@ -387,6 +394,7 @@ export function socialApi(db,user,route,data,params){
           run(db,'INSERT INTO friend_category_member(user_id,friend_id,category_id) VALUES(?,?,?) ON CONFLICT(user_id,friend_id) DO UPDATE SET category_id=excluded.category_id',user.id,peer.id,catId);
         }
       }else if(data.action==='remove'){
+        if(isBot)run(db,'DELETE FROM bot_dm_pending WHERE sender=?',user.id);
         run(db,'DELETE FROM platform_friend WHERE low=? AND high=?',low,high);
         run(db,'DELETE FROM friend_category_member WHERE (user_id=? AND friend_id=?) OR (user_id=? AND friend_id=?)',user.id,peer.id,peer.id,user.id);
       }else fail(400,'未知好友操作。');
@@ -407,10 +415,20 @@ export function socialApi(db,user,route,data,params){
     const body=typeof data.body==='string'?data.body.trim():'';
     const text=chatText(body);
     if(!text.trim()||text.length>1000)fail(400,'私聊内容须为 1–1000 字。');
+    if(isBot){
+      const settings=JSON.parse(one(db,'SELECT settings FROM ai_bot_settings WHERE id=1')?.settings||'{}');
+      const policy=JSON.parse(one(db,"SELECT extra FROM ib_item WHERE kind='policy'")?.extra||'{}');
+      if(!process.env.DEEPSEEK_API_KEY?.trim()||process.env.DAQIAO_BOT_ENABLED==='0'||settings.chatMode==='off'||policy.noAI||policy.maintenance)
+        fail(503,'貂蝉暂时离线，请稍后再试。');
+      if(/\[\[(img|file):/.test(body))fail(400,'貂蝉私聊目前只支持文字和表情。');
+      if(one(db,'SELECT COUNT(*) n FROM platform_dm WHERE sender=? AND recipient=? AND posted>?',user.id,peer.id,Date.now()-60000).n>=12)
+        fail(429,'发给貂蝉的消息过于频繁，请稍后再试。');
+    }
     const now=Date.now();
     if(one(db,'SELECT 1 FROM platform_dm WHERE sender=? AND posted>? LIMIT 1',user.id,now-1000))fail(429,'发送太快，请稍后重试。');
     run(db,'INSERT INTO platform_dm(sender,recipient,body,posted) VALUES(?,?,?,?)',user.id,peer.id,body,now);
-    pushNotification(db,peer.id,user.id,'dm',user.uid??null,body);
+    if(isBot)run(db,'INSERT OR REPLACE INTO bot_dm_pending(sender,msg) VALUES(?,last_insert_rowid())',user.id);
+    else pushNotification(db,peer.id,user.id,'dm',user.uid??null,body);
     return {};
   });
 }

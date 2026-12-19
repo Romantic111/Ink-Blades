@@ -701,7 +701,7 @@ export const platformApi = {
 
   /** 好友关系与分组管理 */
   manageFriend(payload: {
-    action: 'request' | 'accept' | 'remove' | 'move-category';
+    action: 'request' | 'accept' | 'remove' | 'move-category' | 'chat-bot';
     uid: number;
     categoryId?: number | null;
   }) {

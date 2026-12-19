@@ -583,10 +583,19 @@ async function gameApi(request,db,route,account,token){
       ON a.round=q.round AND a.cell=q.cell AND a.kind='normal' WHERE a.player=? AND a.round=? ORDER BY a.kind`).bind(token,state.round).all();
     const {results:revisions}=db.prepare("SELECT kind,prompt,COALESCE(general_name,'') AS generalName,COALESCE(hp,'') AS hp,COALESCE(title,'') AS title,skill,COALESCE(faq,'') AS faq,COALESCE(design_idea,'') AS designIdea,explanation,example FROM question_revision WHERE round=? AND player=? ORDER BY replaced_at").bind(state.round,token).all();
     const previousTasks=Object.fromEntries(revisions.map(({kind,...task})=>[kind,task]));
+    const snapshotRow=await db.prepare('SELECT round,intel FROM game_recon WHERE player=? AND round BETWEEN ? AND ? ORDER BY round DESC LIMIT 1')
+      .bind(token,state.round-(phase==='finished'?0:1),state.round).first();
+    const recon=snapshotRow?JSON.parse(snapshotRow.intel):null;
+    // 旧侦察快照只有报名号。仅补齐当时已侦察到的选手，不使用当前坐标。
+    if(recon?.some(item=>!item.name)){
+      const {results}=await db.prepare('SELECT id,nickname FROM registration WHERE id IN (SELECT value FROM json_each(?))')
+        .bind(JSON.stringify(recon.map(item=>item.id))).all();
+      const names=new Map(results.map(r=>[r.id,r.nickname]));
+      for(const item of recon)item.name ||= names.get(item.id)||'未知选手';
+    }
     return {...state,previousTasks,previousTask:previousTasks.normal??null,...await actionStatus(db,current,player),...await playerRecords(db,player,phase,state.round),canDrop:Boolean(canDrop),enrolled:true,teamName:player.team_name,combat:['settled','finished'].includes(phase)?await db.prepare('SELECT team_id AS team,representative FROM game_cell_result WHERE round=? AND cell=?').bind(state.round,player.cell).first():null,cell:player.cell,cash:player.cash,teamCash:team.cash,planned:move?.cell??null,firstMove:Boolean(firstMove),moveLocked,
       withdrawn:Boolean(player.withdrawn_round),downed:Boolean(player.down_round&&!player.eliminated_round),eliminated:Boolean(player.eliminated_round), allowed:phase==='move'&&!current.draw_error?moves():[],questions,
-      rescueTargets:phase==='settled'&&await operationsAllowed(db,player,state.round)?rescueTargets(db,player,state.round):[],recon:JSON.parse((await db.prepare('SELECT round,intel FROM game_recon WHERE player=? AND round>=? ORDER BY round DESC LIMIT 1')
-        .bind(token,state.round-(phase==='finished'?0:1)).first())?.intel??'null')};
+      rescueTargets:phase==='settled'&&await operationsAllowed(db,player,state.round)?rescueTargets(db,player,state.round):[],recon,reconRound:snapshotRow?.round};
   }
   if(route==='gameDrop'){
     const {round}=await readBody(request);

@@ -384,6 +384,8 @@ assert.notEqual(secondSwitch,firstSwitch);
   const afterProxy=(await request('/review/api/admin',{cookie:organizer})).json.assignments.find(r=>r.code===proxy.code);
   assert.ok(afterProxy.submittedAt>0 && afterProxy.submittedAt<=Date.now());
   assert.equal(afterProxy.scoreTotal,null);
+  const mine=(await request('/api/tools',{cookie:player,data:{op:'mySubmissions'}})).json.items;
+  assert.ok(mine.some(row=>row.body==='代投技能'&&row.event.includes('第91局')&&row.time===afterProxy.submittedAt));
   await postProxy(organizer,proxy,409);
   assert.equal(db.prepare("SELECT withdrawn_round FROM game_player WHERE token='captain'").get().withdrawn_round,null);
   assert.equal(db.prepare('SELECT size FROM contest_team WHERE id=1').get().size,2);

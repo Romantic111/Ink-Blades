@@ -992,7 +992,8 @@ export const gameStatusResponseSchema = z
       })
       .nullable()
       .optional(),
-    recon: z.array(z.object({ cell: z.string(), id: z.number() })).nullable().optional(),
+    reconRound: z.number().optional(),
+    recon: z.array(z.object({ cell: z.string(), id: z.number(), name:z.string().optional() })).nullable().optional(),
     rescueTargets: z.array(z.object({ id: z.number() })).default([]),
     searched: z.array(z.object({ cell: z.string(), round: z.number() })).default([]),
     scores: z.array(gameStatusScoreItemSchema).default([]),

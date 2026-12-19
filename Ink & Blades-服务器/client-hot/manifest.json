@@ -1,8 +1,8 @@
 {
-  "uiVersion": "1.0.59",
+  "uiVersion": "1.0.60",
   "nativeVersion": "1.0.4",
   "minNativeVersion": "1.0.0",
-  "hash": "d0a203c9b908ab86",
-  "notes": "聊天表情与文字同行；消息列表支持添加貂蝉 AI 好友并私聊",
-  "publishedAt": 1797674233655
+  "hash": "ee2b249629c3246f",
+  "notes": "我的投稿汇总个人赛事稿件；瞭望台按格显示选手昵称与报名号",
+  "publishedAt": 1797680855435
 }

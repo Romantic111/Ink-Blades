@@ -108,6 +108,17 @@ function updateClock(): void {
 
 const isLegacyMap = computed(() => (state.value?.mapVersion ?? 2) === 1);
 const firstColumnCode = computed(() => (isLegacyMap.value ? 68 : 64));
+const reconCells = computed(() => {
+  const groups = new Map<string,string[]>();
+  for (const item of state.value?.recon ?? []) {
+    const people = groups.get(item.cell) ?? [];
+    people.push([item.name, '#' + item.id].filter(Boolean).join(' '));
+    groups.set(item.cell, people);
+  }
+  return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([cell,people])=>({
+    cell, people, gridColumn:cell.charCodeAt(0)-firstColumnCode.value, gridRow:Number(cell.slice(1))
+  }));
+});
 
 const lookoutMarkers = computed(() =>
   ['F1', 'E6', 'G7']
@@ -509,18 +520,15 @@ onUnmounted(() => {
       </div>
 
       <div v-if="state.recon" class="rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
-        <template v-if="state.recon.length">
-          <strong>瞭望侦察情报（覆盖区内仍在场选手）：</strong>
-          <div class="mt-1 flex flex-wrap gap-1.5">
-            <AppBadge
-              v-for="item in state.recon"
-              :key="`${item.cell}:${item.id}`"
-              variant="neutral"
-              :label="`${item.cell} · #${item.id}`"
-            />
+        <strong>瞭望台 · {{state.reconRound ? '第 '+((state.reconRound-1)%30+1)+' 轮结束时' : '最近一次侦察'}}</strong>
+        <span> · {{reconCells.length}} 格 / {{state.recon.length}} 人</span>
+        <div v-if="reconCells.length" class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div v-for="group in reconCells" :key="group.cell" class="rounded-lg bg-surface px-3 py-2">
+            <strong class="text-accent">{{group.cell}} · {{group.people.length}} 人</strong>
+            <div v-for="person in group.people" :key="person" class="break-words">{{person}}</div>
           </div>
-        </template>
-        <template v-else>瞭望侦察情报：本轮结束时覆盖区内无在场选手。</template>
+        </div>
+        <div v-else>覆盖区内无在场选手。</div>
       </div>
 
       <div v-if="state.rescueTargets?.length" class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
@@ -629,6 +637,13 @@ onUnmounted(() => {
             >
               {{ node.cell }}
             </component>
+            <span v-for="group in reconCells" :key="'intel:'+group.cell"
+              :style="{gridColumn:group.gridColumn,gridRow:group.gridRow}"
+              class="pointer-events-none z-20 self-end justify-self-start max-w-full truncate rounded bg-surface px-1 text-[10px] font-bold text-accent">
+              <span class="hidden md:inline">{{ group.people[0]?.split(' #')[0] }}</span>
+              <span class="md:hidden">{{group.people.length}}人</span>
+              <span v-if="group.people.length>1" class="hidden md:inline"> +{{group.people.length-1}}</span>
+            </span>
           </div>
         </div>
 
@@ -639,6 +654,7 @@ onUnmounted(() => {
               : '开赛后将在此显示你的出生点。'
           }}
         </p>
+        <p v-if="reconCells.length" class="text-xs text-ink-2">地图下角标记为上次侦察结果，完整名单见上方瞭望台。</p>
         <div v-if="firstMoveChoice && state.phase === 'move' && !state.moveLocked" class="flex flex-wrap items-center gap-2 text-[length:var(--text-sm)]">
           <span>确认前往 {{ firstMoveChoice }}？首次落点确认后不能更改。</span>
           <AppButton size="sm" @click="handleSelectMove(firstMoveChoice, true)">确认落点</AppButton>

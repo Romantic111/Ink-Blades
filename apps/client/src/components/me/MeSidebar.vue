@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Award, BookmarkCheck, LogOut, User } from 'lucide-vue-next';
+import { Award, BookmarkCheck, Files, LogOut, User } from 'lucide-vue-next';
 
-export type MeSection = 'profile' | 'portfolio' | 'my-posts';
+export type MeSection = 'profile' | 'portfolio' | 'my-posts' | 'submissions';
 
 defineProps<{
   section: MeSection;
@@ -14,6 +14,7 @@ const emit = defineEmits<{
 
 const items: Array<{ key: MeSection; label: string }> = [
   { key: 'profile', label: '个人主页' },
+  { key: 'submissions', label: '我的投稿' },
   { key: 'portfolio', label: '作品集与勋章' },
   { key: 'my-posts', label: '我的动态与收藏' },
 ];
@@ -39,6 +40,7 @@ const items: Array<{ key: MeSection; label: string }> = [
       >
         <User v-if="item.key === 'profile'" class="size-4 shrink-0" />
         <Award v-else-if="item.key === 'portfolio'" class="size-4 shrink-0" />
+        <Files v-else-if="item.key === 'submissions'" class="size-4 shrink-0" />
         <BookmarkCheck v-else class="size-4 shrink-0" />
         <span>{{ item.label }}</span>
       </button>

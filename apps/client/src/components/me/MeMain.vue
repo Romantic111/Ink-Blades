@@ -9,6 +9,7 @@ import {
 } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
 import MePortfolioPanel from './MePortfolioPanel.vue';
+import MySubmissions from './MySubmissions.vue';
 import ProfileCanvas from './ProfileCanvas.vue';
 import { platformApi } from '@/api/client';
 import type { FeedPost, UserProfile } from '@/api/schemas';
@@ -73,7 +74,8 @@ const roleLabel = computed(() => {
 
 const mobileSections: Array<{ key: MeSection; label: string }> = [
   { key: 'profile', label: '个人主页' },
-  { key: 'portfolio', label: '作品集与勋章' },
+  { key: 'submissions', label: '我的投稿' },
+  { key: 'portfolio', label: '作品集' },
   { key: 'my-posts', label: '我的动态' },
 ];
 
@@ -160,6 +162,7 @@ onMounted(() => {
     <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
         <template v-if="section === 'portfolio'">作品集与荣誉勋章</template>
+        <template v-else-if="section === 'submissions'">我的投稿</template>
         <template v-else-if="section === 'my-posts'">我的动态与收藏</template>
         <template v-else>个人主页</template>
       </h2>
@@ -189,7 +192,7 @@ onMounted(() => {
 
     <!-- 移动端凹陷分段导航条 (< 768px) -->
     <div class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="grid w-full grid-cols-3 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
+      <div class="grid w-full grid-cols-4 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
         <button
           v-for="item in mobileSections"
           :key="item.key"
@@ -232,6 +235,7 @@ onMounted(() => {
 
         <!-- 2. 作品集与荣誉勋章 -->
         <MePortfolioPanel v-else-if="section === 'portfolio'" />
+        <MySubmissions v-else-if="section === 'submissions'" />
 
         <!-- 3. 我的动态与收藏 -->
         <section v-else class="space-y-[var(--space-2)]">

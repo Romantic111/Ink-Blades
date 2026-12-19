@@ -138,7 +138,7 @@ export function captureRecon(db,round,match){
   const coverage=JSON.stringify(lookout);
   return [db.prepare(`INSERT OR IGNORE INTO game_recon
     SELECT ?,p.token,COALESCE((
-      SELECT json_group_array(json_object('cell',t.cell,'id',r.id))
+      SELECT json_group_array(json_object('cell',t.cell,'id',r.id,'name',r.nickname))
       FROM game_player t JOIN registration r ON r.token=t.token
       WHERE t.match_id=p.match_id AND t.withdrawn_round IS NULL AND t.eliminated_round IS NULL
         AND t.cell IN(SELECT value FROM json_each(?, '$.'||p.cell))

@@ -392,9 +392,49 @@ function archiveDesigns(db,user,b){
   if(added)audit(db,user.nickname,'导入荣誉殿堂',null,{届次:season.name,数量:added});
   return {seasons,rows,added};
 }
+// 只按当前会话的账号关联稿件，不按昵称匹配或接受他人的 UID。
+function mySubmissions(db,user){
+  const items=[];
+  const sources=new Set();
+  const card=(name,hp,title)=>[name,hp&&('体力 '+hp),title].filter(Boolean).join(' · ');
+  const drafts=all(db,`SELECT a.code,a.round,a.kind,a.prompt,a.general_name,a.hp,a.title,a.skill,a.design_idea,a.faq,
+    a.explanation,a.example,t.submitted_at,a.confirmed,0 AS revision,g.phase
+    FROM assignment a LEFT JOIN game_round g ON g.id=a.round LEFT JOIN submission_time t ON t.code=a.code
+    WHERE a.player=? AND a.skill IS NOT NULL
+    UNION ALL SELECT a.old_code,a.round,a.kind,a.prompt,a.general_name,a.hp,a.title,a.skill,a.design_idea,a.faq,
+    a.explanation,a.example,t.submitted_at,0,1,NULL FROM question_revision a LEFT JOIN submission_time t ON t.code=a.old_code
+    WHERE a.player=? AND a.skill IS NOT NULL ORDER BY round DESC,revision ASC`,user.token,user.token);
+  for(const a of drafts){
+    if(!a.skill.trim())continue;
+    sources.add(a.code);
+    const status=a.revision?'换题旧稿':!a.confirmed?'待确认':({settled:'已结算',finished:'已结束',review:'阅卷中'})[a.phase]||'已投稿';
+    items.push({category:'三角D',title:card(a.general_name,a.hp,a.title)||'武将设计',
+      event:'第'+Math.ceil(a.round/30)+'局 · 第'+((a.round-1)%30+1)+'轮 · '+(a.kind==='switch'?'拉闸题':'格位题'),
+      status,time:a.submitted_at,prompt:a.prompt,
+      body:[a.skill,a.design_idea&&'设计思路\n'+a.design_idea,a.faq&&'FAQ\n'+a.faq,a.explanation,a.example].filter(Boolean).join('\n\n')});
+  }
+  for(const e of all(db,`SELECT c.id,c.body,e.title,e.deadline,e.published FROM custom_entry c
+    JOIN custom_event e ON e.id=c.event WHERE c.author=? ORDER BY c.id DESC`,user.id)){
+    sources.add('custom:'+e.id);
+    items.push({category:'自定义设计赛',title:e.title,event:'个人赛',body:e.body,
+      status:e.published?'已公示':Date.now()<e.deadline?'已投稿':'阅卷中'});
+  }
+  for(const e of all(db,`SELECT a.*,s.name season FROM contest_archive_entry a JOIN contest_season s ON s.id=a.season_id
+    WHERE a.author_uid=? ORDER BY a.id DESC`,user.uid)){
+    if(sources.has(e.source_key))continue;
+    let skills=[];
+    try{skills=JSON.parse(e.skills_json||'[]')}catch{}
+    const text=Array.isArray(skills)?skills.map(k=>[k?.name,k?.desc].filter(Boolean).join('——')).join('\n'):'';
+    items.push({category:'荣誉殿堂',title:card(e.work_title,e.hp,e.title),event:e.season,status:'已收录',
+      body:[e.summary,text!==e.summary&&text].filter(Boolean).join('\n\n')||'暂无作品正文'});
+  }
+  return {items};
+}
+
 export async function toolbox(db,user,b){
   check(user,'请先登录',401);
   check(typeof b.op==='string','无效操作');
+  if(b.op==='mySubmissions')return mySubmissions(db,user);
   if(b.op==='hub')return hub(db,user,b);
   if(b.op==='archiveDesigns')return db.transaction(()=>archiveDesigns(db,user,b));
   if(['profile','decorate'].includes(b.op))return profile(db,user,b);

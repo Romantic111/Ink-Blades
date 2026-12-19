@@ -65,29 +65,208 @@
   }
 }
 
-/* 藏经手札风格专属纸张与书卷细节（不影响默认墨刃风格） */
-:root[data-style='academia'] body {
-  background-image: radial-gradient(
-    ellipse 85% 60% at 50% 0%,
-    color-mix(in oklab, var(--style-brass) 7%, transparent),
-    transparent 72%
-  );
+/* ============================================================================
+ * 霜琉璃 · 液态玻璃（Liquid Glass）全套结构化视觉体系
+ * 与默认「墨刃」平铺细线完全区分：极光光晕底图 + 真实毛玻璃透视 + 玻璃高光内折线 + 桌面悬浮浮岛
+ * ============================================================================ */
+
+:root[data-style='glass'],
+:root[data-style='glass'] body {
+  background-color: var(--glass-backdrop-base);
+  background-image:
+    radial-gradient(48% 54% at 8% 6%, color-mix(in oklab, var(--glass-orb-1) 42%, transparent), transparent 72%),
+    radial-gradient(44% 52% at 92% 10%, color-mix(in oklab, var(--glass-orb-2) 36%, transparent), transparent 74%),
+    radial-gradient(46% 52% at 84% 94%, color-mix(in oklab, var(--glass-orb-3) 34%, transparent), transparent 74%),
+    radial-gradient(42% 48% at 14% 88%, color-mix(in oklab, var(--glass-orb-4) 26%, transparent), transparent 72%);
   background-attachment: fixed;
 }
 
-:root[data-style='academia'] h1,
-:root[data-style='academia'] h2 {
-  letter-spacing: 0.02em;
+:root[data-style='glass'] #app {
+  background-color: transparent;
 }
 
-:root[data-style='academia'] .rounded-md.border,
-:root[data-style='academia'] .rounded-sm.border {
-  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--style-brass) 14%, transparent);
+/* 顶层工作台壳体：透明透出极光光晕，桌面端切换为悬浮浮岛间距 */
+:root[data-style='glass'] .ib-workspace-shell {
+  background-color: transparent;
+}
+
+@media (min-width: 768px) {
+  :root[data-style='glass'] .ib-workspace-shell {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  :root[data-style='glass'] .ib-workspace-topbar {
+    border: 1px solid var(--glass-edge);
+    border-radius: 18px;
+    background: linear-gradient(180deg, var(--glass-surface-hi), var(--glass-surface-lo));
+    backdrop-filter: blur(24px) saturate(185%);
+    -webkit-backdrop-filter: blur(24px) saturate(185%);
+    box-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      inset 0 -1px 0 var(--glass-specular-dim),
+      var(--shadow-md);
+  }
+
+  :root[data-style='glass'] .ib-workspace-announcement {
+    border: 1px solid color-mix(in oklab, var(--accent) 34%, var(--glass-edge));
+    border-radius: 14px;
+    backdrop-filter: blur(18px) saturate(170%);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    box-shadow: inset 0 1px 0 var(--glass-specular);
+  }
+
+  :root[data-style='glass'] .ib-workspace-body {
+    gap: 10px;
+  }
+
+  :root[data-style='glass'] .ib-workspace-rail {
+    border: 1px solid var(--glass-edge);
+    border-radius: 20px;
+    background: linear-gradient(165deg, var(--glass-surface-hi), var(--glass-surface-lo));
+    backdrop-filter: blur(24px) saturate(185%);
+    -webkit-backdrop-filter: blur(24px) saturate(185%);
+    box-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      inset 0 -1px 0 var(--glass-specular-dim),
+      var(--shadow-md);
+  }
+
+  :root[data-style='glass'] .ib-workspace-sidebar {
+    border: 1px solid var(--glass-edge);
+    border-radius: 20px;
+    overflow: hidden;
+    background: linear-gradient(165deg, var(--glass-surface-hi), var(--glass-surface-lo));
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      inset 0 -1px 0 var(--glass-specular-dim),
+      var(--shadow-md);
+  }
+
+  :root[data-style='glass'] .ib-workspace-main {
+    border: 1px solid var(--glass-edge);
+    border-radius: 20px;
+    overflow: hidden;
+    background-color: var(--glass-canvas-tint);
+    backdrop-filter: blur(18px) saturate(165%);
+    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    box-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      var(--shadow-md);
+  }
+
+  /* 弹性曲线分栏手柄悬浮在浮岛缝隙中央 */
+  :root[data-style='glass'] .ib-workspace-body > .ib-split-handle {
+    margin-left: -10px;
+    margin-right: -10px;
+  }
+}
+
+/* 全站玻璃卡片、头部与容器材质（带真实毛玻璃与顶部高光内折线） */
+:root[data-style='glass'] .bg-surface {
+  background: linear-gradient(155deg, var(--glass-surface-hi), var(--glass-surface-lo));
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+}
+
+:root[data-style='glass'] .bg-surface.border,
+:root[data-style='glass'] .bg-surface[class*='rounded-'] {
+  border-color: var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 -1px 0 var(--glass-specular-dim),
+    var(--shadow-sm);
+}
+
+/* 凹槽输入框与搜索框：烟熏/雾白玻璃槽 */
+:root[data-style='glass'] .bg-well,
+:root[data-style='glass'] input:not([type='range']):not([type='checkbox']):not([type='radio']),
+:root[data-style='glass'] textarea,
+:root[data-style='glass'] select {
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border-color: var(--glass-edge);
+  box-shadow:
+    inset 0 1px 3px color-mix(in oklab, var(--ink-1) 8%, transparent),
+    0 1px 0 var(--glass-specular);
+}
+
+/* 主强调按钮：液态玻璃高光光泽 + 柔和冰蓝光晕 */
+:root[data-style='glass'] button.bg-accent,
+:root[data-style='glass'] a.bg-accent {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 22%, var(--accent)),
+    var(--accent)
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 48%, transparent),
+    0 6px 18px color-mix(in oklab, var(--accent) 34%, transparent);
+}
+
+:root[data-style='glass'] button.bg-subtle {
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-specular);
+}
+
+/* 弹窗、抽屉与原生 dialog：加厚毛玻璃避免底层文字干扰可读性 */
+:root[data-style='glass'] dialog,
+:root[data-style='glass'] [role='dialog'] {
+  background-color: var(--glass-modal-bg);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border-color: var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    var(--shadow-lg);
+}
+
+/* 左侧导航流体提示胶囊：确保高对比不透明字色 */
+:root[data-style='glass'] .fluid-tooltip-shell {
+  background-color: var(--glass-tooltip-bg);
+  color: var(--glass-tooltip-ink);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+}
+
+/* 叠放标签与齿孔印章卡在液态玻璃下自动升级为冰晶胶囊/磨砂亚克力质感 */
+:root[data-style='glass'] .ib-stacked-pill {
+  border-radius: var(--radius-full);
+  backdrop-filter: blur(12px) saturate(165%);
+  -webkit-backdrop-filter: blur(12px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    0 2px 8px color-mix(in oklab, var(--ink-1) 8%, transparent);
+}
+
+:root[data-style='glass'] .ib-stamp-surface {
+  backdrop-filter: blur(16px) saturate(175%);
+  -webkit-backdrop-filter: blur(16px) saturate(175%);
+}
+
+:root[data-style='glass'] .ib-stamp-frame {
+  border-radius: calc(var(--radius-sm) - 1px);
+  box-shadow: inset 0 1px 0 var(--glass-specular);
 }
 
 @media (forced-colors: active) {
-  :root[data-style='academia'] body {
+  :root[data-style='glass'] html,
+  :root[data-style='glass'] body {
     background-image: none;
+  }
+
+  :root[data-style='glass'] .bg-surface,
+  :root[data-style='glass'] .ib-workspace-topbar,
+  :root[data-style='glass'] .ib-workspace-rail,
+  :root[data-style='glass'] .ib-workspace-sidebar,
+  :root[data-style='glass'] .ib-workspace-main {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }
 

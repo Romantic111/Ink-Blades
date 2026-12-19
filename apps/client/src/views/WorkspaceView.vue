@@ -634,9 +634,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex h-full flex-col bg-canvas text-ink-1">
+  <div class="ib-workspace-shell flex h-full flex-col bg-canvas text-ink-1">
     <!-- 顶部应用栏（克制精简：品牌标识 + 搜索/通知/管理/主题/头像入口） -->
-    <header class="shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
+    <header class="ib-workspace-topbar shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
       <div class="flex h-13 sm:h-14 items-center justify-between gap-[var(--space-2)] px-[var(--space-2)] sm:px-[var(--space-3)]">
         <div class="flex min-w-0 items-center gap-[var(--space-1)]">
           <AppBrandLogo size="sm" />
@@ -735,7 +735,7 @@ onUnmounted(() => {
     <div
       v-for="ann in visibleAnnouncements.slice(0, 1)"
       :key="ann.id"
-      class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)] text-ink-1"
+      class="ib-workspace-announcement flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)] text-ink-1"
       data-testid="site-announcement-banner"
     >
       <div class="flex min-w-0 items-center gap-1.5">
@@ -791,7 +791,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 主体区：桌面三栏（>= 768px） + 移动单栏推入与底部 Tab（< 768px） -->
-    <div class="flex min-h-0 flex-1 overflow-hidden">
+    <div class="ib-workspace-body flex min-h-0 flex-1 overflow-hidden">
       <!-- 桌面左侧流体提示导航栏 -->
       <FluidTooltipNav
         :items="desktopNavItems"
@@ -975,7 +975,7 @@ onUnmounted(() => {
 
       <!-- 右侧内容区 -->
       <main
-        class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
+        class="ib-workspace-main relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
         :class="activeTab !== 'messages' || mobileDetailOpen ? 'flex' : 'hidden md:flex'"
         @dragover="handleChatDragOver"
         @dragleave="handleChatDragLeave"

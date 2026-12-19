@@ -4,7 +4,7 @@ import { syncAndroidSystemTheme } from '@/adapters/android';
 import { getStoredItem, removeStoredItem, setStoredItem } from '@/adapters/storage';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
-export type UiStyle = 'ink' | 'academia';
+export type UiStyle = 'ink' | 'glass';
 
 const THEME_STORAGE_KEY = 'ink-blades-color-scheme';
 const STYLE_STORAGE_KEY = 'ink-blades-ui-style';
@@ -38,8 +38,8 @@ export const useThemeStore = defineStore('theme', () => {
       meta?.setAttribute('content', preference.value);
       root.dataset.theme = preference.value;
     }
-    if (uiStyle.value === 'academia') {
-      root.dataset.style = 'academia';
+    if (uiStyle.value === 'glass') {
+      root.dataset.style = 'glass';
     } else {
       delete root.dataset.style;
     }
@@ -56,7 +56,7 @@ export const useThemeStore = defineStore('theme', () => {
     } else {
       preference.value = 'system';
     }
-    uiStyle.value = savedStyle === 'academia' ? 'academia' : 'ink';
+    uiStyle.value = savedStyle === 'glass' ? 'glass' : 'ink';
     applyDomTheme();
 
     if (!listenersBound && typeof window !== 'undefined') {
@@ -76,7 +76,7 @@ export const useThemeStore = defineStore('theme', () => {
             event.newValue === 'light' || event.newValue === 'dark' ? event.newValue : 'system';
           applyDomTheme();
         } else if (event.key === STYLE_STORAGE_KEY) {
-          uiStyle.value = event.newValue === 'academia' ? 'academia' : 'ink';
+          uiStyle.value = event.newValue === 'glass' ? 'glass' : 'ink';
           applyDomTheme();
         }
       });

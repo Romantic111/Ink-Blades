@@ -82,7 +82,7 @@ function handleKeydown(event: KeyboardEvent, index: number): void {
 
 <template>
   <aside
-    class="relative z-30 hidden md:flex w-16 shrink-0 flex-col items-center justify-between overflow-visible border-r border-line bg-surface py-[var(--space-2)]"
+    class="ib-workspace-rail relative z-30 hidden md:flex w-16 shrink-0 flex-col items-center justify-between overflow-visible border-r border-line bg-surface py-[var(--space-2)]"
     data-testid="desktop-fluid-rail"
   >
     <nav

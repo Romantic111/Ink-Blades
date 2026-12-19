@@ -65,7 +65,7 @@
   --split-handle-idle: color-mix(in oklab, var(--neutral-3) 76%, transparent);
   --split-handle-active: var(--accent);
 
-  /* 风格预览色板 Token（用于设置页「墨刃默认」与「藏经手札」预览卡） */
+  /* 风格预览色板 Token（用于设置页「墨刃默认」与「霜琉璃」预览卡） */
   --preview-ink-canvas-light: #f6f5f1;
   --preview-ink-surface-light: #ffffff;
   --preview-ink-line-light: #d8d4ca;
@@ -77,18 +77,23 @@
   --preview-ink-accent-dark: #e25b50;
   --preview-ink-text-dark: #f2f0ec;
 
-  --preview-academia-canvas-light: #f2eadc;
-  --preview-academia-surface-light: #faf5ea;
-  --preview-academia-line-light: #cfc0a5;
-  --preview-academia-accent-light: #9e2a2b;
-  --preview-academia-brass-light: #9a7428;
-  --preview-academia-text-light: #241c15;
-  --preview-academia-canvas-dark: #181310;
-  --preview-academia-surface-dark: #251e19;
-  --preview-academia-line-dark: #3b2f26;
-  --preview-academia-accent-dark: #d1a95e;
-  --preview-academia-brass-dark: #c99d4a;
-  --preview-academia-text-dark: #efe5d6;
+  --preview-glass-bg-a-light: #cfe4ff;
+  --preview-glass-bg-b-light: #dfd7ff;
+  --preview-glass-bg-c-light: #c2f2ea;
+  --preview-glass-surface-light: color-mix(in oklab, #ffffff 68%, transparent);
+  --preview-glass-edge-light: color-mix(in oklab, #ffffff 85%, #8cb4e6);
+  --preview-glass-accent-light: #1d6fe8;
+  --preview-glass-cyan-light: #0ea5b7;
+  --preview-glass-text-light: #0e1726;
+
+  --preview-glass-bg-a-dark: #0f2554;
+  --preview-glass-bg-b-dark: #2c1654;
+  --preview-glass-bg-c-dark: #093545;
+  --preview-glass-surface-dark: color-mix(in oklab, #14223d 62%, transparent);
+  --preview-glass-edge-dark: color-mix(in oklab, #9bc8ff 32%, transparent);
+  --preview-glass-accent-dark: #4da3ff;
+  --preview-glass-cyan-dark: #38e0d0;
+  --preview-glass-text-dark: #f0f6ff;
 
   --preview-ink-canvas: var(--preview-ink-canvas-light);
   --preview-ink-surface: var(--preview-ink-surface-light);
@@ -96,20 +101,70 @@
   --preview-ink-accent: var(--preview-ink-accent-light);
   --preview-ink-text: var(--preview-ink-text-light);
 
-  --preview-academia-canvas: var(--preview-academia-canvas-light);
-  --preview-academia-surface: var(--preview-academia-surface-light);
-  --preview-academia-line: var(--preview-academia-line-light);
-  --preview-academia-accent: var(--preview-academia-accent-light);
-  --preview-academia-brass: var(--preview-academia-brass-light);
-  --preview-academia-text: var(--preview-academia-text-light);
+  --preview-glass-bg-a: var(--preview-glass-bg-a-light);
+  --preview-glass-bg-b: var(--preview-glass-bg-b-light);
+  --preview-glass-bg-c: var(--preview-glass-bg-c-light);
+  --preview-glass-surface: var(--preview-glass-surface-light);
+  --preview-glass-edge: var(--preview-glass-edge-light);
+  --preview-glass-accent: var(--preview-glass-accent-light);
+  --preview-glass-cyan: var(--preview-glass-cyan-light);
+  --preview-glass-text: var(--preview-glass-text-light);
+
+  /* 液态玻璃专属材质变量（默认态占位，切至 data-style='glass' 时由下方覆盖） */
+  --glass-backdrop-base-light: #dce8f8;
+  --glass-orb-1-light: #68b8ff;
+  --glass-orb-2-light: #a494ff;
+  --glass-orb-3-light: #4be3cc;
+  --glass-orb-4-light: #f0a3d4;
+  --glass-surface-hi-light: color-mix(in oklab, #ffffff 74%, transparent);
+  --glass-surface-lo-light: color-mix(in oklab, #f4f9ff 54%, transparent);
+  --glass-canvas-tint-light: color-mix(in oklab, #f7fbff 42%, transparent);
+  --glass-modal-bg-light: color-mix(in oklab, #f8fbff 86%, transparent);
+  --glass-edge-light: color-mix(in oklab, #ffffff 78%, #93b4dc);
+  --glass-specular-light: color-mix(in oklab, #ffffff 88%, transparent);
+  --glass-specular-dim-light: color-mix(in oklab, #4e7ab5 14%, transparent);
+  --glass-tooltip-bg-light: color-mix(in oklab, #111c33 88%, transparent);
+  --glass-tooltip-ink-light: #f4f8ff;
+
+  --glass-backdrop-base-dark: #060a14;
+  --glass-orb-1-dark: #1f66ff;
+  --glass-orb-2-dark: #7c3aed;
+  --glass-orb-3-dark: #0ea5c6;
+  --glass-orb-4-dark: #1e3a8a;
+  --glass-surface-hi-dark: color-mix(in oklab, #1b2b4a 64%, transparent);
+  --glass-surface-lo-dark: color-mix(in oklab, #0e172a 50%, transparent);
+  --glass-canvas-tint-dark: color-mix(in oklab, #0b1324 44%, transparent);
+  --glass-modal-bg-dark: color-mix(in oklab, #111c33 84%, transparent);
+  --glass-edge-dark: color-mix(in oklab, #a6ceff 24%, transparent);
+  --glass-specular-dark: color-mix(in oklab, #d8ebff 24%, transparent);
+  --glass-specular-dim-dark: color-mix(in oklab, #02050d 45%, transparent);
+  --glass-tooltip-bg-dark: color-mix(in oklab, #e8f2ff 90%, transparent);
+  --glass-tooltip-ink-dark: #081224;
+
+  --glass-backdrop-base: var(--glass-backdrop-base-light);
+  --glass-orb-1: var(--glass-orb-1-light);
+  --glass-orb-2: var(--glass-orb-2-light);
+  --glass-orb-3: var(--glass-orb-3-light);
+  --glass-orb-4: var(--glass-orb-4-light);
+  --glass-surface-hi: var(--glass-surface-hi-light);
+  --glass-surface-lo: var(--glass-surface-lo-light);
+  --glass-canvas-tint: var(--glass-canvas-tint-light);
+  --glass-modal-bg: var(--glass-modal-bg-light);
+  --glass-edge: var(--glass-edge-light);
+  --glass-specular: var(--glass-specular-light);
+  --glass-specular-dim: var(--glass-specular-dim-light);
+  --glass-tooltip-bg: var(--glass-tooltip-bg-light);
+  --glass-tooltip-ink: var(--glass-tooltip-ink-light);
 
   /* 8 / 12 两档圆角（以及头像/圆点正圆） */
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-full: 9999px;
 
-  /* 标题字体 Token（默认无衬线，藏经手札切换为衬线书卷体） */
+  /* 标题字体与明暗预览不透明底色 Token（确保液态玻璃下浅/暗预览依旧清晰） */
   --heading-font: var(--font-sans);
+  --theme-thumb-light: var(--neutral-1-light);
+  --theme-thumb-dark: var(--neutral-1-dark);
 
   /* 8pt 间距栅格 */
   --space-0: 0px;
@@ -155,44 +210,51 @@
   scrollbar-color: var(--neutral-3) transparent;
 }
 
-/* 风格覆盖：藏经手札（Academia / 羊皮纸浅色 + 红木古铜暗色，与明暗偏好完全正交） */
-:root[data-style='academia'] {
-  /* 印泥朱红（浅色）与古铜金（深色，配深木按钮文字保证 >7:1 对比度） */
-  --accent-light: #9e2a2b;
-  --accent-dark: #d1a95e;
+/* 风格覆盖：霜琉璃 · 液态玻璃（Liquid Glass / 晨雾冰蓝浅色 + 深空极光暗色，与明暗模式完全正交） */
+:root[data-style='glass'] {
+  /* 冰川蓝（浅色）与极光冰蓝（暗色配深海字色，保障 >8:1 对比度） */
+  --accent-light: #1d6fe8;
+  --accent-dark: #4da3ff;
   --accent-ink-light: #ffffff;
-  --accent-ink-dark: #1a1410;
+  --accent-ink-dark: #061121;
+  --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
 
-  --style-brass-light: #9a7428;
-  --style-brass-dark: #d1a95e;
+  /* 青瓷微光辅色 */
+  --style-brass-light: #0ea5b7;
+  --style-brass-dark: #38e0d0;
 
-  /* 浅色：藏经羊皮纸、象牙笺、松烟墨 */
-  --neutral-1-light: #f2eadc;
-  --neutral-2-light: #e6dbc7;
-  --neutral-3-light: #cfc0a5;
-  --well-light: #ebe1cf;
-  --surface-light: #faf5ea;
-  --ink-1-light: #241c15;
-  --ink-2-light: #5c4d3e;
-  --ink-3-light: #877562;
+  /* 浅色：通透霜白毛玻璃 + 深海冷墨文字 */
+  --neutral-1-light: color-mix(in oklab, #f4f9ff 44%, transparent);
+  --neutral-2-light: color-mix(in oklab, #ffffff 48%, transparent);
+  --neutral-3-light: color-mix(in oklab, #ffffff 74%, #90b0d8);
+  --well-light: color-mix(in oklab, #d9e8fa 52%, transparent);
+  --surface-light: color-mix(in oklab, #ffffff 64%, transparent);
+  --ink-1-light: #0e1726;
+  --ink-2-light: #33445c;
+  --ink-3-light: #5d708a;
 
-  /* 暗色：深红木、旧橡木、古铜与羊皮纸白墨 */
-  --neutral-1-dark: #181310;
-  --neutral-2-dark: #231c17;
-  --neutral-3-dark: #3b2f26;
-  --well-dark: #1e1814;
-  --surface-dark: #251e19;
-  --ink-1-dark: #efe5d6;
-  --ink-2-dark: #b6a48e;
-  --ink-3-dark: #877664;
+  /* 暗色：烟熏蓝宝毛玻璃 + 星光白文字 */
+  --neutral-1-dark: color-mix(in oklab, #0b1324 44%, transparent);
+  --neutral-2-dark: color-mix(in oklab, #1b2a47 48%, transparent);
+  --neutral-3-dark: color-mix(in oklab, #9ec5ff 22%, transparent);
+  --well-dark: color-mix(in oklab, #070d1b 58%, transparent);
+  --surface-dark: color-mix(in oklab, #132038 56%, transparent);
+  --ink-1-dark: #f0f6ff;
+  --ink-2-dark: #a6bad6;
+  --ink-3-dark: #7188aa;
 
-  /* 书籍装帧质感：略收窄圆角 + 衬线书卷标题 + 古铜边线 */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --heading-font: var(--font-serif);
-  --hairline: color-mix(in oklab, var(--neutral-3) 76%, var(--style-brass) 12%);
-  --stamp-border: color-mix(in oklab, var(--style-brass) 42%, var(--neutral-3));
-  --stamp-sheen: color-mix(in oklab, var(--style-brass) 16%, transparent);
+  /* 液态大圆角胶囊形态 + 现代无衬线标题 + 冰晶高光材质 */
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --heading-font: var(--font-sans);
+  --theme-thumb-light: var(--glass-backdrop-base-light);
+  --theme-thumb-dark: var(--glass-backdrop-base-dark);
+  --hairline: color-mix(in oklab, var(--glass-edge) 74%, transparent);
+  --stamp-paper: var(--glass-surface-hi);
+  --stamp-border: var(--glass-edge);
+  --stamp-sheen: color-mix(in oklab, var(--accent) 22%, transparent);
+  --split-handle-idle: color-mix(in oklab, var(--glass-edge) 85%, transparent);
+  --split-handle-active: var(--accent);
 }
 
 /* 跟随系统暗色偏好（无手动覆盖时生效） */
@@ -214,15 +276,31 @@
     --preview-ink-line: var(--preview-ink-line-dark);
     --preview-ink-accent: var(--preview-ink-accent-dark);
     --preview-ink-text: var(--preview-ink-text-dark);
-    --preview-academia-canvas: var(--preview-academia-canvas-dark);
-    --preview-academia-surface: var(--preview-academia-surface-dark);
-    --preview-academia-line: var(--preview-academia-line-dark);
-    --preview-academia-accent: var(--preview-academia-accent-dark);
-    --preview-academia-brass: var(--preview-academia-brass-dark);
-    --preview-academia-text: var(--preview-academia-text-dark);
-    --shadow-sm: 0 1px 2px color-mix(in oklab, black 35%, transparent);
-    --shadow-md: 0 6px 16px color-mix(in oklab, black 42%, transparent);
-    --shadow-lg: 0 14px 32px color-mix(in oklab, black 52%, transparent);
+    --preview-glass-bg-a: var(--preview-glass-bg-a-dark);
+    --preview-glass-bg-b: var(--preview-glass-bg-b-dark);
+    --preview-glass-bg-c: var(--preview-glass-bg-c-dark);
+    --preview-glass-surface: var(--preview-glass-surface-dark);
+    --preview-glass-edge: var(--preview-glass-edge-dark);
+    --preview-glass-accent: var(--preview-glass-accent-dark);
+    --preview-glass-cyan: var(--preview-glass-cyan-dark);
+    --preview-glass-text: var(--preview-glass-text-dark);
+    --glass-backdrop-base: var(--glass-backdrop-base-dark);
+    --glass-orb-1: var(--glass-orb-1-dark);
+    --glass-orb-2: var(--glass-orb-2-dark);
+    --glass-orb-3: var(--glass-orb-3-dark);
+    --glass-orb-4: var(--glass-orb-4-dark);
+    --glass-surface-hi: var(--glass-surface-hi-dark);
+    --glass-surface-lo: var(--glass-surface-lo-dark);
+    --glass-canvas-tint: var(--glass-canvas-tint-dark);
+    --glass-modal-bg: var(--glass-modal-bg-dark);
+    --glass-edge: var(--glass-edge-dark);
+    --glass-specular: var(--glass-specular-dark);
+    --glass-specular-dim: var(--glass-specular-dim-dark);
+    --glass-tooltip-bg: var(--glass-tooltip-bg-dark);
+    --glass-tooltip-ink: var(--glass-tooltip-ink-dark);
+    --shadow-sm: 0 2px 8px color-mix(in oklab, black 32%, transparent);
+    --shadow-md: 0 10px 28px color-mix(in oklab, black 42%, transparent);
+    --shadow-lg: 0 20px 44px color-mix(in oklab, black 54%, transparent);
   }
 }
 
@@ -246,15 +324,31 @@
   --preview-ink-line: var(--preview-ink-line-dark);
   --preview-ink-accent: var(--preview-ink-accent-dark);
   --preview-ink-text: var(--preview-ink-text-dark);
-  --preview-academia-canvas: var(--preview-academia-canvas-dark);
-  --preview-academia-surface: var(--preview-academia-surface-dark);
-  --preview-academia-line: var(--preview-academia-line-dark);
-  --preview-academia-accent: var(--preview-academia-accent-dark);
-  --preview-academia-brass: var(--preview-academia-brass-dark);
-  --preview-academia-text: var(--preview-academia-text-dark);
-  --shadow-sm: 0 1px 2px color-mix(in oklab, black 35%, transparent);
-  --shadow-md: 0 6px 16px color-mix(in oklab, black 42%, transparent);
-  --shadow-lg: 0 14px 32px color-mix(in oklab, black 52%, transparent);
+  --preview-glass-bg-a: var(--preview-glass-bg-a-dark);
+  --preview-glass-bg-b: var(--preview-glass-bg-b-dark);
+  --preview-glass-bg-c: var(--preview-glass-bg-c-dark);
+  --preview-glass-surface: var(--preview-glass-surface-dark);
+  --preview-glass-edge: var(--preview-glass-edge-dark);
+  --preview-glass-accent: var(--preview-glass-accent-dark);
+  --preview-glass-cyan: var(--preview-glass-cyan-dark);
+  --preview-glass-text: var(--preview-glass-text-dark);
+  --glass-backdrop-base: var(--glass-backdrop-base-dark);
+  --glass-orb-1: var(--glass-orb-1-dark);
+  --glass-orb-2: var(--glass-orb-2-dark);
+  --glass-orb-3: var(--glass-orb-3-dark);
+  --glass-orb-4: var(--glass-orb-4-dark);
+  --glass-surface-hi: var(--glass-surface-hi-dark);
+  --glass-surface-lo: var(--glass-surface-lo-dark);
+  --glass-canvas-tint: var(--glass-canvas-tint-dark);
+  --glass-modal-bg: var(--glass-modal-bg-dark);
+  --glass-edge: var(--glass-edge-dark);
+  --glass-specular: var(--glass-specular-dark);
+  --glass-specular-dim: var(--glass-specular-dim-dark);
+  --glass-tooltip-bg: var(--glass-tooltip-bg-dark);
+  --glass-tooltip-ink: var(--glass-tooltip-ink-dark);
+  --shadow-sm: 0 2px 8px color-mix(in oklab, black 32%, transparent);
+  --shadow-md: 0 10px 28px color-mix(in oklab, black 42%, transparent);
+  --shadow-lg: 0 20px 44px color-mix(in oklab, black 54%, transparent);
 }
 
 /* 手动锁定为浅色模式 */
@@ -277,12 +371,28 @@
   --preview-ink-line: var(--preview-ink-line-light);
   --preview-ink-accent: var(--preview-ink-accent-light);
   --preview-ink-text: var(--preview-ink-text-light);
-  --preview-academia-canvas: var(--preview-academia-canvas-light);
-  --preview-academia-surface: var(--preview-academia-surface-light);
-  --preview-academia-line: var(--preview-academia-line-light);
-  --preview-academia-accent: var(--preview-academia-accent-light);
-  --preview-academia-brass: var(--preview-academia-brass-light);
-  --preview-academia-text: var(--preview-academia-text-light);
+  --preview-glass-bg-a: var(--preview-glass-bg-a-light);
+  --preview-glass-bg-b: var(--preview-glass-bg-b-light);
+  --preview-glass-bg-c: var(--preview-glass-bg-c-light);
+  --preview-glass-surface: var(--preview-glass-surface-light);
+  --preview-glass-edge: var(--preview-glass-edge-light);
+  --preview-glass-accent: var(--preview-glass-accent-light);
+  --preview-glass-cyan: var(--preview-glass-cyan-light);
+  --preview-glass-text: var(--preview-glass-text-light);
+  --glass-backdrop-base: var(--glass-backdrop-base-light);
+  --glass-orb-1: var(--glass-orb-1-light);
+  --glass-orb-2: var(--glass-orb-2-light);
+  --glass-orb-3: var(--glass-orb-3-light);
+  --glass-orb-4: var(--glass-orb-4-light);
+  --glass-surface-hi: var(--glass-surface-hi-light);
+  --glass-surface-lo: var(--glass-surface-lo-light);
+  --glass-canvas-tint: var(--glass-canvas-tint-light);
+  --glass-modal-bg: var(--glass-modal-bg-light);
+  --glass-edge: var(--glass-edge-light);
+  --glass-specular: var(--glass-specular-light);
+  --glass-specular-dim: var(--glass-specular-dim-light);
+  --glass-tooltip-bg: var(--glass-tooltip-bg-light);
+  --glass-tooltip-ink: var(--glass-tooltip-ink-light);
 }
 
 /* 现代 light-dark() 渐进增强（覆盖动态子树切换场景） */
@@ -304,12 +414,28 @@
     --preview-ink-line: light-dark(var(--preview-ink-line-light), var(--preview-ink-line-dark));
     --preview-ink-accent: light-dark(var(--preview-ink-accent-light), var(--preview-ink-accent-dark));
     --preview-ink-text: light-dark(var(--preview-ink-text-light), var(--preview-ink-text-dark));
-    --preview-academia-canvas: light-dark(var(--preview-academia-canvas-light), var(--preview-academia-canvas-dark));
-    --preview-academia-surface: light-dark(var(--preview-academia-surface-light), var(--preview-academia-surface-dark));
-    --preview-academia-line: light-dark(var(--preview-academia-line-light), var(--preview-academia-line-dark));
-    --preview-academia-accent: light-dark(var(--preview-academia-accent-light), var(--preview-academia-accent-dark));
-    --preview-academia-brass: light-dark(var(--preview-academia-brass-light), var(--preview-academia-brass-dark));
-    --preview-academia-text: light-dark(var(--preview-academia-text-light), var(--preview-academia-text-dark));
+    --preview-glass-bg-a: light-dark(var(--preview-glass-bg-a-light), var(--preview-glass-bg-a-dark));
+    --preview-glass-bg-b: light-dark(var(--preview-glass-bg-b-light), var(--preview-glass-bg-b-dark));
+    --preview-glass-bg-c: light-dark(var(--preview-glass-bg-c-light), var(--preview-glass-bg-c-dark));
+    --preview-glass-surface: light-dark(var(--preview-glass-surface-light), var(--preview-glass-surface-dark));
+    --preview-glass-edge: light-dark(var(--preview-glass-edge-light), var(--preview-glass-edge-dark));
+    --preview-glass-accent: light-dark(var(--preview-glass-accent-light), var(--preview-glass-accent-dark));
+    --preview-glass-cyan: light-dark(var(--preview-glass-cyan-light), var(--preview-glass-cyan-dark));
+    --preview-glass-text: light-dark(var(--preview-glass-text-light), var(--preview-glass-text-dark));
+    --glass-backdrop-base: light-dark(var(--glass-backdrop-base-light), var(--glass-backdrop-base-dark));
+    --glass-orb-1: light-dark(var(--glass-orb-1-light), var(--glass-orb-1-dark));
+    --glass-orb-2: light-dark(var(--glass-orb-2-light), var(--glass-orb-2-dark));
+    --glass-orb-3: light-dark(var(--glass-orb-3-light), var(--glass-orb-3-dark));
+    --glass-orb-4: light-dark(var(--glass-orb-4-light), var(--glass-orb-4-dark));
+    --glass-surface-hi: light-dark(var(--glass-surface-hi-light), var(--glass-surface-hi-dark));
+    --glass-surface-lo: light-dark(var(--glass-surface-lo-light), var(--glass-surface-lo-dark));
+    --glass-canvas-tint: light-dark(var(--glass-canvas-tint-light), var(--glass-canvas-tint-dark));
+    --glass-modal-bg: light-dark(var(--glass-modal-bg-light), var(--glass-modal-bg-dark));
+    --glass-edge: light-dark(var(--glass-edge-light), var(--glass-edge-dark));
+    --glass-specular: light-dark(var(--glass-specular-light), var(--glass-specular-dark));
+    --glass-specular-dim: light-dark(var(--glass-specular-dim-light), var(--glass-specular-dim-dark));
+    --glass-tooltip-bg: light-dark(var(--glass-tooltip-bg-light), var(--glass-tooltip-bg-dark));
+    --glass-tooltip-ink: light-dark(var(--glass-tooltip-ink-light), var(--glass-tooltip-ink-dark));
   }
 }
 

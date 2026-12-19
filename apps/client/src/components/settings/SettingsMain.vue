@@ -92,14 +92,14 @@ const uiStyleOptions: Array<{
   {
     key: 'ink',
     label: '墨刃默认',
-    badge: '现代宣纸 / 玄墨',
-    desc: '经典冷灰宣纸与朱砂印红，简洁利落、信息高密度。',
+    badge: '平铺宣纸 / 玄墨',
+    desc: '经典平铺贴边细线、宣纸玄墨与朱砂印红，简洁利落。',
   },
   {
-    key: 'academia',
-    label: '藏经手札',
-    badge: '典籍羊皮纸 / 红木古铜',
-    desc: '衬线书卷标题配羊皮纸与红木古铜，专注长文品鉴与武将阅读。',
+    key: 'glass',
+    label: '霜琉璃',
+    badge: '液态玻璃 / 悬浮浮岛',
+    desc: '极光光晕底图、真实毛玻璃透视、高光内折线与大圆角浮岛分栏。',
   },
 ];
 
@@ -409,18 +409,27 @@ onMounted(() => {
                     <div
                       v-else
                       aria-hidden="true"
-                      class="flex h-12 w-full overflow-hidden rounded-[var(--radius-sm)] border"
-                      style="background: var(--preview-academia-canvas); border-color: var(--preview-academia-line);"
+                      class="flex h-12 w-full gap-1.5 overflow-hidden rounded-[var(--radius-sm)] border p-1.5"
+                      style="
+                        background:
+                          radial-gradient(60% 80% at 15% 20%, var(--preview-glass-bg-a), transparent 75%),
+                          radial-gradient(60% 80% at 88% 22%, var(--preview-glass-bg-b), transparent 75%),
+                          radial-gradient(70% 80% at 65% 95%, var(--preview-glass-bg-c), var(--preview-glass-bg-a));
+                        border-color: var(--preview-glass-edge);
+                      "
                     >
                       <span
-                        class="w-3.5 border-r"
-                        style="background: var(--preview-academia-surface); border-color: var(--preview-academia-line);"
+                        class="w-3.5 rounded-md border"
+                        style="background: var(--preview-glass-surface); border-color: var(--preview-glass-edge);"
                       />
-                      <span class="flex flex-1 flex-col justify-center gap-1 p-2">
-                        <span class="h-1.5 w-14 rounded-xs" style="background: var(--preview-academia-text); opacity: 0.78;" />
+                      <span
+                        class="flex flex-1 flex-col justify-center gap-1 rounded-md border px-2 py-1"
+                        style="background: var(--preview-glass-surface); border-color: var(--preview-glass-edge);"
+                      >
+                        <span class="h-1.5 w-14 rounded-full" style="background: var(--preview-glass-text); opacity: 0.78;" />
                         <span class="flex items-center gap-1.5">
-                          <span class="h-2 w-8 rounded-xs" style="background: var(--preview-academia-accent);" />
-                          <span class="h-2 w-6 rounded-xs" style="background: var(--preview-academia-brass);" />
+                          <span class="h-2 w-8 rounded-full" style="background: var(--preview-glass-accent);" />
+                          <span class="h-2 w-6 rounded-full" style="background: var(--preview-glass-cyan);" />
                         </span>
                       </span>
                     </div>
@@ -428,10 +437,7 @@ onMounted(() => {
                     <div class="flex items-center justify-between gap-1.5">
                       <span
                         class="text-[length:var(--text-sm)] font-bold"
-                        :class="[
-                          item.key === 'academia' ? 'font-[family-name:var(--font-serif)]' : '',
-                          theme.uiStyle === item.key ? 'text-accent' : 'text-ink-1',
-                        ]"
+                        :class="theme.uiStyle === item.key ? 'text-accent' : 'text-ink-1'"
                       >
                         {{ item.label }}
                       </span>
@@ -467,7 +473,7 @@ onMounted(() => {
                     v-if="opt.key === 'light'"
                     aria-hidden="true"
                     class="flex h-14 w-full overflow-hidden rounded-[var(--radius-sm)] border"
-                    style="background: var(--neutral-1-light); border-color: var(--neutral-3-light);"
+                    style="background: var(--theme-thumb-light); border-color: var(--neutral-3-light);"
                   >
                     <span class="w-3 border-r" style="background: var(--surface-light); border-color: var(--neutral-3-light);" />
                     <span class="flex flex-1 flex-col gap-1 p-1.5">
@@ -481,7 +487,7 @@ onMounted(() => {
                     v-else-if="opt.key === 'dark'"
                     aria-hidden="true"
                     class="flex h-14 w-full overflow-hidden rounded-[var(--radius-sm)] border"
-                    style="background: var(--neutral-1-dark); border-color: var(--neutral-3-dark);"
+                    style="background: var(--theme-thumb-dark); border-color: var(--neutral-3-dark);"
                   >
                     <span class="w-3 border-r" style="background: var(--surface-dark); border-color: var(--neutral-3-dark);" />
                     <span class="flex flex-1 flex-col gap-1 p-1.5">
@@ -497,11 +503,11 @@ onMounted(() => {
                     class="flex h-14 w-full overflow-hidden rounded-[var(--radius-sm)] border"
                     style="border-color: var(--neutral-3);"
                   >
-                    <span class="flex w-1/2 flex-col gap-1 p-1.5" style="background: var(--neutral-1-light);">
+                    <span class="flex w-1/2 flex-col gap-1 p-1.5" style="background: var(--theme-thumb-light);">
                       <span class="h-1.5 w-5 rounded-xs" style="background: var(--neutral-3-light);" />
                       <span class="h-2 w-6 rounded-xs" style="background: var(--accent-light);" />
                     </span>
-                    <span class="flex w-1/2 flex-col gap-1 p-1.5" style="background: var(--neutral-1-dark);">
+                    <span class="flex w-1/2 flex-col gap-1 p-1.5" style="background: var(--theme-thumb-dark);">
                       <span class="h-1.5 w-5 rounded-xs" style="background: var(--neutral-3-dark);" />
                       <span class="h-2 w-6 rounded-xs" style="background: var(--accent-dark);" />
                     </span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { studioBridge } from './bridge'
 import { onMounted, ref } from 'vue'
 import { getApiBaseUrl } from '@/adapters/http'
 import logo from '@/assets/ink-blades-logo.png'
@@ -32,6 +33,7 @@ const page = template.split('<script>const cards=')[0]
   .replace('>模板库</h2>', '>社区模板</h2>') + config.outerHTML + editor.outerHTML + '</html>'
 
 onMounted(() => {
+  if(frame.value) Object.assign(frame.value,{studioApi:studioBridge(props.uid)})
   modal.value?.showModal()
   frame.value?.addEventListener('studio-close', () => emit('close'), { once: true })
 })

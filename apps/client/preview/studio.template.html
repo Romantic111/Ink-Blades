@@ -62,6 +62,20 @@ body.waiting #card,body.waiting #card+footer{display:none}
 body.waiting aside:last-child{opacity:.55}
 @media(max-height:530px){#catalog{max-height:none}}
 #sample{width:min(50vw,34vh,240px);box-shadow:var(--shadow-lg);border-radius:var(--radius-sm)}
+#workbench{width:min(670px,94vw);max-height:85dvh;overflow:auto;padding:22px;color:var(--ink-1);background:var(--surface)}
+#workbench h2{margin:0 auto 0 0}
+#workbench h3{margin:18px 0 6px}
+#workbench .line,#actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0}
+#workbench button,#actions button{padding:7px 10px}
+#workbench :is(input,select,textarea){max-width:100%}
+#workbench textarea{width:100%;min-height:170px}
+#workbench .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#workbench .pair img{display:block;width:100%;margin-bottom:8px}
+#feedback{display:block;color:var(--accent);white-space:pre-wrap;overflow-wrap:anywhere}
+#actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#actions button{font-size:12px;padding:6px 2px}
+#actions button:last-child{grid-column:1/-1}
+#left small{overflow-wrap:anywhere}
 </style>
 <header><img src="__LOGO__" width="32" height="32" alt="IB"><strong>Ink & Blades</strong><span>设计工坊</span><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="project">保存工程</button><button id="open">打开工程</button><small id="status"></small><select id="style" aria-label="界面风格"><option value="ink">墨刃默认</option><option value="glass">霜琉璃</option></select><select id="theme" aria-label="明暗模式"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select><button id="save">导出图片 ↓</button></header>
 <main><aside id="left"><h2>卡牌模板</h2><button id="current" disabled aria-label="打开模板库"><img id="cover" alt=""><span><b id="title"></b><small id="credit"></small></span></button>
@@ -71,11 +85,15 @@ body.waiting aside:last-child{opacity:.55}
 <div class="line"><input id="query" type="search" placeholder="搜索模板名、版本或来源" aria-label="搜索模板"><select id="order" aria-label="模板排序"><option>默认排序</option><option>名称排序</option><option>来源排序</option><option>最近使用</option><option>收藏优先</option></select></div>
 <div class="line"><button id="only">☆ 只看收藏</button><button id="installed">已安装</button><small id="total"></small></div>
 <small id="storage" role="status"></small><div id="catalog"></div></dialog><label><input type="checkbox" id="sync" style="width:auto;display:inline"> 切换时沿用武将与技能</label>
+<h3>创作工具</h3><div id="actions"></div>
+<label><input id="snap" type="checkbox" checked style="width:auto;display:inline"> 智能吸附</label>
+<details><summary>快捷键</summary><small>拖拽四角/四边手柄缩放，顶部圆柄旋转（按住 Shift 步进 15°），Alt 中心缩放或暂停吸附；方向键微调，Shift 加速，滚轮缩放，[ ] 调整层级，Delete 删除素材，Ctrl + Z / Y 撤销与重做，Ctrl + S 下载工程。</small></details>
 <h3>素材</h3><div class="line"><button id="upload">替换立绘</button><button id="cut">人物出框</button><button id="extra">＋ 图片</button><button id="text">＋ 文字</button></div>
-<small>出框请使用已抠好的人物透明 PNG。自定义素材位于最上方。</small>
+<small>透明人物可在图层属性中选择出框方向。</small>
 <h3>图层</h3><div id="layers"></div></aside>
-<section><footer id="info"></footer><img id="sample" hidden alt="模板样稿"><button id="install" hidden></button><button id="more" hidden>浏览模板库</button><canvas id="card"></canvas><footer><button id="zoom">放大预览</button>拖动选中图层 · 滚轮缩放 · 方向键微调</footer><p id="hint"></p></section>
+<section><footer id="info"></footer><img id="sample" hidden alt="模板样稿"><button id="install" hidden></button><button id="more" hidden>浏览模板库</button><canvas id="card"></canvas><footer><button id="zoom">放大预览</button>拖拽手柄缩放/旋转 · 拖动移动 · 滚轮缩放 · 方向键微调</footer><p id="hint"></p></section>
 <aside><button id="reset">恢复样稿</button><h2>卡面编辑</h2><div id="props"></div><div id="panel"></div><small>草稿保存在当前浏览器，换设备请保存工程。</small></aside></main>
+<dialog id="workbench"><div class="line"><h2 id="toolTitle"></h2><button id="hideTools">关闭</button></div><small id="feedback" role="status"></small><div id="toolBody"></div></dialog>
 <input hidden type="file" id="file" accept="image/png,image/webp,image/jpeg"><input hidden type="file" id="json" accept=".json">
 <dialog id="export"><h2>导出卡面</h2><div class="grid"><label>图片格式<select id="format"><option>PNG</option><option>JPEG</option><option>WebP</option></select></label><label>输出尺寸<select id="scale"><option value=".5">半尺寸</option><option value="1" selected>原始尺寸</option><option value="2">两倍尺寸</option></select></label><label>四边扩展（像素）<input type="number" id="bleed" value="0" min="0" max="300"></label><label>扩展方式<select id="edge"><option>白边</option><option>镜像出血</option></select></label><label class="wide">署名水印（选填）<input id="water" maxlength="50"></label></div><p id="size"></p><footer><button id="cancel">取消</button><button id="download" class="accent">下载图片</button></footer></dialog>
 <script>const cards=__CARDS__

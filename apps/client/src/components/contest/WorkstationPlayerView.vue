@@ -2,6 +2,9 @@
 import { useAuthStore } from '@/stores/auth';
 const entryKey = 'workshop-entry-' + useAuthStore().user?.uid;
 const workshopEntry = ref(localStorage.getItem(entryKey));
+function refreshWorkshopEntry(){ workshopEntry.value=localStorage.getItem(entryKey) }
+onMounted(()=>window.addEventListener('workshop-entry',refreshWorkshopEntry))
+onUnmounted(()=>window.removeEventListener('workshop-entry',refreshWorkshopEntry))
 function fillWorkshopEntry() {
   if (!workshopEntry.value || !canEditCurrent.value) return;
   const { generalName, hp, title, skill } = JSON.parse(workshopEntry.value);

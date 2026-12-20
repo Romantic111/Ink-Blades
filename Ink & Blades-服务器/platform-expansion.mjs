@@ -1538,7 +1538,7 @@ export async function platformExpansionApi(db, request, env, url) {
     if (request.headers.get('x-sjd-request') !== '1') {
       fail(403, '请从客户端或本站页面操作。', 'FORBIDDEN_HEADER');
     }
-    const body = await readJsonBody(request, pathname === '/api/portfolio/versions' ? 12000000 : 600000);
+    const body = await readJsonBody(request, pathname === '/api/portfolio/versions' ? 12000000 : pathname === '/api/portfolio/templates' ? 8000000 : 600000);
 
     // POST /api/account/password — 修改密码并按需下线其他设备
     if (pathname === '/api/account/password') {
@@ -1659,7 +1659,12 @@ export async function platformExpansionApi(db, request, env, url) {
       }
       const { design } = body;
       const name = safeCleanText(design?.name, 60);
-      if (!name || !Array.isArray(design?.layers) || !design.layers.length || design.layers.length > 200)
+      const valid = design?.studio === 2
+        ? typeof design.base === 'string' && Array.isArray(design.document?.extras) && design.document.extras.length <= 200 &&
+          Array.isArray(design.document.skills) && design.document.skills.length > 0 && design.document.skills.length <= 10 &&
+          design.document.layers && design.document.values
+        : Array.isArray(design?.layers) && design.layers.length && design.layers.length <= 200;
+      if (!name || !valid)
         fail(400, '无效的工坊稿件', 'INVALID_DESIGN');
       const archiveId = body.archiveId == null ? null : parsePositiveInt(body.archiveId, '档案编号');
       if (archiveId && !first(db, 'SELECT id FROM contest_archive_entry WHERE id=? AND author_uid=?', archiveId, user.uid))
@@ -1675,15 +1680,48 @@ export async function platformExpansionApi(db, request, env, url) {
     if (pathname === '/api/portfolio/templates') {
       const name = safeCleanText(body.name, 32);
       const layers = body.layers;
-      if (!name || !Array.isArray(layers) || !layers.length || layers.length > 50 ||
+      const studio = body.studio === 2;
+      if (studio) {
+        // 公开模板只接收排版参数和附加图片，私有文案、字体和替换立绘留在工程中。
+        const invalid = () => fail(400, '工坊模板格式错误', 'INVALID_TEMPLATE');
+        if (!name || !/^[a-z0-9-]{1,80}$/.test(body.base) || !Array.isArray(layers) ||
+            !layers.length || layers.length > 225 || !body.style) invalid();
+        const allowed = new Set(['x','y','opacity','angle','scale','sx','sy','size','font','tone','space','shadow','outline','mask','flip','hidden','lock']);
+        const keys = new Set();
+        for (const item of layers) {
+          if (!item || typeof item.key !== 'string' || !/^(?:extra-[\w-]{1,80}|[\u3400-\u9fff]{1,32})$/.test(item.key) ||
+              keys.has(item.key) || !item.options || typeof item.options !== 'object') invalid();
+          keys.add(item.key);
+          for (const [k,v] of Object.entries(item.options)) {
+            if (!allowed.has(k)) invalid();
+            if (['font','tone','mask'].includes(k) ? typeof v !== 'string' || v.length>80 :
+                ['hidden','lock','flip'].includes(k) ? typeof v !== 'boolean' :
+                !Number.isFinite(v) || Math.abs(v)>10000 || (['scale','sx','sy','size'].includes(k) && v<=0)) invalid();
+          }
+          const e = item.extra;
+          if (item.key.startsWith('extra-')) {
+            if (!e || e.id!==item.key || !Number.isFinite(e.width) || e.width<=0 || e.width>10000 ||
+                (e.height!=null && (!Number.isFinite(e.height) || e.height<=0 || e.height>10000)) ||
+                (e.src && (typeof e.src!=='string' || !/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(e.src)))) invalid();
+            item.extra = {id:item.key,width:e.width,height:e.height,src:e.src||undefined,
+              name:e.src?'图片素材':'文字占位',text:e.src?undefined:'文字占位'};
+          } else if (e) invalid();
+        }
+        const {columns,size,gap,spacing,boxW,boxH,font} = body.style;
+        if (!['单栏','双栏','自动'].includes(columns) || typeof font !== 'string' || font.length>80 ||
+            ![size,gap,spacing].every(Number.isFinite) || size<0 || size>100 || gap<1 || gap>2 || spacing<0 || spacing>20 ||
+            [boxW,boxH].some(n=>n!=null && (!Number.isFinite(n)||n<80||n>4000))) invalid();
+        body.style = {columns,size,gap,spacing,boxW,boxH,font};
+      } else if (!name || !Array.isArray(layers) || !layers.length || layers.length > 50 ||
           layers.some(l => !l || !['name','title','hp','skills','frame','image'].includes(l.kind) ||
             !['x','y','w','h','angle','size'].every(k => Number.isFinite(l[k]) && Math.abs(l[k]) <= 4000) ||
             l.w < 1 || l.h < 1 || l.size < 8 || l.size > 160 ||
             (l.src && (l.kind !== 'image' || !/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(l.src))))) {
         fail(400, '模板格式错误', 'INVALID_TEMPLATE');
       }
-      const layout = JSON.stringify({ layers, theme: body.theme });
-      if (layout.length > 480000) fail(400, '模板过大', 'INVALID_TEMPLATE');
+      const layout = JSON.stringify(studio ? { studio:2, base:body.base,style:body.style,
+        layers:layers.map(({key,options,extra})=>({key,options,extra})) } : { layers, theme: body.theme });
+      if (layout.length > (studio ? 8000000 : 480000)) fail(400, '模板过大', 'INVALID_TEMPLATE');
       if (!first(db,'SELECT id FROM workshop_template WHERE owner=? AND name=?',user.id,name) &&
           first(db,'SELECT count(*) AS n FROM workshop_template WHERE owner=?',user.id).n >= 20)
         fail(400,'最多发布 20 个模板','LIMIT');

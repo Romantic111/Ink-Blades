@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.74",
+  "uiVersion": "1.0.75",
   "nativeVersion": "1.0.5",
-  "sourceHash": "2e247a0e0edbce65",
+  "sourceHash": "7796c64244708b5d",
   "minNativeVersion": "1.0.0",
-  "hash": "ff931969b4f7fe72",
-  "notes": "荣誉殿堂轮次统一合并为第一轮、第二轮（不再分局），并上线数据库迁移 0050 在原格子复活天任（报名 25）",
-  "publishedAt": 1797736631180
+  "hash": "13be82862456d5d1",
+  "notes": "完成新版设计工坊全部五阶段收尾：补齐画布自由变换/旋转拖拽手柄与智能吸附对齐线，接通云端版本、模板生态与社区联动",
+  "publishedAt": 1797737150714
 }

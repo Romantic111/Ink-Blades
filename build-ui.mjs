@@ -139,6 +139,10 @@ function fingerprint(base, files) {
 function sourceHash() {
   const files = ['package.json', 'pnpm-lock.yaml', 'index.html', 'vite.config.mjs', 'tsconfig.json']
     .map(name => path.join(clientDir, name));
+  const preview = path.join(clientDir, 'preview');
+  const catalog = JSON.parse(fs.readFileSync(path.join(preview, 'catalog.json'), 'utf8'));
+  files.push(...['studio.js','studio.template.html','catalog.json'].map(name=>path.join(preview,name)),
+    ...catalog.map(card=>path.join(preview,'packs',path.basename(card.path))));
   return fingerprint(clientDir, [...files, ...walk(path.join(clientDir, 'src')), ...walk(path.join(clientDir, 'public'))]);
 }
 

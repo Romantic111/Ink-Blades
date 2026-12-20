@@ -17,7 +17,7 @@ function reorder(step){
  if(!order[i+step]||layer(selected).lock)return
  change(()=>{order.splice(i+step,0,...order.splice(i,1));doc().order=order})
 }
-let state,selected='立绘',hits=[],drag,timer,lastEdit,db
+let state,selected='立绘',hits=[],drag,timer,lastEdit,db,snapGuides=[]
 const card=()=>cards[state.index],doc=()=>state.docs[state.index],layer=k=>doc().layers[k]??={},source=()=>JSON.stringify(state)
 // 与社区使用相同的风格与明暗偏好，离线文件单独保存。
 for(const [id,key] of [['style','ink-blades-ui-style'],['theme','ink-blades-color-scheme']]){
@@ -33,7 +33,7 @@ for(const [id,key] of [['style','ink-blades-ui-style'],['theme','ink-blades-colo
  if([...control.options].some(o=>o.value===saved))control.value=saved
  }catch{}
  apply()
- control.onchange=()=>{apply();try{localStorage.setItem(key,control.value)}catch{}}
+ control.onchange=()=>{apply();try{localStorage.setItem(key,control.value)}catch{};if(state&&card()?.bg)draw()}
 }
 function seed(c){
  const v=Object.fromEntries(c.fields.map(f=>[f.key,f.value]))
@@ -167,7 +167,7 @@ function layersUI(){
  $('layers').replaceChildren()
  for(const k of keys){
  const l=layer(k),row=el($('layers'),'div',null,'layer')
- button(row,d.extras.find(e=>e.id===k)?.name||k,()=>{selected=k;layersUI()},selected===k?'active':'')
+ button(row,d.extras.find(e=>e.id===k)?.name||k,()=>{selected=k;layersUI();draw()},selected===k?'active':'')
  button(row,l.hidden?'显':'隐',()=>change(()=>l.hidden=!l.hidden))
  button(row,l.lock?'解锁':'锁',()=>change(()=>l.lock=!l.lock))
  }
@@ -306,7 +306,7 @@ function skills(){
  })
  })
 }
-function draw(){
+function draw(guides=true){
  if(!card().bg)return
  const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper'
  hits=[];$('hint').textContent='';$('save').disabled=false
@@ -367,6 +367,110 @@ function draw(){
  }
  const jobs=queue;queue=null
  for(const key of layerKeys().reverse())jobs.get(key)?.()
+ if(guides&&!canvas.classList.contains('large'))drawGuides()
+}
+// 计算当前选中图层的自由变换手柄和辅助线，仅用于画布交互，导出时自动隐藏。
+function canvasPx(){
+ const rect=canvas.getBoundingClientRect()
+ return rect.width?canvas.width/rect.width:1
+}
+function selectedHandles(){
+ if(!selected||selected==='边框'||layer(selected).lock)return null
+ const hit=hits.find(h=>h.k===selected)
+ if(!hit)return null
+ const m=hit.m.inverse(),px=canvasPx()
+ const pt=(x,y)=>new DOMPoint(x,y).matrixTransform(m)
+ const {x,y,w,h}=hit
+ const nw=pt(x,y),ne=pt(x+w,y),se=pt(x+w,y+h),sw=pt(x,y+h)
+ const n=pt(x+w/2,y),e=pt(x+w,y+h/2),s=pt(x+w/2,y+h),wPt=pt(x,y+h/2),c=pt(x+w/2,y+h/2)
+ const dx=n.x-c.x,dy=n.y-c.y,len=Math.hypot(dx,dy)||1,pad=28*px
+ let rot={x:n.x+dx/len*pad,y:n.y+dy/len*pad}
+ if(rot.x<12*px||rot.x>canvas.width-12*px||rot.y<12*px||rot.y>canvas.height-12*px){
+  rot={x:n.x-dx/len*pad,y:n.y-dy/len*pad}
+ }
+ return {px,c,nw,ne,se,sw,n,e,s,w:wPt,rot,list:[
+  {mode:'rot',p:rot,anchor:c},
+  {mode:'nw',p:nw,anchor:se},{mode:'ne',p:ne,anchor:sw},
+  {mode:'se',p:se,anchor:nw},{mode:'sw',p:sw,anchor:ne},
+  {mode:'n',p:n,anchor:s},{mode:'e',p:e,anchor:wPt},
+  {mode:'s',p:s,anchor:n},{mode:'w',p:wPt,anchor:e},
+ ]}
+}
+function hitHandle(p){
+ const box=selectedHandles()
+ if(!box)return null
+ const radius=12*box.px
+ for(const item of box.list){
+  if(Math.hypot(p.x-item.p.x,p.y-item.p.y)<=radius)return {box,item}
+ }
+ return null
+}
+function handleCursor(box,item){
+ if(item.mode==='rot')return 'grab'
+ const deg=((Math.atan2(item.p.y-box.c.y,item.p.x-box.c.x)*180/Math.PI)%180+180)%180
+ if(deg<22.5||deg>=157.5)return 'ew-resize'
+ if(deg<67.5)return 'nwse-resize'
+ if(deg<112.5)return 'ns-resize'
+ return 'nesw-resize'
+}
+function drawGuides(){
+ const px=canvasPx(),accent=getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()||'firebrick'
+ ctx.save()
+ if(snapGuides.length){
+  ctx.lineWidth=1.5*px
+  for(const g of snapGuides){
+   ctx.setLineDash([7*px,5*px])
+   ctx.strokeStyle='white';ctx.lineWidth=3*px
+   ctx.beginPath()
+   if(g.axis==='x'){ctx.moveTo(g.pos,0);ctx.lineTo(g.pos,canvas.height)}
+   else{ctx.moveTo(0,g.pos);ctx.lineTo(canvas.width,g.pos)}
+   ctx.stroke()
+   ctx.strokeStyle=accent;ctx.lineWidth=1.5*px;ctx.stroke()
+  }
+  ctx.setLineDash([])
+ }
+ const box=selectedHandles()
+ if(box){
+  const strokePoly=()=>{
+   ctx.beginPath();ctx.moveTo(box.nw.x,box.nw.y);ctx.lineTo(box.ne.x,box.ne.y)
+   ctx.lineTo(box.se.x,box.se.y);ctx.lineTo(box.sw.x,box.sw.y);ctx.closePath()
+   ctx.moveTo(box.n.x,box.n.y);ctx.lineTo(box.rot.x,box.rot.y)
+  }
+  ctx.lineJoin='round';ctx.lineCap='round'
+  strokePoly();ctx.strokeStyle='white';ctx.lineWidth=3.2*px;ctx.stroke()
+  strokePoly();ctx.strokeStyle=accent;ctx.lineWidth=1.5*px;ctx.stroke()
+  const r=5.2*px
+  for(const item of box.list){
+   const isRot=item.mode==='rot',isEdge=['n','e','s','w'].includes(item.mode)
+   ctx.beginPath()
+   if(isRot||isEdge){
+    ctx.arc(item.p.x,item.p.y,isRot?6.2*px:4.4*px,0,Math.PI*2)
+   }else{
+    ctx.rect(item.p.x-r,item.p.y-r,r*2,r*2)
+   }
+   ctx.fillStyle=isRot?accent:'white';ctx.fill()
+   ctx.strokeStyle=isRot?'white':accent;ctx.lineWidth=1.8*px;ctx.stroke()
+  }
+  if(drag&&drag.mode!=='move'){
+   const l=layer(selected),d=doc(),paper=card().layout==='paper'
+   const label=drag.mode==='rot'?(l.angle||0)+'°':
+    selected==='技能区'&&['n','s','e','w'].includes(drag.mode)?(d.boxW||(paper?1376:1304))+' × '+(d.boxH||(paper?682:568)):
+    ['n','s','e','w'].includes(drag.mode)?(l.sx||100)+'% × '+(l.sy||100)+'%':(l.scale||100)+'%'
+   ctx.font='600 '+Math.round(12*px)+'px sans-serif'
+   const tw=ctx.measureText(label).width,padX=8*px,bh=22*px,bw=tw+padX*2
+   const bx=Math.min(canvas.width-bw-8*px,Math.max(8*px,box.c.x-bw/2))
+   const by=Math.min(canvas.height-bh-8*px,Math.max(8*px,box.c.y-bh/2))
+   ctx.fillStyle='black';ctx.globalAlpha=.76
+   ctx.fillRect(bx,by,bw,bh);ctx.globalAlpha=1
+   ctx.fillStyle='white';ctx.textAlign='center';ctx.textBaseline='middle'
+   ctx.fillText(label,bx+bw/2,by+bh/2)
+  }
+ }
+ ctx.restore()
+}
+async function cleanCanvas(fn){
+ draw(false)
+ try{return await fn()}finally{draw(true)}
 }
 
 function point(e){
@@ -374,32 +478,96 @@ function point(e){
  return new DOMPoint((e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height)
 }
 canvas.onpointerdown=e=>{
- if(canvas.classList.contains('large')){canvas.classList.remove('large');return}
- const p=point(e),target=hits.slice().reverse().find(({k,m,x,y,w,h})=>{
+ if(canvas.classList.contains('large')){canvas.classList.remove('large');draw();return}
+ const p=point(e),handle=hitHandle(p)
+ if(handle){
+  const l=layer(selected),d=doc(),paper=card().layout==='paper'
+  drag={
+   mode:handle.item.mode,id:e.pointerId,p,c:handle.box.c,
+   anchor:handle.item.anchor,h0:handle.item.p,
+   x:l.x||0,y:l.y||0,scale:l.scale||100,sx:l.sx||100,sy:l.sy||100,angle:l.angle||0,
+   boxW:d.boxW||(paper?1376:1304),boxH:d.boxH||(paper?682:568),
+  }
+  canvas.setPointerCapture(e.pointerId)
+  return
+ }
+ const target=hits.slice().reverse().find(({k,m,x,y,w,h})=>{
  const t=p.matrixTransform(m);return k!=='边框'&&!layer(k).lock&&t.x>=x&&t.x<=x+w&&t.y>=y&&t.y<=y+h
  })
  if(!target)return
- selected=target.k;layersUI();const l=layer(selected)
+ selected=target.k;layersUI();draw();const l=layer(selected)
  canvas.title=doc().extras.find(e=>e.id===selected)?.name||selected
- drag={p,x:l.x,y:l.y,id:e.pointerId};canvas.setPointerCapture(e.pointerId)
+ drag={mode:'move',p,x:l.x||0,y:l.y||0,id:e.pointerId};canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointermove=e=>{
- if(!drag||drag.id!==e.pointerId)return
- const p=point(e),l=layer(selected)
- mark(drag);l.x=Math.round(drag.x+p.x-drag.p.x);l.y=Math.round(drag.y+p.y-drag.p.y)
- if($('snap').checked&&!e.altKey)snapLayer(l)
+ const p=point(e)
+ if(!drag){
+  if(canvas.classList.contains('large')){canvas.style.cursor='zoom-out';return}
+  const handle=hitHandle(p)
+  canvas.style.cursor=handle?handleCursor(handle.box,handle.item):''
+  return
+ }
+ if(drag.id!==e.pointerId)return
+ const l=layer(selected),d=doc()
+ mark(drag)
+ if(drag.mode==='move'){
+  l.x=Math.round(drag.x+p.x-drag.p.x);l.y=Math.round(drag.y+p.y-drag.p.y)
+  snapGuides=[]
+  if($('snap').checked&&!e.altKey)snapLayer(l)
+ }else if(drag.mode==='rot'){
+  snapGuides=[]
+  const a0=Math.atan2(drag.p.y-drag.c.y,drag.p.x-drag.c.x)
+  const a1=Math.atan2(p.y-drag.c.y,p.x-drag.c.x)
+  let deg=drag.angle+(a1-a0)*180/Math.PI
+  if(e.shiftKey)deg=Math.round(deg/15)*15
+  deg=((deg+180)%360+360)%360-180
+  l.angle=Math.round(deg)
+ }else{
+  snapGuides=[]
+  const anchor=e.altKey?drag.c:drag.anchor
+  const dx=drag.h0.x-anchor.x,dy=drag.h0.y-anchor.y,den=dx*dx+dy*dy||1
+  const ratio=Math.max(.05,((p.x-anchor.x)*dx+(p.y-anchor.y)*dy)/den)
+  const pin=k=>{
+   l.x=Math.round(drag.x+(anchor.x+(drag.c.x-anchor.x)*k-drag.c.x))
+   l.y=Math.round(drag.y+(anchor.y+(drag.c.y-anchor.y)*k-drag.c.y))
+  }
+  if(['nw','ne','se','sw'].includes(drag.mode)){
+   const next=Math.max(5,Math.min(600,Math.round(drag.scale*ratio)))
+   l.scale=next;pin(next/drag.scale)
+  }else if(selected==='技能区'&&['e','w'].includes(drag.mode)){
+   const next=Math.max(200,Math.min(card().w,Math.round(drag.boxW*ratio)))
+   const k=next/drag.boxW
+   d.boxW=next
+   l.x=Math.round(drag.x+(anchor.x+(drag.c.x-anchor.x)*k-drag.c.x)-(next-drag.boxW)/2)
+   l.y=Math.round(drag.y+(anchor.y+(drag.c.y-anchor.y)*k-drag.c.y))
+  }else if(selected==='技能区'&&['n','s'].includes(drag.mode)){
+   const next=Math.max(80,Math.min(card().h,Math.round(drag.boxH*ratio)))
+   const k=next/drag.boxH
+   d.boxH=next
+   l.x=Math.round(drag.x+(anchor.x+(drag.c.x-anchor.x)*k-drag.c.x))
+   l.y=Math.round(drag.y+(anchor.y+(drag.c.y-anchor.y)*k-drag.c.y)-(next-drag.boxH)/2)
+  }else if(['e','w'].includes(drag.mode)){
+   const next=Math.max(5,Math.min(600,Math.round(drag.sx*ratio)))
+   l.sx=next;pin(next/drag.sx)
+  }else{
+   const next=Math.max(5,Math.min(600,Math.round(drag.sy*ratio)))
+   l.sy=next;pin(next/drag.sy)
+  }
+ }
  update()
 }
-canvas.onlostpointercapture=()=>{drag=null;props()}
+function endDrag(){if(!drag)return;drag=null;snapGuides=[];canvas.style.cursor='';props();draw()}
+canvas.onpointerup=endDrag
+canvas.onlostpointercapture=endDrag
 canvas.onwheel=e=>{
  const l=layer(selected)
  if(l.lock||canvas.classList.contains('large'))return
- e.preventDefault();mark(l);l.scale=Math.max(5,Math.min(600,l.scale-Math.sign(e.deltaY)*3));props();update()
+ e.preventDefault();mark(l);l.scale=Math.max(5,Math.min(600,(l.scale??100)-Math.sign(e.deltaY)*3));props();update()
 }
-$('zoom').onclick=()=>canvas.classList.add('large')
+$('zoom').onclick=()=>{canvas.classList.add('large');draw()}
 document.onkeydown=e=>{
  if(!card().bg)return
- if(e.key==='Escape')canvas.classList.remove('large')
+ if(e.key==='Escape'&&canvas.classList.contains('large')){canvas.classList.remove('large');draw()}
  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]'))return
  if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)){e.preventDefault();$(e.shiftKey||e.key==='y'?'redo':'undo').click()}
  const l=layer(selected)
@@ -452,9 +620,12 @@ $('download').onclick=()=>{
  out.width=w+2*b;out.height=h+2*b;a.fillStyle='white';a.fillRect(0,0,out.width,out.height)
  a.imageSmoothingQuality='high'
  const dirs=b&&$('edge').selectedIndex?[-1,0,1]:[0]
- for(const i of dirs)for(const j of dirs){
- a.save();a.translate(b+(i===1?2*w:0),b+(j===1?2*h:0));a.scale(i?-1:1,j?-1:1);a.drawImage(canvas,0,0,w,h);a.restore()
- }
+ draw(false)
+ try{
+  for(const i of dirs)for(const j of dirs){
+  a.save();a.translate(b+(i===1?2*w:0),b+(j===1?2*h:0));a.scale(i?-1:1,j?-1:1);a.drawImage(canvas,0,0,w,h);a.restore()
+  }
+ }finally{draw(true)}
  a.font='bold '+w*.022+'px sans-serif';a.fillStyle='white';a.shadowColor='black';a.shadowBlur=7;a.textAlign='right';a.fillText($('water').value,b+w*.95,b+h*.97,w*.9)
  const type=$('format').value.toLowerCase()
  out.toBlob(blob=>{if(blob)download(blob,(doc().values.武将名称||'武将')+'-'+names[state.index]+'.'+blob.type.split('/')[1]);$('export').close()},'image/'+type,.96)
@@ -616,9 +787,9 @@ function snapLayer(l){
   const length=i?canvas.height:canvas.width
   const delta=l[k]+(i?target.y+target.h/2:target.x+target.w/2)-mine[i][1]
   const refs=[0,length/2,length,...others.flatMap(a=>a[i])]
-  let best=radius
-  for(const p of mine[i])for(const r of refs)if(Math.abs(r-p-delta)<Math.abs(best))best=r-p-delta
-  if(best!==radius)l[k]=Math.round(l[k]+best)
+  let best=radius,matched=null
+  for(const p of mine[i])for(const r of refs)if(Math.abs(r-p-delta)<Math.abs(best)){best=r-p-delta;matched=r}
+  if(matched!==null){l[k]=Math.round(l[k]+best);snapGuides.push({axis:k,pos:matched})}
  })
 }
 const box=$('workbench'),body=$('toolBody')
@@ -755,7 +926,7 @@ async function compare(){
     if(i!==original.index)transfer(from,copy.docs[i])
     const out=document.createElement('canvas');out.width=450;out.height=630
     try{
-     state=copy;canvas.width=card().w;canvas.height=card().h;draw()
+     state=copy;canvas.width=card().w;canvas.height=card().h;draw(false)
      out.getContext('2d').drawImage(canvas,0,0,450,630)
     }finally{state=original;render()}
     cell.replaceChildren()
@@ -773,11 +944,15 @@ async function compare(){
 function project(){
  return {studio:2,name:String(doc().values.武将名称||'未命名'),base:card().id,document:structuredClone(doc()),fontFiles:state.fontFiles||{}}
 }
+function normalizeHp(raw){
+ return String(raw??'4').match(/[1-9]/)?.[0]||'4'
+}
 async function recover(value){
  if(value.studio!==2){
   if(!Array.isArray(value.layers)||typeof value.skills!=='string')throw Error('版本格式不兼容')
-  const legacy=readManuscript(value.skills.startsWith('【')?value.skills:'【】'+value.skills)
-  fill({武将名称:value.name,武将称号:value.title,体力数字:value.hp,势力:value.faction},legacy.skills.length?legacy.skills:[{name:'',body:value.skills}])
+  const trimmed=value.skills.trim()
+  const skills=trimmed.startsWith('【')?readManuscript(trimmed).skills:[{name:'',body:value.skills}]
+  fill({武将名称:value.name,武将称号:value.title,体力数字:normalizeHp(value.hp),势力:value.faction},skills.length?skills:[{name:'',body:value.skills}])
   $('hint').textContent='已从旧版工程恢复武将文字，旧版坐标与当前模板不通用。'
   return
  }
@@ -925,7 +1100,7 @@ async function share(target,columnId){
  if(target==='portfolio'&&!['魏','蜀','吴','群','神','晋'].includes(data.faction))throw Error('个人作品集支持魏、蜀、吴、群、神、晋，请调整势力')
  if(target==='portfolio'&&(data.skills.length>1800||data.generalName.length>24||data.title.length>40))throw Error('作品集限制武将名 24 字、称号 40 字、技能 1800 字')
  if(!confirm(target==='portfolio'?'将当前卡面和文字新增至作品集？':'确认向广场公开当前卡面和技能'+(columnId?'并收录到所选专栏':'')+'？'))return
- const blob=await new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('卡图生成失败'))))
+ const blob=await cleanCanvas(()=>new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('卡图生成失败')))))
  await api().share(target,data,blob,columnId)
  feedback(target==='portfolio'?'已新增到作品集':'已发布到广场'+(columnId?'和专栏':''))
 }
@@ -950,7 +1125,7 @@ async function community(){
    const bar=line(works)
    task(bar,'载入 '+c.generalName,()=>{
     const parsed=c.skills.trim().startsWith('【')?readManuscript(c.skills).skills:[{name:'',body:c.skills}]
-    fill({武将名称:c.generalName,武将称号:c.title,势力:c.faction,体力数字:c.hp},parsed)
+    fill({武将名称:c.generalName,武将称号:c.title,势力:c.faction,体力数字:normalizeHp(c.hp)},parsed)
    })
    if(c.imageUrl)task(bar,'添加原卡图',async()=>{
     const src=await api().cardImage(c.id)
@@ -967,7 +1142,7 @@ async function community(){
     const bar=line(archive)
     task(bar,'载入 '+w.workTitle,()=>{
      if(w.skills.length>10)throw Error('此稿超过 10 条技能')
-     fill({武将名称:w.workTitle,武将称号:w.title||w.awardTitle,势力:w.faction,体力数字:w.hp||'4'},w.skills.length?w.skills.map(s=>({name:s.name,body:s.desc})):[{name:'',body:w.summary}])
+     fill({武将名称:w.workTitle,武将称号:w.title||w.awardTitle,势力:w.faction,体力数字:normalizeHp(w.hp)},w.skills.length?w.skills.map(s=>({name:s.name,body:s.desc})):[{name:'',body:w.summary}])
      doc().origin=[season.name,w.rankLabel,w.workTitle,w.authorName].join(' · ')
     })
     task(bar,'私密关联当前稿',()=>cloudSave(w))

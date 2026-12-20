@@ -352,6 +352,15 @@ export async function processReports(db){
   if(!h||!run(db,'INSERT OR IGNORE INTO report_attempt VALUES(?)',h.round).changes)return;
   await toolbox(db,{role:'admin',nickname:'系统'},{op:'report',round:h.round});
 }
+// 将数字轮次转为中文轮次（如 1 -> 第一轮，12 -> 第十二轮），不再按局拆分
+function formatChineseRoundLabel(n){
+  const digits=['零','一','二','三','四','五','六','七','八','九'];
+  const num=Math.max(1,Math.trunc(Number(n)||1));
+  if(num<10)return `第${digits[num]}轮`;
+  if(num<20)return `第十${num%10?digits[num%10]:''}轮`;
+  if(num<100)return `第${digits[Math.floor(num/10)]}十${num%10?digits[num%10]:''}轮`;
+  return `第${num}轮`;
+}
 // 只接受来源编号，作者与成绩均由服务器从已公开的赛事记录读取。
 function archiveDesigns(db,user,b){
   check(user.role==='admin','仅版主可导入',403);
@@ -366,13 +375,14 @@ function archiveDesigns(db,user,b){
       ROUND(AVG(g.points),2) score FROM custom_entry c JOIN custom_event e ON e.id=c.event
       JOIN platform_user u ON u.id=c.author JOIN custom_grade g ON g.entry=c.id
       WHERE e.published=1 AND c.id=? GROUP BY c.id`,Number(key.slice(7)))
-      :one(db,`SELECT '第'||g.match_id||'局 · 第'||((a.round-1)%30+1)||'轮' label,
+      :one(db,`SELECT ((a.round-1)%30+1) roundNo,
       COALESCE(r.nickname,u.nickname,p.name) author,u.uid,a.general_name name,a.title,a.hp,a.skill,
       ROUND(SUM(s.base),2) score FROM assignment a JOIN game_round g ON g.id=a.round
       JOIN account p ON p.token=a.player LEFT JOIN registration r ON r.token=a.player
       LEFT JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=a.player JOIN score s ON s.code=a.code
       WHERE a.code=? AND a.confirmed=1 AND g.phase IN ('settled','finished') AND TRIM(a.skill)<>'' GROUP BY a.code`,key);
     if(!item)continue;
+    if(!key.startsWith('custom:'))item.label=formatChineseRoundLabel(item.roundNo);
     const design=key.startsWith('custom:')?JSON.parse(one(db,'SELECT design FROM entry_design WHERE entry=?',Number(key.slice(7)))?.design||'null'):null;
     if(design){
       item.name=design.name||design.skills[0].split(/[：:\n]/)[0].slice(0,60);

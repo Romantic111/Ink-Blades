@@ -70,10 +70,58 @@ function toggleArchiveRowExpand(id: number): void {
   expandedArchiveIds.value = next;
 }
 
+const ZH_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const ZH_DIGIT_MAP: Record<string, number> = {
+  零: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+};
+
+function toChineseRound(num: number): string {
+  const n = Math.max(1, Math.trunc(num));
+  if (n < 10) return `第${ZH_DIGITS[n]}轮`;
+  if (n < 20) return `第十${n % 10 ? ZH_DIGITS[n % 10] : ''}轮`;
+  if (n < 100) return `第${ZH_DIGITS[Math.floor(n / 10)]}十${n % 10 ? ZH_DIGITS[n % 10] : ''}轮`;
+  return `第${n}轮`;
+}
+
+function parseChineseInt(raw: string): number | null {
+  if (/^\d+$/.test(raw)) return Number(raw);
+  if (raw === '十') return 10;
+  const tenIdx = raw.indexOf('十');
+  if (tenIdx >= 0) {
+    const left = raw.slice(0, tenIdx);
+    const right = raw.slice(tenIdx + 1);
+    const tens = left ? (ZH_DIGIT_MAP[left] ?? NaN) : 1;
+    const ones = right ? (ZH_DIGIT_MAP[right] ?? NaN) : 0;
+    const val = tens * 10 + ones;
+    return Number.isFinite(val) && val > 0 ? val : null;
+  }
+  const single = ZH_DIGIT_MAP[raw];
+  return single ? single : null;
+}
+
+/** 将「第X局 · 第Y轮 / 第Y轮」统一归并为「第一轮、第二轮…」，保留非数字轮次（如多赛道/高洋） */
+function normalizeRoundLabel(raw?: string | null): string {
+  const cleaned = (raw || '').trim();
+  if (!cleaned) return '';
+  const match = cleaned.match(/^(?:第\s*[0-9一二三四五六七八九十]+\s*局\s*[·・.\-—\s]*)?第\s*([0-9一二三四五六七八九十]+)\s*轮$/);
+  if (match) {
+    const num = parseChineseInt(match[1]);
+    if (num) return toChineseRound(num);
+  }
+  return cleaned;
+}
+
+function roundOrderKey(label: string): number {
+  const match = label.match(/^第([0-9一二三四五六七八九十]+)轮$/);
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  return parseChineseInt(match[1]) ?? Number.MAX_SAFE_INTEGER;
+}
+
 function buildEntryMetaPills(entry: ContestArchiveEntry): StackedMetaItem[] {
   const pills: StackedMetaItem[] = [];
-  if (entry.awardTitle) {
-    pills.push({ id: `round-${entry.id}`, label: entry.awardTitle, tone: 'brass' });
+  const roundLabel = normalizeRoundLabel(entry.awardTitle);
+  if (roundLabel) {
+    pills.push({ id: `round-${entry.id}`, label: roundLabel, tone: 'brass' });
   }
   if (entry.title) {
     pills.push({ id: `title-${entry.id}`, label: `称号：${entry.title}` });
@@ -120,20 +168,28 @@ const editEntrySkills = ref<ContestArchiveSkill[]>([{ name: '', desc: '' }]);
 
 const activeSeason = computed(() => seasons.value.find((s) => s.id === selectedId.value) ?? seasons.value[0] ?? null);
 
-// 统计当前届次内出现的所有比赛轮次及其作品数量
+// 统计当前届次内出现的所有比赛轮次及其作品数量（统一归并「第X局 · 第Y轮」为「第一轮、第二轮…」并按轮次排序）
 const roundOptions = computed(() => {
   const counts = new Map<string, number>();
   for (const e of entries.value) {
-    const label = (e.awardTitle || '').trim();
+    const label = normalizeRoundLabel(e.awardTitle);
     if (!label) continue;
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
-  return Array.from(counts.entries()).map(([label, count]) => ({ label, count }));
+  return Array.from(counts.entries())
+    .map(([label, count], idx) => ({ label, count, idx }))
+    .sort((a, b) => {
+      const ka = roundOrderKey(a.label);
+      const kb = roundOrderKey(b.label);
+      if (ka !== kb) return ka - kb;
+      return a.idx - b.idx;
+    })
+    .map(({ label, count }) => ({ label, count }));
 });
 
 const filteredEntries = computed(() => {
   if (selectedRound.value === '全部') return entries.value;
-  return entries.value.filter((e) => (e.awardTitle || '').trim() === selectedRound.value);
+  return entries.value.filter((e) => normalizeRoundLabel(e.awardTitle) === selectedRound.value);
 });
 
 function statusLabel(status: ContestSeason['status']): string {
@@ -178,9 +234,9 @@ async function loadArchives(id: number): Promise<void> {
     entries.value = res.entries;
     const targetRound = pendingRoundAfterSwitch.value;
     pendingRoundAfterSwitch.value = null;
-    if (targetRound && res.entries.some((e) => (e.awardTitle || '').trim() === targetRound)) {
+    if (targetRound && res.entries.some((e) => normalizeRoundLabel(e.awardTitle) === targetRound)) {
       selectedRound.value = targetRound;
-    } else if (selectedRound.value !== '全部' && !res.entries.some((e) => (e.awardTitle || '').trim() === selectedRound.value)) {
+    } else if (selectedRound.value !== '全部' && !res.entries.some((e) => normalizeRoundLabel(e.awardTitle) === selectedRound.value)) {
       selectedRound.value = '全部';
     }
   } catch (err) {
@@ -212,9 +268,9 @@ function switchView(mode: 'archive' | 'leaderboard'): void {
 
 function jumpToWork(work: DesignerLeaderboardItem['works'][number]): void {
   viewMode.value = 'archive';
-  const targetRound = work.round.trim();
+  const targetRound = normalizeRoundLabel(work.round);
   if (selectedId.value === work.seasonId) {
-    selectedRound.value = targetRound && entries.value.some((e) => (e.awardTitle || '').trim() === targetRound)
+    selectedRound.value = targetRound && entries.value.some((e) => normalizeRoundLabel(e.awardTitle) === targetRound)
       ? targetRound
       : '全部';
     return;
@@ -633,11 +689,11 @@ onMounted(() => {
               :key="work.id"
               type="button"
               class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2 py-0.5 text-[11px] text-ink-2 transition-colors hover:border-accent hover:text-accent"
-              :title="`${work.seasonName}${work.round ? ` · ${work.round}` : ''}（点击查看对应武将）`"
+              :title="`${work.seasonName}${work.round ? ` · ${normalizeRoundLabel(work.round)}` : ''}（点击查看对应武将）`"
               @click="jumpToWork(work)"
             >
               <span class="font-medium text-ink-1">{{ work.workTitle }}</span>
-              <span v-if="work.round" class="text-ink-3">· {{ work.round }}</span>
+              <span v-if="work.round" class="text-ink-3">· {{ normalizeRoundLabel(work.round) }}</span>
               <span v-if="work.score" class="text-accent">({{ work.score }})</span>
             </button>
           </div>

@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.72",
+  "uiVersion": "1.0.74",
   "nativeVersion": "1.0.5",
-  "sourceHash": "9ba2857e32372297",
+  "sourceHash": "2e247a0e0edbce65",
   "minNativeVersion": "1.0.0",
-  "hash": "59775ea30efd82b2",
-  "notes": "设计工坊切换为原版 HTML 制图器，支持分层模板与工程文件",
-  "publishedAt": 1797735482954
+  "hash": "ff931969b4f7fe72",
+  "notes": "荣誉殿堂轮次统一合并为第一轮、第二轮（不再分局），并上线数据库迁移 0050 在原格子复活天任（报名 25）",
+  "publishedAt": 1797736631180
 }

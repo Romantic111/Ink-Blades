@@ -5,7 +5,9 @@ import { compressImageToJpeg } from '@/utils/imageCompress';
 import { platformApi as api } from '@/api/client';
 import { fetchAuthorizedMedia } from '@/adapters/media';
 import { layerSchema } from './model';
-import { apiRequest } from '@/adapters/http';
+import { apiRequest, getApiBaseUrl } from '@/adapters/http';
+import silverCover from './白银之城.jpg';
+import noticeCover from './告示牌.jpg';
 import { useAuthStore } from '@/stores/auth';
 import type { PortfolioCard, ContestArchiveEntry } from '@/api/schemas';
 import {
@@ -49,6 +51,21 @@ const path = '/api/portfolio/templates';
 const tab=ref('模板')
 const previewOnly=ref(false)
 const library=ref<File[]>([])
+const communityPacks = [
+  { name: '白银之城', slug: 'silver-city', cover: silverCover },
+  { name: '告示牌', slug: 'notice-board', cover: noticeCover },
+]
+function installedPack(name: string) {
+  return library.value.find(file => file.name === name + '.ibpack')
+}
+async function openCommunityPack(pack: typeof communityPacks[number]) {
+  const file = installedPack(pack.name)
+  if (file) return readPack(file)
+  info.value = '正在下载' + pack.name + '…'
+  const response = await fetch(getApiBaseUrl() + '/client-hot/community-packs/' + pack.slug + '.ibpack')
+  if (!response.ok) throw Error('模板下载失败，请稍后重试')
+  await readPack(new File([await response.blob()], pack.name + '.ibpack'), true)
+}
 const packSchema=layoutSchema.extend({name:z.string().trim().min(1).max(40),source:z.string().trim().min(1).max(40)})
 const packLayer=(l:Layer)=>l.kind==='image'&&l.label?.startsWith('模板底图 · ')
 const currentPack=computed(()=>d.value.layers.find(packLayer)?.label?.slice(7))
@@ -653,7 +670,14 @@ const fields = {
           <h3>内置模板</h3>
           <div class="strip"><button v-for="(src,i) in previews" :key="i" :aria-pressed="!currentPack&&i===d.theme" @click="setPreset(i)"><img :src="src" alt="" />{{themes[i]}}</button></div>
           <h3>社区模板</h3>
-          <small v-if="!items.length">暂时没有公开模板</small>
+          <div class="strip">
+            <button v-for="pack in communityPacks" :key="pack.slug" :disabled="busy"
+              :aria-pressed="!!currentPack?.startsWith(pack.name + ' · ')" @click="run(()=>openCommunityPack(pack))">
+              <img :src="pack.cover" alt="" />{{pack.name}}
+              <small>来源：绯瞳</small>
+              <span>{{installedPack(pack.name) ? '使用模板' : '下载并使用'}}</span>
+            </button>
+          </div>
           <button class="pack" v-for="t in items" :key="t.id" @click="run(()=>apply(t.id))">{{t.name}} · v{{t.revision}}</button>
           <button class="primary next" @click="tab='文字'">编辑武将资料 →</button>
         </div>
@@ -709,7 +733,7 @@ const fields = {
             accept=".ttf,.otf,.woff,.woff2"
             @change="upload($event, true)"
         /></label>
-        <small>图片支持 PNG、JPEG、WebP。使用绯瞳模板时，导入图片会替换模板立绘。</small></div><div v-show="tab==='版本'"><details open>
+        <small>图片支持 PNG、JPEG、WebP。</small></div><div v-show="tab==='版本'"><details open>
           <summary>本机版本 · {{ history.length }}</summary>
           <div v-for="v in history" :key="v.time">
             <button @click="run(() => restore(v.design))">
@@ -1032,6 +1056,7 @@ textarea{resize:vertical;line-height:1.8}
 .upload{width:100%;margin:6px 0;display:flex;justify-content:center;border:1px dashed var(--accent);color:var(--accent);background:var(--accent-soft);padding:15px}
 .upload input[type=file]{display:none}
 .strip button{flex:1;padding:5px;font-size:12px}
+.strip button small{display:block;margin:3px 0}
 .strip img{width:100%;border-radius:4px;margin-bottom:5px}
 .next{margin-top:20px}
 .stack{max-height:26dvh;overflow:auto;scrollbar-width:thin;display:grid;gap:4px;margin-bottom:8px}

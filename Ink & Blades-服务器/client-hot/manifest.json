@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.70",
+  "uiVersion": "1.0.71",
   "nativeVersion": "1.0.5",
-  "sourceHash": "bd2620df2c096bc9",
+  "sourceHash": "39779f7f50a052aa",
   "minNativeVersion": "1.0.0",
-  "hash": "5902e002460b4a10",
-  "notes": "设计工坊移至桌面侧栏及手机快捷菜单",
-  "publishedAt": 1797733842871
+  "hash": "db4ef8a09144c739",
+  "notes": "社区模板新增绯瞳的白银之城和告示牌，精简图片格式提示",
+  "publishedAt": 1797735151638
 }

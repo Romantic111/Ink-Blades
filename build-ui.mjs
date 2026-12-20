@@ -170,6 +170,12 @@ function syncHotBundle() {
 
   fs.rmSync(hotOutDir, { recursive: true, force: true });
   fs.cpSync(distDir, hotOutDir, { recursive: true });
+  // 社区模板仅在服务器分发，不打入原生安装包。
+  const packs = path.join(hotOutDir, 'community-packs');
+  fs.mkdirSync(packs, { recursive: true });
+  for (const [name, slug] of [['白银之城', 'silver-city'], ['告示牌', 'notice-board']]) {
+    fs.copyFileSync(path.join(clientDir, 'preview', 'packs', name + '.ibpack'), path.join(packs, slug + '.ibpack'));
+  }
 
   const hash = fingerprint(hotOutDir, walk(hotOutDir));
   const manifest = {

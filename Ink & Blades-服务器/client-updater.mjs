@@ -159,6 +159,7 @@ export async function clientUpdaterApi(request, url) {
     function collect(dir, prefix) {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = prefix + entry.name;
+        if (path === 'community-packs') continue;
         if (entry.isDirectory()) collect(join(dir, entry.name), path + '/');
         else if (entry.isFile() && path !== 'manifest.json') {
           const bytes = readFileSync(join(dir, entry.name));

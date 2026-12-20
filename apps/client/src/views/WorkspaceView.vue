@@ -157,21 +157,8 @@ const filteredGroupMembers = computed(() => {
 
 const Studio = defineAsyncComponent(() => import('@/workshop/Studio.vue'));
 const studioOpen = ref(false);
-const studioCards = ref<Awaited<ReturnType<typeof platformApi.getPortfolio>>['cards']>([]);
-async function openStudio() {
-  if (!auth.user || studioOpen.value) return;
-  const uid = auth.user.uid;
-  studioCards.value = [];
-  studioOpen.value = true;
-  try {
-    const portfolio = await platformApi.getPortfolio(uid);
-    if (auth.user?.uid === uid) studioCards.value = portfolio.cards;
-  } catch (error) {
-    console.warn('作品集暂时无法加载，仍可继续制图', error);
-  }
-}
-function portfolioSaved() {
-  window.dispatchEvent(new Event('ib:portfolio-saved'));
+function openStudio() {
+  if (auth.user) studioOpen.value = true;
 }
 const desktopNavItems = computed<DesktopNavItem[]>(() => [
   { key: 'messages', label: '消息', count: store.totalMessageUnread },
@@ -1410,7 +1397,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 移动端玻璃底栏 + 展开六宫格菜单（< 768px 展示，进入聊天详情时收起） -->
-    <Studio v-if="studioOpen && auth.user" :cards="studioCards" @saved="portfolioSaved" @close="studioOpen = false" />
+    <Studio v-if="studioOpen && auth.user" :key="auth.user.uid" :uid="auth.user.uid" @close="studioOpen = false" />
     <GlassTabMenuNav
       @open-studio="openStudio"
       v-show="!(activeTab === 'messages' && mobileDetailOpen)"

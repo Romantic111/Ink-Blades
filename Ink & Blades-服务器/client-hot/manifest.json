@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.71",
+  "uiVersion": "1.0.72",
   "nativeVersion": "1.0.5",
-  "sourceHash": "39779f7f50a052aa",
+  "sourceHash": "9ba2857e32372297",
   "minNativeVersion": "1.0.0",
-  "hash": "db4ef8a09144c739",
-  "notes": "社区模板新增绯瞳的白银之城和告示牌，精简图片格式提示",
-  "publishedAt": 1797735151638
+  "hash": "59775ea30efd82b2",
+  "notes": "设计工坊切换为原版 HTML 制图器，支持分层模板与工程文件",
+  "publishedAt": 1797735482954
 }

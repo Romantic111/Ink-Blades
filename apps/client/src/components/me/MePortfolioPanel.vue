@@ -2,7 +2,7 @@
 /**
  * 个人作品集 & 赛事荣誉勋章墙组件（支持自用编辑与访客只读查看）
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Award, BookOpen, ImagePlus, Plus, Sparkles, Trash2, Trophy, X } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { PortfolioCard, PortfolioResponse } from '@/api/schemas';
@@ -173,9 +173,7 @@ watch(
   }
 );
 
-onUnmounted(() => window.removeEventListener('ib:portfolio-saved', loadPortfolio));
 onMounted(() => {
-  window.addEventListener('ib:portfolio-saved', loadPortfolio);
   void loadPortfolio();
 });
 </script>

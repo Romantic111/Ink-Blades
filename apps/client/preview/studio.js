@@ -1,3 +1,6 @@
+const embedded=document.getElementById("ib-config")
+if(embedded)window.cards=JSON.parse(embedded.textContent)
+const scope=embedded ? ":"+embedded.dataset.uid : ""
 const $=id=>document.getElementById(id),canvas=$('card'),ctx=canvas.getContext('2d'),names=cards.map(c=>c.name)
 const fonts=['宋体','微软雅黑','楷体','黑体','仿宋','Georgia'],tones=['原色','深蓝','朱红','墨黑','金色','白色'],inks=['','midnightblue','firebrick','black','darkgoldenrod','ivory']
 const assets=new Map(),past=[],future=[]
@@ -399,7 +402,7 @@ const localMode=location.protocol==='file:',installed=new Set(),catalogEntries=c
 const cacheName='ib-studio-packs-v1'
 let installedOnly=false,busy=false,cache
 const mb=n=>(n/1048576).toFixed(2)+' MB'
-function packURL(c){return new URL(c.path+'?v='+c.revision,location.href).href}
+function packURL(c){return new URL(c.path+'?v='+c.revision,embedded?.dataset.base||location.href).href}
 function rememberLocal(){
  try{localStorage.setItem('ib-local-packs',JSON.stringify([...installed]))}catch{}
 }
@@ -413,7 +416,7 @@ async function initPacks(){
  const urls=new Map(cards.map(c=>[packURL(c),c.id]))
  for(const req of await cache.keys()){
  if(urls.has(req.url))installed.add(urls.get(req.url))
- else if(req.url.startsWith(new URL('packs/',location.href).href))await cache.delete(req)
+ else if(req.url.startsWith(new URL(embedded?'community-packs/':'packs/',embedded?.dataset.base||location.href).href))await cache.delete(req)
  }
  }
  }catch{notice('无法保存安装记录')}
@@ -481,7 +484,7 @@ async function removePack(i){
 $('install').onclick=()=>activate(state.index)
 $('installed').onclick=()=>{installedOnly=!installedOnly;$('installed').classList.toggle('active',installedOnly);listCards()}
 
-const prefsKey='ib-studio-library'
+const prefsKey='ib-studio-library'+scope
 let prefs={stars:[],recent:[],order:0},onlyStars=false
 try{Object.assign(prefs,JSON.parse(localStorage.getItem(prefsKey)))}catch{}
 function remember(){try{localStorage.setItem(prefsKey,JSON.stringify(prefs))}catch{}}
@@ -547,7 +550,7 @@ async function start(){
  })
  let saved
  try{
- const req=indexedDB.open('ib-card-studio',1)
+ const req=indexedDB.open('ib-card-studio'+scope,1)
  req.onupgradeneeded=()=>req.result.createObjectStore('draft')
  db=await request(req)
  saved=await request(db.transaction('draft').objectStore('draft').get('v2'))
@@ -557,5 +560,12 @@ async function start(){
  catch{render();notice('草稿无法加载')}
  }else render()
  window.addEventListener('pagehide',()=>{if(db&&timer)saveDraft()})
+}
+if(embedded){
+ button(document.querySelector('header'),'关闭',()=>{
+   if(db&&timer)saveDraft()
+   window.frameElement?.dispatchEvent(new Event('studio-close'))
+ })
+
 }
 start().catch(e=>{notice('载入失败');console.error(e)})

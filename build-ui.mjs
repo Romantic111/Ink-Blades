@@ -173,8 +173,8 @@ function syncHotBundle() {
   // 社区模板仅在服务器分发，不打入原生安装包。
   const packs = path.join(hotOutDir, 'community-packs');
   fs.mkdirSync(packs, { recursive: true });
-  for (const [name, slug] of [['白银之城', 'silver-city'], ['告示牌', 'notice-board']]) {
-    fs.copyFileSync(path.join(clientDir, 'preview', 'packs', name + '.ibpack'), path.join(packs, slug + '.ibpack'));
+  for (const { path: file } of JSON.parse(fs.readFileSync(path.join(clientDir, 'preview', 'catalog.json'), 'utf8'))) {
+    fs.copyFileSync(path.join(clientDir, 'preview', 'packs', path.basename(file)), path.join(packs, path.basename(file)));
   }
 
   const hash = fingerprint(hotOutDir, walk(hotOutDir));

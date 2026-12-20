@@ -10,6 +10,7 @@ ag.initializeCanvas(createCanvas,(width,height)=>new ImageData(width,height))
 function extract(file){
  const p=ag.readPsd(fs.readFileSync(file),{useImageData:true,skipCompositeImageData:false,skipThumbnail:true})
  const {width:w,height:h}=p, base=createCanvas(w,h),ctx=base.getContext('2d'),fields=[],data={w,h,fields}
+ const nativeText=[]
  const band=createCanvas(w,h).getContext("2d")
  let overlay,mask
  function url(canvas,type='png'){return canvas.toDataURL('image/'+type,.96)}
@@ -34,6 +35,8 @@ function extract(file){
  continue
  }
  if(l.text&&l.name!=='引号'){
+
+ if(['报头','特刊','刊号','刊年','报头英文','版次','图号','图注副题'].includes(l.name))nativeText.push({c,x,y})
  fields.push({key:section+l.name,x,y,width,height,value:l.text.text,img:url(c)})
  continue
  }
@@ -59,6 +62,14 @@ function extract(file){
  strip.getContext('2d').drawImage(band.canvas,-box[0],-box[1])
  data.band=url(strip)
  data.bg=url(base,'jpeg')
+ const [ax,ay,aw,ah]=data.frame
+ const artCanvas=createCanvas(aw,ah)
+ artCanvas.getContext('2d').drawImage(base,-ax,-ay)
+ data.nativeArt=url(artCanvas,'webp')
+ ctx.clearRect(ax,ay,aw,ah)
+ if(data.orb)ctx.drawImage(overlay.canvas,ax,ay,aw,ah,ax,ay,aw,ah)
+ for(const entry of nativeText)ctx.drawImage(entry.c,entry.x,entry.y)
+ data.nativeFrame=url(base,'webp')
  const [x,y,b,d]=data.frame,c=createCanvas(b,d)
  c.getContext('2d').drawImage(overlay.canvas,-x,-y)
  data.overlay=url(c,'webp')
@@ -71,8 +82,22 @@ function extract(file){
 // 目录只带缩略图与字段默认值。模板包独立发布，浏览器按需读取。
 fs.mkdirSync('packs',{recursive:true})
 const templates=process.argv.slice(2).map((file,i)=>{
- const {thumb,w,h,...pack}=extract(file)
+ const {thumb,w,h,nativeFrame,nativeArt,...pack}=extract(file)
  const {id}=catalog[i]
+ // 正式工坊使用原生图层，模板包只保存图片和布局，不包含可执行脚本。
+ const silver=catalog[i].layout==='silver'
+ const make=(kind,x,y,w,h,size=32)=>({kind,x,y,w,h,size,auto:true,angle:0})
+ const layers=[
+  {...make('image',...pack.frame.map(n=>Math.round(n*750/w))),label:'模板立绘',src:nativeArt},
+  {...make('image',0,0,750,1050),label:'模板底图 · '+catalog[i].name+' · 来源：'+catalog[i].source,src:nativeFrame},
+  silver?make('title',70,490,122,24,18):make('title',506,204,132,26,19),
+  silver?make('name',52,522,329,88,76):make('name',391,242,288,91,63),
+  silver?make('hp',546,17,170,42,28):make('hp',439,363,106,29,21),
+  ...(!silver?[{...make('image',420,432,241,58,18),label:'引文',text:'在故事里，遇见另一个自己。',useText:true}]:[]),
+  {...make('image',silver?290:311,silver?998:949,silver?168:130,26,19),label:'扩展名',text:catalog[i].name,useText:true},
+  silver?make('skills',47,681,654,274,26):make('skills',62,612,626,305,27)
+ ]
+ fs.writeFileSync('packs/'+catalog[i].name+'.ibpack',JSON.stringify({name:catalog[i].name,source:catalog[i].source,theme:silver?1:2,layers}))
  const payload='window.ibTemplatePack='+JSON.stringify(pack)
  const revision=require('node:crypto').createHash('sha256').update(payload).digest('hex').slice(0,16)
  const path='packs/'+id+'.js'

@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.68",
+  "uiVersion": "1.0.69",
   "nativeVersion": "1.0.4",
-  "sourceHash": "bb4b201e99476f00",
+  "sourceHash": "29270fff196b77fc",
   "minNativeVersion": "1.0.0",
-  "hash": "e134e077d78f60a9",
-  "notes": "设计工坊上线，支持 PSD 文字图层、自由变换、模板共享、云端版本及赛事作品联动",
-  "publishedAt": 1797712479764
+  "hash": "02409a90b9cdee4e",
+  "notes": "设计工坊全屏编辑、山水卡面、模板包管理和专注预览",
+  "publishedAt": 1797733604866
 }

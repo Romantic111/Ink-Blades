@@ -83,3 +83,24 @@ export async function importPsd(file: File) {
   if (!layers.length) throw Error('PSD 没有可读取的像素图层');
   return layers;
 }
+
+// 模板与草稿分库存放，移除模板不会删除用户已保存的版本。
+export async function localPacks(uid:number, file?:File, remove?:string) {
+ const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+ const req=indexedDB.open('ib-workshop-packs',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('packs')
+ req.onsuccess=()=>resolve(req.result)
+ req.onerror=()=>reject(req.error)
+ })
+ try{
+ return await new Promise<File[]>((resolve,reject)=>{
+ const tx=db.transaction('packs','readwrite')
+ const store=tx.objectStore('packs')
+ if(file)store.put(file,[uid,file.name])
+ if(remove)store.delete([uid,remove])
+ const result=store.getAll(IDBKeyRange.bound([uid,''],[uid,[]]))
+ tx.oncomplete=()=>resolve(result.result)
+ tx.onabort=()=>reject(tx.error)
+ })
+ }finally{db.close()}
+}

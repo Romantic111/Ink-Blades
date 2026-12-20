@@ -20,7 +20,7 @@ import {
   type Layer,
   type Design,
 } from './model';
-import { versions, importPsd } from './storage';
+import { localPacks, versions, importPsd } from './storage';
 
 defineProps<{ cards: PortfolioCard[] }>();
 const emit = defineEmits<{ close: []; saved: [] }>();
@@ -46,10 +46,55 @@ const items = ref<
   { id: number; name: string; mine: number; revision: number }[]
 >([]);
 const path = '/api/portfolio/templates';
-function preset(i: number) {
-  const value = snapshot();
+const tab=ref('模板')
+const previewOnly=ref(false)
+const library=ref<File[]>([])
+const packSchema=layoutSchema.extend({name:z.string().trim().min(1).max(40),source:z.string().trim().min(1).max(40)})
+const packLayer=(l:Layer)=>l.kind==='image'&&l.label?.startsWith('模板底图 · ')
+const currentPack=computed(()=>d.value.layers.find(packLayer)?.label?.slice(7))
+const pageTabs=['模板','文字','素材','版本','社区']
+function setPreset(i:number){
+ const value=snapshot()
+ if(currentPack.value){
+ const base=initial()
+ value.layers=[...value.layers.filter(l=>l.kind==='image'&&!packLayer(l)&&!['模板立绘','引文','扩展名'].includes(l.label||'')),...base.layers]
+ }
+ d.value=presetFrom(value,i)
+ index.value=d.value.layers.findIndex(l=>l.kind==='name')
+ if(index.value<0)index.value=0
+}
+function usePack(pack:z.infer<typeof packSchema>){
+ const custom=d.value.layers.filter(l=>l.kind==='image'&&!packLayer(l)&&!['模板立绘','引文','扩展名'].includes(l.label||''))
+ const layers=pack.layers.map(l=>({...l}))
+
+ d.value={...d.value,theme:pack.theme,layers:[...layers,...custom]}
+ index.value=Math.max(0,layers.findIndex(l=>l.kind==='name'))
+ info.value=pack.name+' · 来源：'+pack.source
+}
+function installPack(event:Event){
+ const input=event.target as HTMLInputElement,file=input.files?.[0]
+ input.value=''
+ if(!file)return
+ run(()=>readPack(file,true))
+}
+async function readPack(file:File,install=false){
+ if(file.size>12000000)throw Error('模板包过大')
+ const parsed=packSchema.safeParse(JSON.parse(await file.text()))
+ if(!parsed.success||!parsed.data.layers.some(packLayer))throw Error('请选择有效的 IB 模板包')
+ const pack=parsed.data
+ await loadImages(pack.layers)
+ if(install)library.value=await localPacks(uid,file)
+ usePack(pack)
+}
+function appendSkill(){
+ if(d.value.skills.length+8>1800)return
+ d.value.skills+=(d.value.skills?'\n':'')+'【新技能】'
+}
+
+watch(tab,()=>paint())
+function presetFrom(value:Design,i: number) {
   value.theme = i;
-  if (i === d.value.theme) return value;
+
   for (const l of value.layers) {
     if (l.kind === 'skills') {
       Object.assign(
@@ -107,13 +152,14 @@ async function paint() {
   const el = canvas.value;
   if (!el) return;
   overflow.value = draw(el.getContext('2d')!, d.value, pictures);
+  if (previews.value.length && (drag || tab.value!=='模板')) return;
   const temp = document.createElement('canvas');
   temp.width = 150;
   temp.height = 210;
   const ctx = temp.getContext('2d')!;
   ctx.scale(0.2, 0.2);
   previews.value = themes.map((_, i) => {
-    draw(ctx, preset(i), pictures, i);
+    draw(ctx, presetFrom({...initial(),name:d.value.name,title:d.value.title,hp:d.value.hp,faction:d.value.faction,skills:d.value.skills},i), pictures, i);
     return temp.toDataURL();
   });
 }
@@ -193,6 +239,7 @@ async function list() {
 }
 onMounted(() => {
   modal.value?.showModal();
+  localPacks(uid).then(files=>library.value=files).catch(()=>info.value='本机模板库暂不可用');
   paint();
   run(async () => {
     await Promise.all([
@@ -232,23 +279,15 @@ function start(e: PointerEvent, mode: string) {
       .map(
         (l) =>
           !l.hidden &&
-          l.kind !== 'frame' &&
+          l.kind !== 'frame' && !packLayer(l) &&
           x >= l.x &&
           x <= l.x + l.w &&
           y >= l.y &&
           y <= l.y + l.h,
       )
       .lastIndexOf(true);
-    if (
-      hit >= 0 &&
-      (active.value.hidden ||
-        active.value.kind === 'frame' ||
-        x < active.value.x ||
-        x > active.value.x + active.value.w ||
-        y < active.value.y ||
-        y > active.value.y + active.value.h)
-    )
-      index.value = hit;
+    if(hit<0)return;
+    index.value=hit;
     mode = 'move';
   }
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -346,6 +385,15 @@ function upload(e: Event, font = false) {
     await loadImages([{ ...layer('image', 0, 0, 1, 1), src }]);
     const img = pictures.get(src)!;
     const h = Math.round((img.height * 750) / img.width);
+    const photo=d.value.layers.find(l=>l.label==='模板立绘')
+    if(photo&&currentPack.value){
+      const silver=currentPack.value.includes('白银之城')
+      const [x,y,w,height]=silver?[19,69,712,592]:[61,200,286,357]
+      const scale=Math.max(w/img.width,height/img.height)
+      Object.assign(photo,{src,x:x+(w-img.width*scale)/2,y:y+(height-img.height*scale)/2,w:img.width*scale,h:img.height*scale,hidden:false,angle:0})
+      index.value=d.value.layers.indexOf(photo)
+      return
+    }
     d.value.layers.unshift({
       ...layer('image', 0, Math.round((750 - h) / 2), 750, h),
       src,
@@ -581,48 +629,65 @@ const fields = {
     @cancel.prevent="closeStudio"
   >
     <header>
-      <strong>设计工坊</strong>
+      <strong><img src="@/assets/ink-blades-logo.png" alt=""/>设计工坊</strong>
+      <span class="work-title">{{ d.name || '未命名武将' }}</span>
+      <button @click="previewOnly=!previewOnly">{{previewOnly?'继续编辑':'预览'}}</button>
       <button @click="undo()">撤销</button
       ><button @click="undo(true)">重做</button>
       <button @click="run(save)">保存版本</button
-      ><button class="primary" @click="download">导出 PNG</button>
+      ><button class="primary" :disabled="overflow" @click="download">导出 PNG</button>
       <button @click="closeStudio">关闭</button>
     </header>
-    <p role="status">
+    <p v-if="busy||info||overflow" role="status">
       {{ busy ? '处理中…' : info }}
       {{ overflow ? '文字溢出，请扩大文本框或缩小字号' : '' }}
     </p>
-    <main>
+    <main :class="{focus:previewOnly}">
       <aside>
-        <h3>卡面文字</h3>
+        <nav><button v-for="t in pageTabs" :key="t" :aria-pressed="tab===t" @click="tab=t">{{t}}</button></nav>
+        <div v-show="tab==='模板'">
+          <h3>我的模板</h3>
+          <label class="upload">＋ 导入模板包<input type="file" accept=".ibpack" @change="installPack" /></label>
+          <small>选择 .ibpack 文件安装到本机。同名文件会更新，移除模板保留已保存的版本。</small>
+          <div class="installed" v-for="p in library" :key="p.name"><button @click="run(()=>readPack(p))">{{p.name.replace(/\.ibpack$/i,'')}}</button><button @click="run(async()=>{library=await localPacks(uid,undefined,p.name)})">移除</button></div>
+          <h3>内置模板</h3>
+          <div class="strip"><button v-for="(src,i) in previews" :key="i" :aria-pressed="!currentPack&&i===d.theme" @click="setPreset(i)"><img :src="src" alt="" />{{themes[i]}}</button></div>
+          <h3>社区模板</h3>
+          <small v-if="!items.length">暂时没有公开模板</small>
+          <button class="pack" v-for="t in items" :key="t.id" @click="run(()=>apply(t.id))">{{t.name}} · v{{t.revision}}</button>
+          <button class="primary next" @click="tab='文字'">编辑武将资料 →</button>
+        </div>
+        <div v-show="tab==='文字'">
+        <h3>武将资料</h3>
+        <div class="grid2">
+        <label>称号
         <input
           v-model="d.title"
           maxlength="40"
           aria-label="称号"
           placeholder="称号"
         />
-        <input
+        </label><label>武将名<input
           v-model="d.name"
           maxlength="24"
           aria-label="武将名"
           placeholder="武将名"
         />
-        <select v-model="d.faction" aria-label="势力">
+        </label><label>势力<select v-model="d.faction" aria-label="势力">
           <option v-for="f in factions" :key="f">{{ f }}</option>
         </select>
-        <input
+        </label><label>体力<input
           v-model="d.hp"
           maxlength="12"
           aria-label="体力"
-          style="width: 45%"
-        />
+        /></label></div><h3>技能描述</h3>
         <textarea
           v-model="d.skills"
           rows="5"
           maxlength="1800"
           aria-label="技能"
         />
-        <details>
+        <button @click="appendSkill">＋ 添加技能</button><details>
           <summary>识别文字稿</summary>
           <textarea
             v-model="draft"
@@ -631,20 +696,20 @@ const fields = {
           />
           <button @click="Object.assign(d, parseDraft(draft))">一键填入</button>
         </details>
-        <h3>素材与字体</h3>
+        </div><div v-show="tab==='素材'"><h3>素材与字体</h3>
         <label
-          >立绘 / PSD<input
+           class="upload">＋ 立绘 / PSD<input
             type="file"
             accept=".psd,.jpg,.jpeg,.png,.webp"
             @change="upload($event)"
         /></label>
         <label
-          >字体 · 全卡应用<input
+           class="upload">＋ 字体 · 全卡应用<input
             type="file"
             accept=".ttf,.otf,.woff,.woff2"
             @change="upload($event, true)"
         /></label>
-        <details open>
+        <small>图片支持 PNG、JPEG、WebP。使用绯瞳模板时，导入图片会替换模板立绘。</small></div><div v-show="tab==='版本'"><details open>
           <summary>本机版本 · {{ history.length }}</summary>
           <div v-for="v in history" :key="v.time">
             <button @click="run(() => restore(v.design))">
@@ -675,11 +740,11 @@ const fields = {
             <button @click="run(() => deleteCloud(v.id))">删除</button>
           </div>
         </details>
-        <small v-if="d.source"
+        </div><div v-show="tab==='社区'"><small v-if="d.source"
           >来源 · {{ d.source }}
           <button @click="d.source = ''">清除</button></small
         >
-        <details>
+        <details open>
           <summary>社区联动</summary>
           <button class="primary" @click="run(() => share('portfolio'))">
             新增到个人作品集
@@ -747,8 +812,10 @@ const fields = {
             </div>
           </div>
         </details>
+        </div>
       </aside>
       <section>
+        <small class="caption">{{currentPack || themes[d.theme]}}　·　750 × 1050</small>
         <div
           class="board"
           @pointermove="transform"
@@ -759,10 +826,10 @@ const fields = {
             ref="canvas"
             width="750"
             height="1050"
-            @pointerdown="drag = start($event, 'pick')"
+            @pointerdown="!previewOnly && (drag = start($event, 'pick'))"
           />
           <div
-            v-if="active && !active.hidden"
+            v-if="!previewOnly && active && !active.hidden"
             class="box"
             :style="{
               left: active.x / 7.5 + '%',
@@ -777,19 +844,10 @@ const fields = {
             ><b @pointerdown="drag = start($event, 'size')">↘</b>
           </div>
         </div>
-        <div class="strip">
-          <button
-            v-for="(src, i) in previews"
-            :key="i"
-            :class="{ primary: i === d.theme }"
-            @click="d = preset(i)"
-          >
-            <img :src="src" alt="" />{{ themes[i] }}
-          </button>
-        </div>
+        <div class="actions" v-if="!previewOnly"><button @click="tab='素材'">更换立绘</button><button @click="tab='文字'">编辑文字</button><button @click="tab='社区'">发布作品</button></div>
       </section>
       <aside>
-        <h3>图层 · 从上到下</h3>
+        <h3>图层 <small>{{d.layers.length}} 层 · 从上到下</small></h3>
         <div class="stack">
           <button
             v-for="(_, i) in d.layers"
@@ -831,7 +889,7 @@ const fields = {
             {{ value }}
           </option>
         </select>
-        <h3>自由变换</h3>
+        <h3>自由变换 <small>{{active.label || labels[active.kind]}}</small></h3>
         <div class="grid2">
           <label v-for="(label, k) in fields" :key="k"
             >{{ label
@@ -900,7 +958,7 @@ const fields = {
           删除，Ctrl + Z / Y / S
           撤销、重做、保存。出框立绘需移到卡框上方。</small
         >
-        <details open>
+        <details>
           <summary>模板制作与共享</summary>
           <input
             v-model.trim="templateName"
@@ -924,68 +982,85 @@ const fields = {
   </dialog>
 </template>
 <style scoped>
-.studio {
-  margin: auto;
-  width: min(1280px, 98vw);
-  max-width: 98vw;
-  height: 96dvh;
-  max-height: 96dvh;
-  background: var(--surface);
-  color: var(--ink-1);
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  padding: 14px;
-  font-size: 14px;
-  overflow: auto;
+.installed{display:flex;gap:6px;margin:6px 0}.installed button:first-child{flex:1}
+.studio[open]{
+ display:flex;flex-direction:column;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:none;border-radius:0;overflow:hidden;
+ background:var(--neutral-1);color:var(--ink-1);font:14px/1.55 var(--font-sans)
 }
-.studio::backdrop {
-  background: color-mix(in srgb, var(--ink-1-light) 65%, transparent);
+.studio::backdrop{background:var(--ink-1-light)}
+:global(html[data-style='glass'] dialog.studio[open]){
+ background: radial-gradient(ellipse at top left,color-mix(in oklab,var(--glass-orb-1) 36%,transparent),transparent 60%),radial-gradient(ellipse at bottom right,color-mix(in oklab,var(--glass-orb-2) 32%,transparent),transparent 65%),var(--glass-backdrop-base)
 }
-header,
-.strip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+header,nav,.actions,.strip,strong,h3{display:flex;align-items:center;gap:7px}
+header{background:var(--surface);border-bottom:1px solid var(--hairline);padding:12px 18px;flex-wrap:wrap}
+strong{font-size:18px;gap:10px;margin-right:10px}
+strong img{width:30px;border-radius:var(--radius-sm)}
+.work-title{color:var(--ink-2);margin-right:auto;border-left:1px solid var(--hairline);padding-left:14px;max-width:23vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+p{color:var(--accent);text-align:center;background:var(--accent-soft);font-size:13px;padding:5px}
+main{display:grid;flex:1;min-height:0;grid-template-columns:clamp(302px,24vw,380px) minmax(0,1fr) clamp(285px,22vw,360px);gap:12px;padding:12px}
+aside,section{min-width:0;background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius-md);padding:16px;overflow:auto;scrollbar-width:thin}
+section{display:flex;align-items:center;flex-direction:column;justify-content:space-between;gap:16px;min-height:0;background-color:var(--well);background-image:radial-gradient(var(--hairline) 1px,transparent 1px);background-size:16px 16px;container-type:size}
+main.focus{grid-template-columns:1fr}
+.focus aside{display:none}
+.board{position:relative;width:min(94%,calc((100cqh - 108px)*.714));margin:auto;touch-action:none;box-shadow:var(--shadow-lg)}
+.focus .board{width:min(96%,calc((100cqh - 60px)*.714))}
+canvas{width:100%;display:block;cursor:move}
+.focus canvas{cursor:default}
+.actions{justify-content:center}
+.actions button,.caption{background:var(--surface);border-radius:var(--radius-full);padding:6px 13px}
+nav{gap:3px;border-bottom:1px solid var(--hairline);padding-bottom:12px}
+button,input:not([type=checkbox]),textarea,select,.upload{
+ padding:7px 10px;background:var(--well);color:var(--ink-1);border:1px solid var(--hairline);border-radius:var(--radius-sm);max-width:100%;min-width:0;font:inherit;font-size:13px
 }
-strong {
-  font-size: 20px;
-  margin-right: auto;
+button,.upload,summary{cursor:pointer;overflow-wrap:anywhere}
+button:hover,.upload:hover{border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button[aria-pressed=true],.stack button.primary{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+nav button{padding:7px 0;flex:1;border-color:transparent;background:none}
+h3,summary{font-size:15px;font-weight:650;margin:17px 0 10px}
+h3:first-child{margin-top:3px}
+h3 small{margin-left:auto;font-weight:400;max-width:60%;overflow-wrap:anywhere}
+details{border-top:1px solid var(--hairline);margin-top:14px}
+small{display:block;color:var(--ink-2);font-size:12px;margin:6px 0;line-height:1.7}
+label{font-size:13px;display:inline-flex;align-items:center;gap:5px;margin:6px 6px 4px 0;color:var(--ink-2)}
+input[type=checkbox]{accent-color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;margin-bottom:8px}
+.grid2 label{display:block;min-width:0;margin:0}
+.grid2 input,.grid2 select,input:not([type=checkbox]),textarea,.pack,.next{width:100%;display:block;margin:4px 0}
+textarea{resize:vertical;line-height:1.8}
+.upload{width:100%;margin:6px 0;display:flex;justify-content:center;border:1px dashed var(--accent);color:var(--accent);background:var(--accent-soft);padding:15px}
+.upload input[type=file]{display:none}
+.strip button{flex:1;padding:5px;font-size:12px}
+.strip img{width:100%;border-radius:4px;margin-bottom:5px}
+.next{margin-top:20px}
+.stack{max-height:26dvh;overflow:auto;scrollbar-width:thin;display:grid;gap:4px;margin-bottom:8px}
+.stack button{width:100%;text-align:left;padding:7px 12px}
+.stack button:before{content:'◇';margin-right:9px}
+aside:last-child>button,aside:last-child>select,details button{margin:2px 4px 2px 0;padding:6px 8px}
+@media(max-width:960px){
+main{grid-template-columns:1fr 1fr;overflow:auto;grid-template-rows:auto auto;align-content:start}
+section{grid-column:1/-1;grid-row:1;container-type:normal;height:auto;gap:8px}
+.board,.focus .board{width:min(76%,33dvh)}
+.focus .board{width:min(90%,54dvh)}
+aside{overflow:visible}
+header{padding:8px;gap:4px}
+header button{font-size:12px;padding:6px}
+.work-title{display:none}
+strong{font-size:15px;margin-right:auto}
 }
-p {
-  color: var(--accent);
-  min-height: 22px;
-}
-main {
-  display: grid;
-  grid-template-columns: minmax(225px, 1fr) 1.7fr minmax(248px, 1fr);
-  gap: 14px;
-}
-aside {
-  max-height: 81dvh;
-  overflow: auto;
-  padding: 0 8px;
-}
-section {
-  background: var(--hairline);
-  border-radius: 12px;
-  overflow: hidden;
-  padding: 20px 12px;
-}
-.board {
-  position: relative;
-  width: min(100%, 45dvh);
-  margin: auto;
-  touch-action: none;
-}
-canvas {
-  width: 100%;
-  display: block;
-  cursor: move;
+@media(max-width:620px){
+main{display:flex;flex-direction:column;gap:8px;padding:8px}
+aside,section{flex:none;padding:12px}
+section{order:-1}
+strong{width:100%}
+strong img{width:22px}
+.actions button{font-size:12px;padding:5px 10px}
+header{padding-top:max(8px,env(safe-area-inset-top))}
 }
 .box {
   position: absolute;
-  outline: 2px dashed var(--profile-jade);
+  outline: 2px dashed var(--accent);
   pointer-events: none;
 }
 b {
@@ -994,7 +1069,7 @@ b {
   top: -10px;
   width: 22px;
   text-align: center;
-  background: var(--profile-jade);
+  background: var(--accent);
   color: var(--accent-ink);
   pointer-events: auto;
   cursor: grab;
@@ -1009,75 +1084,5 @@ b:last-child {
   top: auto;
   bottom: -10px;
   cursor: nwse-resize;
-}
-.strip {
-  justify-content: center;
-  margin-top: 15px;
-}
-img {
-  width: 46px;
-  margin: auto;
-}
-h3,
-summary {
-  font-weight: bold;
-  margin: 10px 0;
-}
-button,
-select,
-input:not([type='checkbox']),
-textarea {
-  background: var(--surface);
-  color: var(--ink-1);
-  border: 1px solid var(--hairline);
-  border-radius: 7px;
-  padding: 6px;
-  margin: 2px;
-  max-width: 98%;
-}
-input:not([type='checkbox']),
-textarea,
-.stack button {
-  width: 97%;
-}
-button,
-summary {
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-button:hover {
-  border-color: var(--accent);
-}
-.primary {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.stack {
-  max-height: 155px;
-  overflow: auto;
-}
-label {
-  margin-right: 7px;
-}
-small {
-  display: block;
-  color: var(--ink-2);
-  margin: 6px 0;
-}
-.grid2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-@media (max-width: 850px) {
-  main {
-    display: flex;
-    flex-direction: column;
-  }
-  section {
-    order: -1;
-  }
-  aside {
-    max-height: none;
-  }
 }
 </style>

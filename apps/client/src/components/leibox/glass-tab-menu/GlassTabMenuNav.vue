@@ -12,6 +12,7 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Moon,
+  PenTool,
   Plus,
   Settings,
   Sun,
@@ -37,6 +38,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   selectTab: [key: MobileNavKey];
+  openStudio: [];
   openWorkstation: [];
   createGroup: [];
   toggleTheme: [];
@@ -65,10 +67,11 @@ function chooseTab(key: MobileNavKey): void {
   emit('selectTab', key);
 }
 
-function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' | 'theme' | 'settings'): void {
+function triggerAction(action: 'moments' | 'contacts' | 'studio' | 'workstation' | 'group' | 'theme' | 'settings'): void {
   menuOpen.value = false;
   if (action === 'moments') emit('selectTab', 'moments');
   else if (action === 'contacts') emit('selectTab', 'contacts');
+  else if (action === 'studio') emit('openStudio');
   else if (action === 'workstation') emit('openWorkstation');
   else if (action === 'group') emit('createGroup');
   else if (action === 'theme') emit('toggleTheme');
@@ -108,6 +111,9 @@ function triggerAction(action: 'moments' | 'contacts' | 'workstation' | 'group' 
       >
         <div class="mx-auto mb-1 h-1 w-8 rounded-[var(--radius-full)] bg-line" aria-hidden="true" />
         <div class="mb-1 px-1.5 text-[11px] font-medium text-ink-3">快捷入口</div>
+        <button type="button" role="menuitem" class="mb-1 flex w-full items-center justify-center gap-2 rounded-[var(--radius-sm)] bg-subtle py-3 text-sm font-medium text-ink-1" data-testid="mobile-glass-action-studio" @click="triggerAction('studio')">
+          <PenTool class="size-5" aria-hidden="true" />设计工坊
+        </button>
         <div class="grid grid-cols-3 gap-[var(--space-1)]">
           <button
             type="button"

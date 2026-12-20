@@ -2,13 +2,13 @@
 /**
  * 桌面端左侧导航栏（基于 LeiBox `fluid-tooltip` 设计规范改造适配）
  * 原型参考：https://leibox.pantoria.cn/docs/animations/fluid-tooltip
- * 特性：窄轨 6 项图标 + 黑色流体悬浮胶囊随指针平滑滑移、自适应宽度并裁切切换文案；纯 CSS Token 配色，零额外依赖。
+ * 特性：窄轨 7 项图标 + 黑色流体悬浮胶囊随指针平滑滑移、自适应宽度并裁切切换文案；纯 CSS Token 配色，零额外依赖。
  */
 import { computed, ref } from 'vue';
-import { Camera, Compass, MessageSquare, Settings, Trophy, User, Users } from 'lucide-vue-next';
+import { PenTool, Camera, Compass, MessageSquare, Settings, Trophy, User, Users } from 'lucide-vue-next';
 import AppBadge from '@/components/ui/AppBadge.vue';
 
-export type DesktopNavKey = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
+export type DesktopNavKey = 'messages' | 'studio' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
 
 export interface DesktopNavItem {
   key: DesktopNavKey;
@@ -112,6 +112,7 @@ function handleKeydown(event: KeyboardEvent, index: number): void {
         @click="emit('select', item.key)"
       >
         <MessageSquare v-if="item.key === 'messages'" class="size-5 transition-transform duration-200" :class="activeTooltipIndex === index ? 'scale-110' : ''" />
+        <PenTool v-else-if="item.key === 'studio'" class="size-5 transition-transform duration-200" :class="activeTooltipIndex === index ? 'scale-110' : ''" />
         <Trophy v-else-if="item.key === 'contest'" class="size-5 transition-transform duration-200" :class="activeTooltipIndex === index ? 'scale-110' : ''" />
         <Compass v-else-if="item.key === 'plaza'" class="size-5 transition-transform duration-200" :class="activeTooltipIndex === index ? 'scale-110' : ''" />
         <Camera v-else-if="item.key === 'moments'" class="size-5 transition-transform duration-200" :class="activeTooltipIndex === index ? 'scale-110' : ''" />

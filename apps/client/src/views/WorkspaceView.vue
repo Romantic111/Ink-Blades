@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
@@ -155,9 +155,28 @@ const filteredGroupMembers = computed(() => {
   );
 });
 
+const Studio = defineAsyncComponent(() => import('@/workshop/Studio.vue'));
+const studioOpen = ref(false);
+const studioCards = ref<Awaited<ReturnType<typeof platformApi.getPortfolio>>['cards']>([]);
+async function openStudio() {
+  if (!auth.user || studioOpen.value) return;
+  const uid = auth.user.uid;
+  studioCards.value = [];
+  studioOpen.value = true;
+  try {
+    const portfolio = await platformApi.getPortfolio(uid);
+    if (auth.user?.uid === uid) studioCards.value = portfolio.cards;
+  } catch (error) {
+    console.warn('作品集暂时无法加载，仍可继续制图', error);
+  }
+}
+function portfolioSaved() {
+  window.dispatchEvent(new Event('ib:portfolio-saved'));
+}
 const desktopNavItems = computed<DesktopNavItem[]>(() => [
   { key: 'messages', label: '消息', count: store.totalMessageUnread },
   { key: 'contest', label: '赛事' },
+  { key: 'studio', label: '设计工坊' },
   { key: 'plaza', label: '广场', dot: notificationsStore.spaceUnread > 0, dotTestId: 'nav-dot-plaza' },
   { key: 'moments', label: '朋友圈', dot: notificationsStore.hasUnreadMoments, dotTestId: 'nav-dot-moments' },
   {
@@ -868,7 +887,7 @@ onUnmounted(() => {
         :items="desktopNavItems"
         :active-key="activeTab === 'admin' ? 'me' : activeTab"
         :ui-version="updaterStore.currentUiVersion"
-        @select="switchTab"
+        @select="$event === 'studio' ? openStudio() : switchTab($event)"
       />
 
       <!-- 中间列表栏（广场/朋友圈/通讯录/我的/设置/管理在移动端直达主工作区，消息 Tab 在推入详情后隐藏；桌面端支持弹性拖拽调宽） -->
@@ -1391,7 +1410,9 @@ onUnmounted(() => {
     </div>
 
     <!-- 移动端玻璃底栏 + 展开六宫格菜单（< 768px 展示，进入聊天详情时收起） -->
+    <Studio v-if="studioOpen && auth.user" :cards="studioCards" @saved="portfolioSaved" @close="studioOpen = false" />
     <GlassTabMenuNav
+      @open-studio="openStudio"
       v-show="!(activeTab === 'messages' && mobileDetailOpen)"
       :active-tab="activeTab === 'admin' ? 'me' : activeTab"
       :message-unread="store.totalMessageUnread"

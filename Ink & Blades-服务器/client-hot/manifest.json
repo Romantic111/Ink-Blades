@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.69",
-  "nativeVersion": "1.0.4",
-  "sourceHash": "29270fff196b77fc",
+  "uiVersion": "1.0.70",
+  "nativeVersion": "1.0.5",
+  "sourceHash": "bd2620df2c096bc9",
   "minNativeVersion": "1.0.0",
-  "hash": "02409a90b9cdee4e",
-  "notes": "设计工坊全屏编辑、山水卡面、模板包管理和专注预览",
-  "publishedAt": 1797733604866
+  "hash": "5902e002460b4a10",
+  "notes": "设计工坊移至桌面侧栏及手机快捷菜单",
+  "publishedAt": 1797733842871
 }

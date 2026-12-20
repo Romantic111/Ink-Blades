@@ -109,6 +109,15 @@ function buildUpdatePayload() {
     return [platform, typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) ? version : nativeVersion];
   }));
 
+  // 安装包与代码分开发版，缺包的平台暂时沿用上一个可下载版本。
+  const previous = releases?.previousPlatformVersions;
+  if (previous) {
+    const current = detectLocalDownloads(platformVersions);
+    const fallback = detectLocalDownloads(previous);
+    if (!current.windowsExe && fallback.windowsExe) platformVersions.windows = previous.windows;
+    if (!current.androidApk && fallback.androidApk) platformVersions.android = previous.android;
+  }
+
   return {
     uiVersion,
     nativeVersion,

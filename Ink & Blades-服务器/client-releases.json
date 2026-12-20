@@ -1,8 +1,12 @@
 {
-  "nativeVersion": "1.0.4",
+  "nativeVersion": "1.0.5",
   "minNativeVersion": "1.0.0",
-  "notes": "Windows v1.0.5 支持多账号登录，再次启动时显示账号选择页。Android v1.0.4 修复全面屏状态栏与底部导航栏遮挡、聊天详情底栏收起及系统返回键适配。",
+  "notes": "设计工坊移至桌面侧栏及手机快捷菜单。",
   "platformVersions": {
+    "windows": "1.0.6",
+    "android": "1.0.5"
+  },
+  "previousPlatformVersions": {
     "windows": "1.0.5",
     "android": "1.0.4"
   }

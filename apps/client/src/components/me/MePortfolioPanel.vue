@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue';
-const Studio = defineAsyncComponent(() => import('@/workshop/Studio.vue'));
-const studioOpen = ref(false);
 /**
  * 个人作品集 & 赛事荣誉勋章墙组件（支持自用编辑与访客只读查看）
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Award, BookOpen, ImagePlus, Plus, Sparkles, Trash2, Trophy, X } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { PortfolioCard, PortfolioResponse } from '@/api/schemas';
@@ -176,7 +173,9 @@ watch(
   }
 );
 
+onUnmounted(() => window.removeEventListener('ib:portfolio-saved', loadPortfolio));
 onMounted(() => {
+  window.addEventListener('ib:portfolio-saved', loadPortfolio);
   void loadPortfolio();
 });
 </script>
@@ -282,8 +281,6 @@ onMounted(() => {
             <Sparkles class="size-4 text-accent" />
             <span>个人 DIY 武将图鉴（{{ data.cards.length }}）</span>
           </h3>
-          <AppButton v-if="editable" size="sm" @click="studioOpen=true">设计工坊</AppButton>
-          <Studio v-if="editable && studioOpen" :cards="data.cards" @saved="loadPortfolio" @close="studioOpen=false"/>
           <AppButton v-if="editable" size="sm" data-testid="portfolio-new-card-btn" @click="openCreateDialog">
             <Plus class="size-4" />
             <span>收录武将卡</span>

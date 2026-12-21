@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.75",
+  "uiVersion": "1.0.76",
   "nativeVersion": "1.0.5",
-  "sourceHash": "7796c64244708b5d",
+  "sourceHash": "74f234de495ac7f0",
   "minNativeVersion": "1.0.0",
-  "hash": "13be82862456d5d1",
-  "notes": "完成新版设计工坊全部五阶段收尾：补齐画布自由变换/旋转拖拽手柄与智能吸附对齐线，接通云端版本、模板生态与社区联动",
-  "publishedAt": 1797737150714
+  "hash": "697436855788821f",
+  "notes": "修复旧工程超层无法打开、附加图层数量限制和技能描述框复位",
+  "publishedAt": 1797845019228
 }

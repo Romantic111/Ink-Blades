@@ -1685,7 +1685,7 @@ export async function platformExpansionApi(db, request, env, url) {
         // 公开模板只接收排版参数和附加图片，私有文案、字体和替换立绘留在工程中。
         const invalid = () => fail(400, '工坊模板格式错误', 'INVALID_TEMPLATE');
         if (!name || !/^[a-z0-9-]{1,80}$/.test(body.base) || !Array.isArray(layers) ||
-            !layers.length || layers.length > 225 || !body.style) invalid();
+            !layers.length || layers.length > 225 || layers.filter(l=>l?.extra).length > 200 || !body.style) invalid();
         const allowed = new Set(['x','y','opacity','angle','scale','sx','sy','size','font','tone','space','shadow','outline','mask','flip','hidden','lock']);
         const keys = new Set();
         for (const item of layers) {

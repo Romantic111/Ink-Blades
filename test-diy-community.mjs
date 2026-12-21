@@ -87,6 +87,16 @@ try {
   const {items} = (await api(path,tokenA)).data;
   assert.deepEqual(items.map(i=>i.revision),[2,1]);
   assert.deepEqual((await api(path+'?id='+items[0].id,tokenB)).data.layers,template.layers);
+  // 新版工坊的附加图层上限独立于内置文字、立绘等图层。
+  const extras = Array.from({length:201}, (_,i) => ({
+    key:'extra-'+i, options:{}, extra:{id:'extra-'+i,width:100},
+  }));
+  const studio = {studio:2,base:'silver-city',name:'图层边界',
+    style:{columns:'自动',size:0,gap:1.26,spacing:0,font:'宋体'},
+    layers:[{key:'技能区',options:{}},...extras]};
+  assert.equal((await api(path,tokenA,studio)).status,400);
+  studio.layers.pop();
+  assert.equal((await api(path,tokenA,studio)).status,200);
 
   const sessionA = (await api('/api/platform/session', tokenA)).data.user;
   const sessionB = (await api('/api/platform/session', tokenB)).data.user;

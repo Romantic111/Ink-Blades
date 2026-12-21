@@ -4,6 +4,12 @@ const scope=embedded ? ":"+embedded.dataset.uid : ""
 const $=id=>document.getElementById(id),canvas=$('card'),ctx=canvas.getContext('2d'),names=cards.map(c=>c.name)
 const fonts=['宋体','微软雅黑','楷体','黑体','仿宋','Georgia'],tones=['原色','深蓝','朱红','墨黑','金色','白色'],inks=['','midnightblue','firebrick','black','darkgoldenrod','ivory']
 const assets=new Map(),past=[],future=[],fontFiles=new Map()
+const maxExtras=200
+function canAdd(count=1){
+ if(doc().extras.length+count<=maxExtras)return true
+ feedback('附加图层上限为 '+maxExtras+'，请先移除部分图层。')
+ return false
+}
 const api=()=>window.frameElement?.studioApi
 let queue=null
 function layerKeys(){
@@ -68,7 +74,8 @@ async function restore(raw,record=false){
  if(!Number.isInteger(next.index)||!cards[next.index]||next.docs.length>cards.length||!next.docs[next.index])throw Error()
  while(next.docs.length<cards.length)next.docs.push(seed(cards[next.docs.length]))
  for(const d of next.docs){
- if(!Array.isArray(d.skills)||d.skills.some(s=>typeof s.body!=='string'||typeof s.name!=='string')||!Array.isArray(d.extras)||d.extras.length>200||d.extras.some(e=>!/^extra-[\w-]+$/.test(e.id)||!Number.isFinite(e.width)))throw Error('工程图层格式错误')
+ // 旧版可能保存了超过上限的工程，允许完整恢复和删减，不截断原稿。
+ if(!Array.isArray(d.skills)||d.skills.some(s=>typeof s.body!=='string'||typeof s.name!=='string')||!Array.isArray(d.extras)||d.extras.some(e=>!/^extra-[\w-]+$/.test(e.id)||!Number.isFinite(e.width)))throw Error('工程图层格式错误')
  if(!d.skills.length||d.skills.length>10||!d.layers||!d.values||!Array.isArray(d.extras))throw Error()
  for(const src of [d.art,...d.extras.map(e=>e.src)].filter(Boolean)){
  if(!/^data:image\/(png|webp|jpeg);base64,/.test(src))throw Error()
@@ -129,6 +136,10 @@ function render(){
  $('more').hidden=$('sample').hidden=$('install').hidden=ready
  $('install').textContent='安装并使用 '+card().name+' · '+mb(card().bytes)
  for(const id of ['upload','extra','text','cut','save','zoom'])$(id).disabled=!ready
+ const count=doc().extras.length
+ for(const id of ['extra','text','cut'])$(id).disabled=!ready||count>=maxExtras
+ $('layerCount').textContent=ready?'附加图层 '+count+' / '+maxExtras+
+  (count>maxExtras?' · 已保留旧稿全部图层，删减至上限内后可上传。':count===maxExtras?' · 已达上限':''):''
  document.querySelector('aside:last-child').inert=!ready
  $('hint').textContent=''
  const c=card(),d=doc(),open=[...$('panel').children].map(a=>a.open),scroll=$('panel').parentElement.scrollTop
@@ -176,7 +187,10 @@ function layersUI(){
 function props(){
  const p=$('props'),k=selected,l=layer(k),d=doc(),i=d.extras.findIndex(e=>e.id===k),e=d.extras[i]
  p.replaceChildren();const bar=el(p,'div',null,'line')
- el(bar,'b',e?.name||k);button(bar,'复位',()=>change(()=>d.layers[k]={}))
+ el(bar,'b',e?.name||k);button(bar,'复位',()=>change(()=>{
+  d.layers[k]={}
+  if(k==='技能区'){delete d.boxW;delete d.boxH}
+ }))
  const order=layerKeys()
  button(bar,'前移',()=>reorder(-1)).disabled=l.lock||order[0]===k
  button(bar,'后移',()=>reorder(1)).disabled=l.lock||order.at(-1)===k
@@ -579,8 +593,10 @@ document.onkeydown=e=>{
  }
 }
 function add(name,src,width){
+ if(!canAdd())return false
  const id='extra-'+crypto.randomUUID()
  change(()=>{selected=id;doc().extras.push({id,name,src,width,text:'自定义文字'})})
+ return true
 }
 $('text').onclick=()=>add('自定义文字',null,740)
 for(const k of ['upload','cut','extra'])$(k).onclick=()=>{
@@ -850,13 +866,15 @@ async function loadAssets(extras){
  }
 }
 function importPsd(){
+ if(!canAdd())return
  pick('.psd',async file=>{
   const c=card()
   if(!c.bg)throw Error('请先安装一个基础模板')
   const layers=await api().psd(file,c.w,c.h)
-  if(doc().extras.length+layers.length>200)throw Error('最多支持 200 个附加图层')
+  if(!canAdd(layers.length))return
   await loadAssets(layers)
   if(c!==card())throw Error('模板已切换，请重新导入')
+  if(!canAdd(layers.length))return
   change(()=>{
    for(const {options,...e} of layers){
     doc().extras.push(e);doc().layers[e.id]=options;selected=e.id
@@ -971,6 +989,7 @@ function localStore(action){
  })
 }
 async function cloudSave(w){
+ if(!canAdd(0))return
  const design=project()
  if(w)design.document.origin=[w.rankLabel,w.awardTitle,w.workTitle,w.authorName].filter(Boolean).join(' · ')
  if(JSON.stringify(design).length>11999000)throw Error('当前稿件超过云端单版限制，请精简图片、字体或保存到本机')
@@ -1038,6 +1057,7 @@ async function applyLayout(t){
  d.order=t.layers.map(l=>l.key)
  d.layers=Object.fromEntries(t.layers.map(l=>[l.key,l.options]))
  d.extras=t.layers.flatMap(l=>l.extra?[l.extra]:[])
+ if(d.extras.length>maxExtras)throw Error('模板超过附加图层上限，请先精简模板')
  await loadAssets(d.extras)
  change(()=>{state.index=i;state.docs[i]=d;selected='立绘'})
  box.close()
@@ -1053,12 +1073,14 @@ async function maker(){
   return {name,...layout()}
  }
  task(tools,'保存本机模板',async()=>{
+  if(!canAdd(0))return
   const t=named()
   await localStore(store=>store.put(t,'layout:'+t.name))
   await maker()
  },'accent')
  if(embedded){
   task(tools,'公开投稿 / 更新',async()=>{
+   if(!canAdd(0))return
    const t=named()
    if(JSON.stringify(t).length>7999000)throw Error('模板过大，请精简附加图片后再投稿')
    if(!confirm('公开「'+t.name+'」的布局和附加图片（含隐藏图片）？同名将更新。'))return
@@ -1128,8 +1150,9 @@ async function community(){
     fill({武将名称:c.generalName,武将称号:c.title,势力:c.faction,体力数字:normalizeHp(c.hp)},parsed)
    })
    if(c.imageUrl)task(bar,'添加原卡图',async()=>{
+    if(!canAdd())return
     const src=await api().cardImage(c.id)
-    await loadAssets([{src}]);add('原卡图 · '+c.generalName,src,card().w);box.close()
+    await loadAssets([{src}]);if(add('原卡图 · '+c.generalName,src,card().w))box.close()
    })
   }
  }),

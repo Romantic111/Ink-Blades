@@ -156,6 +156,7 @@ const filteredGroupMembers = computed(() => {
 });
 
 const Studio = defineAsyncComponent(() => import('@/workshop/Studio.vue'));
+const mobileNav = ref<InstanceType<typeof GlassTabMenuNav> | null>(null);
 const studioOpen = ref(false);
 function openStudio() {
   if (auth.user) studioOpen.value = true;
@@ -648,6 +649,7 @@ onMounted(async () => {
   workspaceMounted = true;
   unregisterAndroidBack = registerAndroidBackHandler(() => {
     if (dismissDialog()) return true;
+    if (mobileNav.value?.closeMenu()) return true;
     if (studioOpen.value) return true;
     if (lightboxStore.isOpen) {
       lightboxStore.close();
@@ -1438,6 +1440,11 @@ onUnmounted(() => {
     <!-- 移动端主导航（< 768px 展示，进入聊天详情时收起） -->
     <Studio v-if="studioOpen && auth.user" :key="auth.user.uid" :uid="auth.user.uid" @close="studioOpen = false" />
     <GlassTabMenuNav
+      ref="mobileNav"
+      :is-dark="theme.resolvedTheme === 'dark'"
+      @open-workstation="switchTab('contest'); contestSection = 'workstation'"
+      @create-group="createGroupOpen = true"
+      @toggle-theme="theme.toggleQuickTheme()"
       @open-studio="openStudio"
       v-show="!(activeTab === 'messages' && mobileDetailOpen)"
       :active-tab="activeTab === 'admin' ? 'me' : activeTab"

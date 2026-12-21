@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.77",
+  "uiVersion": "1.0.78",
   "nativeVersion": "1.0.5",
-  "sourceHash": "2c71c0a53f0ca21c",
+  "sourceHash": "f7d2ccf25329e625",
   "minNativeVersion": "1.0.0",
-  "hash": "62993e4615743330",
-  "notes": "手机底栏直达工坊，简化社区导航和弹窗，优化广场、赛事与聊天布局",
-  "publishedAt": 1797847572563
+  "hash": "270e009db44b67a4",
+  "notes": "恢复手机端四栏加号导航，集中工坊、工作台、群聊和主题快捷操作",
+  "publishedAt": 1797847784588
 }

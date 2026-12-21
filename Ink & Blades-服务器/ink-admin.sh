@@ -5,7 +5,7 @@ usage() {
   cat <<'EOF'
 用法
   sudo ink-admin update                       部署 GitHub main 的最新版本
-  sudo ink-admin restore-tianren-h2           仅恢复报名 25 号天任的漏选格弃权并定位 H2
+  sudo ink-admin restore-tianren-h2           恢复报名 25 号天任或补选第三局第三轮 H2
   sudo ink-admin users [UID]                  显示注册人数及 UID、昵称、QQ 号，或查询指定 UID
   sudo ink-admin reset-password UID           交互式设置新密码，退出该账号的现有会话
   sudo ink-admin groups                       列出群号和群名

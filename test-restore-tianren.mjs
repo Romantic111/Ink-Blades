@@ -30,5 +30,20 @@ assert.equal(db.prepare("SELECT cash FROM game_player WHERE token='a'").get().ca
 db.exec("UPDATE game_player SET cell='I2' WHERE token='a'");
 assert.match(restoreTianren(db),/未重复/);
 assert.equal(db.prepare("SELECT cell FROM game_player WHERE token='a'").get().cell,'I2');
+// 模拟此前迁移已恢复队籍、第三轮未选格的情况。
+db.exec(`
+  DELETE FROM contest_audit;
+  DELETE FROM game_move;
+  INSERT INTO game_round(id,deadline,phase,match_id) VALUES(63,0,'submission',3);
+  UPDATE game_player SET match_id=3,cell='F2',cash=21.5 WHERE token='a';
+  INSERT INTO action_record VALUES(63,'a','F2',0,NULL,0);
+  INSERT INTO game_move VALUES(63,'a','D2');
+`);
+assert.throws(()=>restoreTianren(db),/已有选格/);
+db.exec("DELETE FROM game_move WHERE round=63");
+assert.match(restoreTianren(db),/已补选/);
+assert.equal(db.prepare("SELECT cell FROM game_move WHERE round=63 AND player='a'").get().cell,'H2');
+assert.equal(db.prepare("SELECT cell FROM action_record WHERE round=63 AND acted=1").get().cell,'H2');
+assert.equal(db.prepare("SELECT cash FROM game_player WHERE cell='H2'").get().cash,21.5);
 db.close();
 console.log('通过：漏选格身份校验、恢复队籍与位置、异常回滚和重复执行。');

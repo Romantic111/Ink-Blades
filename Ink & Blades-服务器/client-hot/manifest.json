@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.76",
+  "uiVersion": "1.0.77",
   "nativeVersion": "1.0.5",
-  "sourceHash": "74f234de495ac7f0",
+  "sourceHash": "2c71c0a53f0ca21c",
   "minNativeVersion": "1.0.0",
-  "hash": "697436855788821f",
-  "notes": "修复旧工程超层无法打开、附加图层数量限制和技能描述框复位",
-  "publishedAt": 1797845019228
+  "hash": "62993e4615743330",
+  "notes": "手机底栏直达工坊，简化社区导航和弹窗，优化广场、赛事与聊天布局",
+  "publishedAt": 1797847572563
 }

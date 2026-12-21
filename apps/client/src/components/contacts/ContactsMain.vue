@@ -127,7 +127,7 @@ onMounted(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
     <!-- 顶部栏 -->
-    <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+    <div :class="store.selectedProfile ? 'flex' : 'hidden md:flex'" class="h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <div class="flex items-center gap-[var(--space-1)]">
         <AppButton
           v-if="store.selectedProfile"
@@ -250,7 +250,7 @@ onMounted(() => {
             v-if="!groupedFriends.length"
             class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
           >
-            这个分组还没有好友，点右上角「加好友」找找认识的人吧。
+            这个分组还没有好友，可在「找人」中搜索昵称或 UID。
           </p>
 
           <div v-else class="pr-6 space-y-[var(--space-2)]" data-testid="contacts-alpha-list">

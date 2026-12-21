@@ -52,14 +52,14 @@ const reportOpen = ref(false);
 const modNotice = ref('');
 
 const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
-  { key: 'blog', label: '广场' },
+  { key: 'blog', label: '全部' },
   { key: 'featured', label: '精华' },
   { key: 'following', label: '关注' },
   { key: 'bookmarks', label: '收藏' },
   { key: 'columns', label: '专栏' },
   { key: 'library', label: '设计库' },
   { key: 'drafts', label: '草稿' },
-  { key: 'interact', label: '一题' },
+  { key: 'interact', label: '每日一题' },
 ];
 
 const isHubChannel = computed(
@@ -253,8 +253,8 @@ defineExpose({ openComposer });
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
     <!-- 贴吧式顶部栏：频道标题 + 居中搜索框 + 右侧主操作 -->
-    <div class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-2)] border-b border-line bg-surface px-[var(--space-2)]">
-      <div class="flex min-w-0 items-center gap-[var(--space-1)]">
+    <div v-if="!isHubChannel" class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-2)] border-b border-line bg-surface px-[var(--space-2)]">
+      <div :class="store.activeTopic ? 'flex' : 'hidden md:flex'" class="min-w-0 items-center gap-[var(--space-1)]">
         <h2 class="m-0 truncate text-[length:var(--text-md)] font-semibold text-ink-1">
           <template v-if="store.activeTopic">
             #{{ store.activeTopic }}#
@@ -281,12 +281,12 @@ defineExpose({ openComposer });
       </div>
 
       <!-- 居中圆角搜索框（桌面端与平板显示） -->
-      <form class="hidden sm:block relative w-full max-w-md" @submit.prevent="handleSearch">
+      <form :class="{ 'hidden md:block': store.activeTopic }" class="relative min-w-0 flex-1 max-w-md" @submit.prevent="handleSearch">
         <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
         <input
           v-model="store.searchQuery"
           type="search"
-          placeholder="搜索话题、帖子或作者..."
+          placeholder="搜索广场"
           data-testid="plaza-top-search-input"
           class="h-9 w-full rounded-[var(--radius-full)] border border-hairline bg-well pl-9 pr-4 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
           @search="handleSearch"
@@ -311,17 +311,17 @@ defineExpose({ openComposer });
       </div>
     </div>
 
-    <!-- 移动端 Slate Marquee 4 段胶囊频道、搜索与热门话题条（< 768px 显示） -->
+    <!-- 手机频道与热门话题（< 768px 显示） -->
     <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="flex items-center gap-1 overflow-x-auto rounded-[var(--radius-md)] bg-well p-1">
+      <div class="grid grid-cols-4 gap-1">
         <button
           v-for="ch in mobileChannels"
           :key="ch.key"
           type="button"
-          class="min-h-[32px] shrink-0 rounded-[var(--radius-sm)] px-2.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
+          class="min-h-[36px] shrink-0 rounded-[var(--radius-sm)] px-1 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
           :class="
             store.channel === ch.key && !store.activeTopic
-              ? 'bg-surface text-accent font-semibold shadow-sm'
+              ? 'bg-accent-soft text-accent font-semibold'
               : 'text-ink-2 hover:text-ink-1'
           "
           @click="store.selectChannel(ch.key)"
@@ -329,17 +329,7 @@ defineExpose({ openComposer });
           {{ ch.label }}
         </button>
       </div>
-      <form class="sm:hidden relative" @submit.prevent="handleSearch">
-        <Search class="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
-        <input
-          v-model="store.searchQuery"
-          type="search"
-          placeholder="搜索话题、帖子或作者..."
-          class="h-9 w-full rounded-[var(--radius-full)] border border-hairline bg-well pl-8 pr-3 text-[length:var(--text-xs)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
-          @search="handleSearch"
-        />
-      </form>
-      <div v-if="store.topics.length && store.channel !== 'columns' && store.channel !== 'featured'" class="flex items-center gap-1 overflow-x-auto pb-0.5">
+      <div v-if="!isHubChannel && store.topics.length && store.channel !== 'columns' && store.channel !== 'featured'" class="flex items-center gap-1 overflow-x-auto pb-0.5">
         <button
           v-for="t in store.topics.slice(0, 6)"
           :key="t.id"
@@ -369,7 +359,7 @@ defineExpose({ openComposer });
       <div class="mx-auto flex max-w-6xl items-start gap-[var(--space-3)]">
         <!-- 中间信息流 -->
         <div class="min-w-0 flex-1 space-y-[var(--space-2)]">
-          <nav v-if="store.channel === 'featured'" aria-label="精华二级板块" class="flex items-center gap-2 overflow-x-auto pb-1">
+          <nav v-if="store.channel === 'featured'" aria-label="精华二级板块" class="flex flex-wrap items-center gap-2 pb-1">
             <button v-for="section in [{ id: null, name: '全部' }, ...store.featuredSections]" :key="section.id ?? 'all'"
               type="button" :aria-pressed="store.featuredSectionId === section.id"
               class="shrink-0 rounded-[var(--radius-full)] px-3 py-1.5 text-sm font-medium"
@@ -381,7 +371,7 @@ defineExpose({ openComposer });
           <!-- 排序条 -->
           <div
             v-if="store.channel !== 'columns' && !isHubChannel"
-            class="flex items-center justify-between rounded-[var(--radius-md)] border border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]"
+            class="flex flex-wrap items-center justify-between gap-2 whitespace-nowrap"
           >
             <div class="flex items-center gap-1">
               <button
@@ -404,12 +394,12 @@ defineExpose({ openComposer });
               </button>
             </div>
             <div class="flex items-center gap-2">
-              <span class="text-[length:var(--text-xs)] text-ink-3">
+              <span class="hidden sm:inline text-[length:var(--text-xs)] text-ink-3">
                 {{ store.posts.length }} 条讨论
               </span>
               <ViewModeMorphToggle
                 :model-value="feedViewMode"
-                cards-label="动态流"
+                cards-label="卡片"
                 list-label="紧凑"
                 aria-label="切换广场视图密度"
                 @update:model-value="handleFeedViewModeChange"
@@ -564,9 +554,8 @@ defineExpose({ openComposer });
                 data-testid="plaza-empty-state"
               >
                 <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
-                  这里还没有动态，来发第一条吧。
+                  {{ store.searchQuery ? '没有找到匹配的帖子' : '这里暂时没有动态' }}
                 </p>
-                <AppButton size="sm" @click="openComposer">立即发帖</AppButton>
               </div>
 
               <div ref="feedListRef" v-else key="plaza-list" class="space-y-[var(--space-2)]">
@@ -606,66 +595,17 @@ defineExpose({ openComposer });
           </template>
         </div>
 
-        <!-- P5/P6 右侧热门榜（热门话题榜 + 精选专栏榜） -->
-        <aside
+        <!-- 宽屏只补充推荐专栏，热门话题统一在左侧选择。 -->
+        <aside v-if="!isHubChannel && store.channel !== 'columns' && rankedColumns.length"
           class="hidden xl:flex w-72 shrink-0 flex-col gap-[var(--space-2)]"
           data-testid="plaza-right-rail"
         >
-          <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-1)]">
-            <div class="flex items-center justify-between">
-              <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">热门话题榜</h3>
-              <button
-                v-if="store.activeTopic"
-                type="button"
-                class="text-[length:var(--text-xs)] text-accent hover:underline cursor-pointer"
-                @click="store.selectTopic(null)"
-              >
-                查看全部
-              </button>
-            </div>
-            <p v-if="!store.topics.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-              带 #话题# 发帖就能上榜
-            </p>
-            <ol v-else class="m-0 list-none p-0 space-y-1">
-              <li v-for="(topic, idx) in store.topics.slice(0, 8)" :key="topic.id">
-                <button
-                  type="button"
-                  class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 text-left text-[length:var(--text-sm)] hover:bg-subtle cursor-pointer"
-                  :class="store.activeTopic === topic.name ? 'bg-accent-soft text-accent font-medium' : 'text-ink-1'"
-                  @click="store.selectTopic(topic.name)"
-                >
-                  <span class="flex min-w-0 items-center gap-2">
-                    <span
-                      class="w-4 shrink-0 text-center text-[length:var(--text-xs)] font-bold"
-                      :class="idx < 3 ? 'text-accent' : 'text-ink-3'"
-                    >
-                      {{ idx + 1 }}
-                    </span>
-                    <span class="truncate">#{{ topic.name }}#</span>
-                  </span>
-                  <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3">
-                    {{ topic.postCount }} 帖
-                  </span>
-                </button>
-              </li>
-            </ol>
-          </section>
 
           <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-1)]">
             <div class="flex items-center justify-between">
               <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">精选专栏榜</h3>
-              <button
-                type="button"
-                class="text-[length:var(--text-xs)] text-accent hover:underline cursor-pointer"
-                @click="store.selectChannel('columns')"
-              >
-                全部专栏
-              </button>
             </div>
-            <p v-if="!rankedColumns.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-              暂无作者专栏
-            </p>
-            <ol v-else class="m-0 list-none p-0 space-y-1.5">
+            <ol class="m-0 list-none p-0 space-y-1.5">
               <li v-for="(col, idx) in rankedColumns" :key="col.id">
                 <button
                   type="button"

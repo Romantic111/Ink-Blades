@@ -212,16 +212,20 @@ async function loadSiteAnnouncements(): Promise<void> {
 }
 
 function handleGlobalShortcut(event: KeyboardEvent): void {
+  if (event.defaultPrevented || studioOpen.value || document.querySelector('dialog[open]')) return;
+  if (event.key !== 'Escape' && document.querySelector('[role="dialog"]')) return;
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     globalSearchOpen.value = !globalSearchOpen.value;
     return;
   }
   if (event.key === 'Escape') {
+    if (lightboxStore.isOpen) return;
+    if (downloadModalOpen.value) { downloadModalOpen.value = false; return; }
+    if (profileModal.uid) { profileModal.close(); return; }
     if (globalSearchOpen.value) { globalSearchOpen.value = false; return; }
     if (notificationDrawerOpen.value) { notificationDrawerOpen.value = false; return; }
     if (chatSearchOpen.value) { chatSearchOpen.value = false; return; }
-    if (profileModal.uid) { profileModal.close(); return; }
   }
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
   const key = event.key;
@@ -241,11 +245,6 @@ const filteredConversations = computed(() => {
   );
 });
 
-const userAvatarSrc = computed(() =>
-  auth.user?.hasAvatar && auth.user?.uid
-    ? `/api/platform/avatar/${auth.user.uid}?v=${auth.avatarVersion}`
-    : null
-);
 
 const isComposerDisabled = computed(() => {
   const conv = store.activeConversation;
@@ -568,10 +567,31 @@ async function handleDesktopNavigate(routeTarget: string): Promise<void> {
   }
 }
 
-function openWorkstationShortcut(): void {
-  activeTab.value = 'contest';
-  contestSection.value = 'workstation';
-  mobileDetailOpen.value = false;
+// 从抽屉进入个人主页时收起来源面板，避免关闭后又露出旧页面。
+watch(() => profileModal.uid, uid => {
+  if (!uid) return;
+  chatSearchOpen.value = false;
+  groupDrawerOpen.value = false;
+  notificationDrawerOpen.value = false;
+  globalSearchOpen.value = false;
+});
+
+const mobileSections = computed(() => {
+  const keys = ['messages', 'contacts'].includes(activeTab.value)
+    ? ['messages', 'contacts']
+    : ['plaza', 'moments'].includes(activeTab.value) ? ['plaza', 'moments'] : [];
+  return desktopNavItems.value.filter(item => keys.includes(item.key));
+});
+
+function dismissDialog(root: Document = document): boolean {
+  const dialogs = root.querySelectorAll<HTMLDialogElement>('dialog[open]');
+  const focused = root.activeElement?.closest<HTMLDialogElement>('dialog[open]');
+  const dialog = focused ?? dialogs[dialogs.length - 1];
+  if (!dialog) return false;
+  const editor = dialog.querySelector<HTMLIFrameElement>('iframe[title="设计工坊"]')?.contentDocument;
+  if (editor && dismissDialog(editor)) return true;
+  if (dialog.dispatchEvent(new Event('cancel', { cancelable: true })) && dialog.open) dialog.close();
+  return true;
 }
 
 async function handleRecall(msgId: number): Promise<void> {
@@ -627,8 +647,14 @@ let workspaceMounted = false;
 onMounted(async () => {
   workspaceMounted = true;
   unregisterAndroidBack = registerAndroidBackHandler(() => {
+    if (dismissDialog()) return true;
+    if (studioOpen.value) return true;
     if (lightboxStore.isOpen) {
       lightboxStore.close();
+      return true;
+    }
+    if (profileModal.uid) {
+      profileModal.close();
       return true;
     }
     if (globalSearchOpen.value) {
@@ -643,10 +669,7 @@ onMounted(async () => {
       chatSearchOpen.value = false;
       return true;
     }
-    if (profileModal.uid) {
-      profileModal.close();
-      return true;
-    }
+
     if (downloadModalOpen.value) {
       downloadModalOpen.value = false;
       return true;
@@ -661,6 +684,22 @@ onMounted(async () => {
     }
     if (activeTab.value === 'messages' && mobileDetailOpen.value) {
       mobileDetailOpen.value = false;
+      return true;
+    }
+    if (activeTab.value === 'contacts' && contactsStore.selectedProfile) {
+      contactsStore.closeProfile();
+      return true;
+    }
+    if (activeTab.value === 'me' && meSection.value !== 'profile') {
+      meSection.value = 'profile';
+      return true;
+    }
+    if (activeTab.value === 'settings' || activeTab.value === 'admin') {
+      switchTab('me');
+      return true;
+    }
+    if (activeTab.value === 'moments') {
+      switchTab('plaza');
       return true;
     }
     if (activeTab.value !== 'messages') {
@@ -714,15 +753,31 @@ onUnmounted(() => {
   <div class="ib-workspace-shell flex h-full flex-col bg-canvas text-ink-1">
     <!-- 顶部应用栏（克制精简：品牌标识 + 搜索/通知/管理/主题/头像入口） -->
     <header class="ib-workspace-topbar shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
-      <div class="flex h-13 sm:h-14 items-center justify-between gap-[var(--space-2)] px-[var(--space-2)] sm:px-[var(--space-3)]">
-        <div class="flex min-w-0 items-center gap-[var(--space-1)]">
+      <div :class="activeTab === 'messages' && mobileDetailOpen ? 'hidden md:flex' : 'flex'" class="h-13 sm:h-14 items-center justify-between gap-[var(--space-2)] px-[var(--space-2)] sm:px-[var(--space-3)]">
+        <div class="flex min-w-0 items-center gap-3 md:hidden">
+          <button v-for="item in mobileSections" :key="item.key" type="button"
+            :aria-current="activeTab === item.key ? 'page' : undefined"
+            :class="activeTab === item.key ? 'border-accent text-ink-1 font-bold' : 'border-transparent text-ink-2'"
+            class="relative min-h-[44px] border-b-2 text-base"
+            @click="item.key !== 'studio' && switchTab(item.key)">
+            {{ item.label }}
+            <span v-if="item.count || item.dot" class="absolute top-1 -right-1 size-2 rounded-full bg-accent" />
+          </button>
+          <button v-if="activeTab === 'settings' || activeTab === 'admin'" class="flex min-h-[44px] items-center gap-1" @click="switchTab('me')">
+            <ArrowLeft class="size-4" />我的
+          </button>
+          <strong v-else-if="!mobileSections.length">{{ activeTab === 'contest' ? '赛事' : '我的' }}</strong>
+        </div>
+        <div class="hidden md:flex min-w-0 items-center gap-[var(--space-1)]">
           <AppBrandLogo size="sm" />
           <span class="font-bold text-[length:var(--text-md)] tracking-tight text-ink-1">
             Ink &amp; Blades
           </span>
         </div>
 
-        <div class="flex shrink-0 items-center gap-[var(--space-1)]">
+        <div class="flex shrink-0 items-center gap-1 sm:gap-[var(--space-1)]">
+          <button v-if="activeTab === 'me'" type="button" data-testid="me-header-settings-btn"
+            class="min-h-[40px] px-1 font-medium md:hidden" @click="openSettings()">设置</button>
           <AppButton
             variant="ghost"
             size="sm"
@@ -759,28 +814,28 @@ onUnmounted(() => {
             v-if="auth.user?.role === 'admin' || auth.user?.isModerator"
             :variant="activeTab === 'admin' ? 'primary' : 'secondary'"
             size="sm"
-            class="size-10 px-0 sm:h-8 sm:w-auto sm:px-3"
+            :class="activeTab === 'me' ? 'px-2' : 'hidden md:inline-flex'"
             title="站内管理后台"
             aria-label="站内管理后台"
             data-testid="top-admin-btn"
             @click="switchTab('admin')"
           >
-            <Shield class="size-4" aria-hidden="true" />
-            <span class="hidden sm:inline">管理</span>
+            <Shield class="hidden sm:block size-4" aria-hidden="true" />
+            <span>管理</span>
           </AppButton>
 
           <AppButton
             v-if="isWebBrowser"
             variant="secondary"
             size="sm"
-            class="size-10 px-0 sm:h-8 sm:w-auto sm:px-3"
+            :class="activeTab === 'me' ? 'px-2' : 'hidden md:inline-flex'"
             title="下载客户端"
             aria-label="下载客户端"
             data-testid="web-download-client-btn"
             @click="downloadModalOpen = true"
           >
-            <Download class="size-4" aria-hidden="true" />
-            <span class="hidden sm:inline">下载客户端</span>
+            <Download class="hidden sm:block size-4" aria-hidden="true" />
+            <span>下载<span class="hidden md:inline">客户端</span></span>
           </AppButton>
           <div
             class="hidden md:block w-[60px] shrink-0"
@@ -789,21 +844,6 @@ onUnmounted(() => {
           >
             <PixelToggle :options="pixelThemeOptions" />
           </div>
-          <button
-            v-if="auth.user"
-            type="button"
-            class="hidden md:inline-flex cursor-pointer items-center rounded-[var(--radius-full)] p-0.5 transition-opacity hover:opacity-85"
-            :title="`${auth.user.nickname} · 进入个人主页`"
-            aria-label="进入个人主页"
-            @click="switchTab('me')"
-          >
-            <AppAvatar
-              size="sm"
-              :src="userAvatarSrc"
-              :has-image="auth.user.hasAvatar"
-              :name="auth.user.nickname"
-            />
-          </button>
         </div>
       </div>
     </header>
@@ -869,7 +909,7 @@ onUnmounted(() => {
 
     <!-- 主体区：桌面三栏（>= 768px） + 移动单栏推入与底部 Tab（< 768px） -->
     <div class="ib-workspace-body flex min-h-0 flex-1 overflow-hidden">
-      <!-- 桌面左侧流体提示导航栏 -->
+      <!-- 桌面左侧主导航 -->
       <FluidTooltipNav
         :items="desktopNavItems"
         :active-key="activeTab === 'admin' ? 'me' : activeTab"
@@ -901,13 +941,13 @@ onUnmounted(() => {
             <AppButton
               variant="secondary"
               size="sm"
-              class="size-10 sm:size-9 shrink-0 px-0"
+              class="h-10 shrink-0 px-2"
               aria-label="发起群聊"
               title="发起群聊"
               data-testid="open-create-group-btn"
               @click="createGroupOpen = true"
             >
-              <Plus class="size-4" aria-hidden="true" />
+              <Plus class="size-4" aria-hidden="true" />建群
             </AppButton>
             <AppButton
               variant="ghost"
@@ -1056,7 +1096,7 @@ onUnmounted(() => {
               <AppButton
                 variant="ghost"
                 size="sm"
-                class="md:hidden size-8 shrink-0 px-0"
+                class="md:hidden size-10 shrink-0 px-0"
                 aria-label="返回会话列表"
                 @click="mobileDetailOpen = false"
               >
@@ -1362,7 +1402,6 @@ onUnmounted(() => {
           v-model:section="meSection"
           @logout="handleLogout"
           @open-plaza="openPlazaScope"
-          @open-settings="openSettings()"
         />
 
         <!-- 站内管理后台 -->
@@ -1396,7 +1435,7 @@ onUnmounted(() => {
       </main>
     </div>
 
-    <!-- 移动端玻璃底栏 + 展开六宫格菜单（< 768px 展示，进入聊天详情时收起） -->
+    <!-- 移动端主导航（< 768px 展示，进入聊天详情时收起） -->
     <Studio v-if="studioOpen && auth.user" :key="auth.user.uid" :uid="auth.user.uid" @close="studioOpen = false" />
     <GlassTabMenuNav
       @open-studio="openStudio"
@@ -1407,13 +1446,8 @@ onUnmounted(() => {
       :moments-dot="notificationsStore.hasUnreadMoments"
       :contacts-pending="contactsStore.pendingCount"
       :contacts-dot="notificationsStore.friendUnread > 0"
-      :is-dark="theme.resolvedTheme === 'dark'"
       :has-update="updaterStore.available !== 'none'"
       @select-tab="switchTab"
-      @open-workstation="openWorkstationShortcut"
-      @create-group="createGroupOpen = true"
-      @toggle-theme="theme.toggleQuickTheme()"
-      @open-settings="openSettings(updaterStore.available !== 'none' ? 'about' : 'general')"
     />
 
     <!-- 发起群聊弹窗 & 群详情抽屉 -->

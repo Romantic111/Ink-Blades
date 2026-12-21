@@ -68,17 +68,6 @@ async function copyGroupNo(): Promise<void> {
             三国杀武将设计赛 · 搜物资 · 比设计 · 双闸撤离
           </p>
         </div>
-        <div class="flex flex-wrap items-center gap-[var(--space-1)]">
-          <AppButton size="sm" data-testid="contest-go-workstation-btn" @click="emit('navigate', 'workstation')">
-            进入赛事工作台
-          </AppButton>
-          <AppButton variant="secondary" size="sm" data-testid="contest-go-signup-btn" @click="emit('navigate', 'signup')">
-            报名与队伍
-          </AppButton>
-          <AppButton variant="secondary" size="sm" @click="emit('navigate', 'results')">
-            赛事成绩公示
-          </AppButton>
-        </div>
       </div>
 
       <p class="m-0 rounded-[var(--radius-sm)] bg-subtle px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-sm)] text-ink-2">

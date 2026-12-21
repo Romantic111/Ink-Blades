@@ -123,8 +123,12 @@ const price=computed(()=>{const [a,b]=String(settings.price||'').split(',').map(
 </button>
 <Teleport to="body" :disabled="Boolean(inline)">
 <component :is="inline ? 'div' : 'dialog'" ref="modal" :class="inline ? 'hub hub-inline' : 'hub'" :aria-labelledby="inline ? undefined : 'hub-dialog-title'" :closedby="inline ? undefined : (busy ? 'none' : 'any')" @cancel="!inline && busy && $event.preventDefault()">
-<header><h2 id="hub-dialog-title" class="m-0 text-[length:var(--text-md)] font-bold">{{data.profile?.nickname||'Ink & Blades'}} · {{tab}}</h2><button v-if="!inline" type="button" aria-label="关闭" :disabled="busy" @click="(modal as HTMLDialogElement|undefined)?.close?.()"><X class="size-4"/></button></header>
-<nav><button v-for="k in tabs" :key="k" :class="{chosen:tab===k}" @click="tab=k;selected=undefined;msg='';search=''">{{k}}</button></nav>
+<header v-if="!inline"><h2 id="hub-dialog-title" class="m-0 text-[length:var(--text-md)] font-bold">{{data.profile?.nickname||'Ink & Blades'}} · {{tab}}</h2><button v-if="!inline" type="button" aria-label="关闭" :disabled="busy" @click="(modal as HTMLDialogElement|undefined)?.close?.()"><X class="size-4"/></button></header>
+<nav aria-label="创作工具">
+  <button v-if="inline && initialTab && tab !== initialTab" @click="tab=initialTab;selected=undefined;msg='';search=''">返回{{ initialTab }}</button>
+  <button v-for="k in tabs.filter(k => !inline || !['设计库','草稿箱','互动'].includes(k))"
+    :key="k" :class="{chosen:tab===k}" @click="tab=k;selected=undefined;msg='';search=''">{{ k === '收藏夹' ? '设计收藏' : k }}</button>
+</nav>
 <div role="status">{{busy?'处理中…':msg}}</div>
 <fieldset :disabled="busy">
 <template v-if="['设计库','互动','收藏夹'].includes(tab)">
@@ -242,4 +246,9 @@ small{color:var(--ink-2)}
 p{white-space:pre-wrap;margin:10px 0;line-height:1.7}
 summary,button{cursor:pointer}
 fieldset{min-width:0}
+@media(max-width:767px){
+  dialog.hub[open]{width:100%;height:100%;max-height:none;max-width:none;border:0;border-radius:0;padding-block:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom))}
+  .hub-inline nav button{padding:6px 4px;border:0;font-size:var(--text-xs)}
+  dialog.hub header{position:sticky;top:0;background:var(--surface);z-index:1}
+}
 </style>

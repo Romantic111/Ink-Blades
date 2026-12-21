@@ -147,7 +147,7 @@ watch(
 <template>
   <div
     v-if="effectiveUid"
-    class="fixed inset-0 z-40 flex items-center justify-center bg-ink-1/45 p-[var(--space-2)]"
+    class="community-sheet fixed inset-0 z-40 flex items-center justify-center bg-ink-1/45 p-[var(--space-2)]"
     role="dialog"
     aria-modal="true"
     aria-label="设计师个人主页"
@@ -155,12 +155,12 @@ watch(
     @click.self="handleClose"
   >
     <div class="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-line bg-canvas shadow-lg">
-      <div class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-[var(--space-3)]">
+      <div class="flex min-h-[52px] shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 md:px-[var(--space-3)]">
         <div class="flex items-center gap-3 min-w-0">
-          <span class="truncate text-[length:var(--text-md)] font-bold text-ink-1">
+          <span class="hidden sm:block truncate text-[length:var(--text-md)] font-bold text-ink-1">
             {{ targetProfile?.nickname || (isSelf ? auth.user?.nickname : '') || `UID #${effectiveUid}` }}
           </span>
-          <div class="inline-flex rounded-[var(--radius-sm)] border border-hairline bg-well p-0.5 text-[length:var(--text-xs)]">
+          <div class="inline-flex whitespace-nowrap rounded-[var(--radius-sm)] border border-hairline bg-well p-0.5 text-[length:var(--text-xs)]">
             <button
               type="button"
               class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors"

@@ -341,14 +341,14 @@ onMounted(() => {
 
     <!-- 移动端分区条 (< 768px) -->
     <div
-      class="flex md:hidden shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-[var(--space-2)] py-2"
+      class="flex md:hidden shrink-0 flex-wrap items-center gap-1 border-b border-line bg-surface px-[var(--space-2)] py-2"
       data-testid="settings-mobile-tabs"
     >
       <button
         v-for="tab in navItems"
         :key="tab.key"
         type="button"
-        class="shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
+        class="min-h-[36px] grow shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
         :class="activeSection === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
         :data-testid="`settings-mobile-tab-${tab.key}`"
         @click="emit('update:section', tab.key)"

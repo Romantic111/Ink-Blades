@@ -5,7 +5,6 @@ import {
   Heart,
   MessageCircle,
   RefreshCw,
-  Settings,
 } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
 import MePortfolioPanel from './MePortfolioPanel.vue';
@@ -26,7 +25,6 @@ const emit = defineEmits<{
   'update:section': [value: MeSection];
   logout: [];
   openPlaza: [scope: 'blog' | 'bookmarks'];
-  openSettings: [];
 }>();
 
 const auth = useAuthStore();
@@ -85,10 +83,10 @@ const roleLabel = computed(() => {
 });
 
 const mobileSections: Array<{ key: MeSection; label: string }> = [
-  { key: 'profile', label: '个人主页' },
-  { key: 'submissions', label: '我的投稿' },
+  { key: 'profile', label: '主页' },
+  { key: 'submissions', label: '投稿' },
   { key: 'portfolio', label: '作品集' },
-  { key: 'my-posts', label: '我的动态' },
+  { key: 'my-posts', label: '动态' },
 ];
 
 async function loadOverview(): Promise<void> {
@@ -171,7 +169,7 @@ onMounted(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
     <!-- 顶部栏 -->
-    <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+    <div class="hidden md:flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
         <template v-if="section === 'portfolio'">作品集与荣誉勋章</template>
         <template v-else-if="section === 'submissions'">我的投稿</template>
@@ -180,16 +178,6 @@ onMounted(() => {
       </h2>
 
       <div class="flex items-center gap-[var(--space-1)]">
-        <AppButton
-          variant="secondary"
-          size="sm"
-          class="md:hidden"
-          data-testid="me-header-settings-btn"
-          @click="emit('openSettings')"
-        >
-          <Settings class="size-4" />
-          <span>设置</span>
-        </AppButton>
         <AppButton
           variant="ghost"
           size="sm"
@@ -209,13 +197,14 @@ onMounted(() => {
           v-for="item in mobileSections"
           :key="item.key"
           type="button"
-          class="min-h-[32px] rounded-[var(--radius-sm)] px-2 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
+          class="min-h-[38px] rounded-[var(--radius-sm)] px-0.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
           :class="section === item.key ? 'bg-surface text-accent font-semibold shadow-sm' : 'text-ink-2 hover:text-ink-1'"
           @click="emit('update:section', item.key)"
         >
           {{ item.label }}
         </button>
       </div>
+      <button class="grid w-10 shrink-0 place-items-center" aria-label="刷新当前面板" :disabled="loadingOverview" @click="loadOverview()"><RefreshCw class="size-4" /></button>
     </div>
 
     <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">

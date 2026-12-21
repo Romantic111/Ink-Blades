@@ -158,10 +158,7 @@ const isCommandPrefix = computed(() => query.value.trim().startsWith('>'));
 const matchedCommands = computed<QuickCommand[]>(() => {
   const raw = query.value.trim();
   const term = raw.replace(/^>\s*/, '').toLowerCase();
-  if (!raw) {
-    // 空输入时展示最常用的 6 条快捷命令
-    return allCommands.value.slice(0, 6);
-  }
+  if (!raw) return [];
   if (isCommandPrefix.value && !term) {
     return allCommands.value;
   }
@@ -213,10 +210,10 @@ const result = ref<GlobalSearchResponse | null>(null);
 const tabs: Array<{ key: SearchTab; label: string }> = [
   { key: 'all', label: '全部' },
   { key: 'users', label: '用户' },
-  { key: 'posts', label: '广场动态' },
+  { key: 'posts', label: '帖子' },
   { key: 'columns', label: '专栏' },
-  { key: 'chat', label: '聊天记录' },
-  { key: 'works', label: 'DIY 武将' },
+  { key: 'chat', label: '聊天' },
+  { key: 'works', label: '武将' },
 ];
 
 const factions = ['魏', '蜀', '吴', '群', '神', '晋'];
@@ -228,9 +225,9 @@ async function runSearch(): Promise<void> {
     result.value = await platformApi.globalSearch({
       q: query.value.trim(),
       type: activeType.value,
-      topic: selectedTopic.value || undefined,
-      faction: selectedFaction.value || undefined,
-      season: selectedSeason.value || undefined,
+      topic: activeType.value === 'posts' ? selectedTopic.value || undefined : undefined,
+      faction: ['works', 'posts'].includes(activeType.value) ? selectedFaction.value || undefined : undefined,
+      season: ['works', 'posts'].includes(activeType.value) ? selectedSeason.value || undefined : undefined,
     });
   } finally {
     loading.value = false;
@@ -259,7 +256,7 @@ watch(query, () => {
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-40 flex items-start justify-center bg-ink-1/45 p-[var(--space-2)] pt-[max(var(--space-3),calc(var(--space-2)+env(safe-area-inset-top)))] sm:pt-16"
+    class="community-sheet fixed inset-0 z-40 flex items-start justify-center bg-ink-1/45 p-[var(--space-2)] pt-[max(var(--space-3),calc(var(--space-2)+env(safe-area-inset-top)))] sm:pt-16"
     role="dialog"
     aria-modal="true"
     aria-label="全站统一搜索"
@@ -275,7 +272,7 @@ watch(query, () => {
           v-model="query"
           type="search"
           autofocus
-          placeholder="搜索用户 / 帖子 / 武将，或输入 > 执行快捷命令（↑↓ 选择，Enter 执行）..."
+          placeholder="搜索社区，输入 > 查看命令"
           data-testid="global-search-input"
           class="h-9 flex-1 bg-transparent text-[length:var(--text-base)] text-ink-1 placeholder:text-ink-3 focus:outline-none"
           @keydown="handleInputKeydown"
@@ -295,12 +292,12 @@ watch(query, () => {
 
       <!-- 类型 Tab 与筛选芯片 -->
       <div class="shrink-0 space-y-2 border-b border-line bg-canvas px-[var(--space-2)] py-2">
-        <div class="flex items-center gap-1 overflow-x-auto">
+        <div class="flex flex-wrap items-center gap-1">
           <button
             v-for="tab in tabs"
             :key="tab.key"
             type="button"
-            class="shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
+            class="min-h-[36px] grow cursor-pointer rounded-[var(--radius-sm)] px-1.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
             :class="activeType === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
             :data-testid="`global-search-tab-${tab.key}`"
             @click="activeType = tab.key"
@@ -309,7 +306,7 @@ watch(query, () => {
           </button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
+        <div v-if="activeType === 'works' || activeType === 'posts'" class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
           <span class="text-ink-3">势力：</span>
           <button
             v-for="fac in factions"
@@ -327,7 +324,7 @@ watch(query, () => {
             {{ fac }}
           </button>
 
-          <template v-if="result?.filters.topics.length">
+          <template v-if="activeType === 'posts' && result?.filters.topics.length">
             <span class="ml-2 text-ink-3">话题：</span>
             <button
               v-for="topic in result.filters.topics.slice(0, 6)"

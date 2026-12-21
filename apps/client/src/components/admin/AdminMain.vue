@@ -554,12 +554,12 @@ onMounted(() => {
     </div>
 
     <!-- 移动端分区条 -->
-    <div class="flex md:hidden shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-[var(--space-2)] py-2">
+    <div class="flex md:hidden shrink-0 flex-wrap items-center gap-1 border-b border-line bg-surface px-[var(--space-2)] py-2">
       <button
         v-for="tab in mobileTabs"
         :key="tab.key"
         type="button"
-        class="shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium"
+        class="min-h-[36px] grow shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium"
         :class="section === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
         @click="emit('update:section', tab.key)"
       >

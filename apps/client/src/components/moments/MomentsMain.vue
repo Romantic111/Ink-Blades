@@ -156,7 +156,6 @@ defineExpose({ openComposer });
             <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
               这里还空着，发一条朋友圈给好友看吧。
             </p>
-            <AppButton size="sm" @click="openComposer">发一条朋友圈</AppButton>
           </div>
 
           <div v-else key="moments-list" class="space-y-[var(--space-2)]">

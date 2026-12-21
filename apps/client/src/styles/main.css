@@ -453,3 +453,24 @@
     animation: ib-pulse-ring 2.4s var(--ease-snappy) infinite;
   }
 }
+
+/* 手机上的搜索与个人详情使用完整页面，给输入和阅读留出空间。 */
+@media (max-width: 767px) {
+  .community-sheet[role="dialog"] {
+    padding: 0;
+  }
+  .community-sheet[role="dialog"] > div:first-child,
+  dialog[aria-labelledby="post-composer-title"][open] {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  .community-sheet button[aria-label^="关闭"] {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}

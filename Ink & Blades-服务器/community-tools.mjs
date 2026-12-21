@@ -273,6 +273,12 @@ function events(db,user,b){
   }:null;
   return {list,event,owner,requests:requests(),admin,judge,panel:admin?panel.map(j=>one(db,'SELECT uid,nickname FROM platform_user WHERE uid=?',j)).filter(Boolean):undefined,canEnter,board,config:admin?cfg:{format:cfg.format,mode:cfg.mode,dimensions:cfg.dimensions},entries:blind?entries.filter(e=>assigned(e.id)):entries,design:mine?.design?JSON.parse(mine.design):undefined,mine:mine?.body||'',open:now<event.deadline};
 }
+function notifyPending(db,user,match,id,people,now){
+  for(const p of people)run(db,`INSERT INTO system_notification(recipient_id,kind,title,snippet,link_tab,created_at)
+    VALUES(?,'contest','三角D · 投稿提醒',?,'contest',?)`,p.id,'第'+match+'局第'+((id-1)%30+1)+'轮还有未确认的作品，请到赛事工作台提交。',now);
+  run(db,'INSERT OR REPLACE INTO contest_reminder VALUES(?,?)',id,now);
+  audit(db,user.nickname,'催稿',id,{通知人数:people.length});
+}
 function manage(db,user,b){
   const round=one(db,'SELECT * FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1',b.match);
   const autoReport=!!one(db,'SELECT 1 FROM report_config');
@@ -286,15 +292,33 @@ function manage(db,user,b){
     audit(db,user.nickname,'自动战报',null,{状态:[autoReport,b.enable]});
     return manage(db,user,{op:'manage',match:b.match});
   }
-  if(!round){check(b.op==='manage','未开赛');return {logs:logs(),autoReport};}
+  const pending=(id)=>all(db,`SELECT DISTINCT u.id,r.nickname FROM assignment a JOIN game_player p ON p.token=a.player
+    JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=p.token JOIN registration r ON r.token=p.token
+    WHERE a.round=? AND (a.skill IS NULL OR a.confirmed=0) AND p.withdrawn_round IS NULL AND p.eliminated_round IS NULL ORDER BY u.id`,id);
+  const now=Date.now();
+  const reminders=Array.from({length:5},(_,i)=>{
+    const match=i+1;
+    const g=one(db,'SELECT id,phase FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1',match);
+    const people=g?.phase==='submission'?pending(g.id):[];
+    const sent=g?one(db,'SELECT sent FROM contest_reminder WHERE round=?',g.id)?.sent:0;
+    return {match,round:g?.id??0,phase:g?.phase??'waiting',people,wait:Math.max(0,Math.ceil(((sent||0)+600000-now)/1000))};
+  });
+  if(b.op==='remindAll'){
+    check(!one(db,'SELECT 1 FROM game_publication'),'赛事已结束',409);
+    const available=reminders.filter(row=>row.people.length&&!row.wait);
+    check(available.length&&Array.isArray(b.targets)&&available.length===b.targets.length&&available.every((row,i)=>
+      b.targets[i]?.round===row.round&&JSON.stringify(b.targets[i].names)===JSON.stringify(row.people.map(p=>p.nickname))
+    ),'催稿名单或轮次有变化，请刷新后重新确认',409);
+    for(const row of available)notifyPending(db,user,row.match,row.round,row.people,now);
+    return manage(db,user,{op:'manage',match:b.match});
+  }
+  const reminderOverview=reminders.map(({people,...row})=>({...row,names:people.map(p=>p.nickname)}));
+  if(!round){check(b.op==='manage','未开赛');return {logs:logs(),autoReport,reminderOverview};}
   const id=round.id,match=round.match_id;
   const last=one(db,`SELECT g.id FROM game_round g JOIN settlement_history h ON g.id=h.round
     WHERE g.match_id=? AND phase='settled' ORDER BY g.id DESC LIMIT 1`,match)?.id;
   const players=()=>all(db,`SELECT r.id uid,r.nickname,p.cash,COALESCE(p.team_name,p.team_id) team
     FROM game_player p JOIN registration r ON p.token=r.token WHERE p.match_id=? AND p.withdrawn_round IS NULL AND p.eliminated_round IS NULL ORDER BY r.id`,match);
-  const pending=()=>all(db,`SELECT DISTINCT u.id,r.nickname FROM assignment a JOIN game_player p ON p.token=a.player
-    JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=p.token JOIN registration r ON r.token=p.token
-    WHERE a.round=? AND (a.skill IS NULL OR a.confirmed=0) AND p.withdrawn_round IS NULL AND p.eliminated_round IS NULL`,id);
   if(b.op!=='manage'){
     check(id===b.round&&round.phase!=='finished'&&!one(db,'SELECT 1 FROM game_publication'),'轮次已变化或赛事结束，请刷新',409);
     if(b.op==='adjust'){
@@ -308,12 +332,9 @@ function manage(db,user,b){
       audit(db,user.nickname,'资金调整',id,{选手:p.nickname,报名号:b.uid,余额:[p.cash,Number((p.cash+delta).toFixed(2))],原因:reason});
     }else if(b.op==='remind'){
       check(round.phase==='submission','当前未开放投稿');
-      const people=pending(),now=Date.now();
+      const people=pending(id);
       check(people.length&&now-(one(db,'SELECT sent FROM contest_reminder WHERE round=?',id)?.sent||0)>=600000,'无人待交或距上次提醒不足 10 分钟',409);
-      for(const p of people)run(db,`INSERT INTO system_notification(recipient_id,kind,title,snippet,link_tab,created_at)
-        VALUES(?,'contest','三角D · 投稿提醒',?,'contest',?)`,p.id,'第'+match+'局第'+((id-1)%30+1)+'轮还有未确认的作品，请到赛事工作台提交。',now);
-      run(db,'INSERT OR REPLACE INTO contest_reminder VALUES(?,?)',id,now);
-      audit(db,user.nickname,'催稿',id,{通知人数:people.length});
+      notifyPending(db,user,match,id,people,now);
     }else if(b.op==='rollback'){
       check(last&&b.target===last,'没有可用快照',409);
       rollback(db,last,match);
@@ -339,7 +360,7 @@ function manage(db,user,b){
     judge.done+=part.done;
     judge.total+=part.total;
   }
-  return {autoReport,round:id,phase:round.phase,last,players:players(),judges,judgeOverview:[...overview.values()],pending:round.phase==='submission'?pending().map(p=>p.nickname):[],logs:logs()};
+  return {reminderOverview,autoReport,round:id,phase:round.phase,last,players:players(),judges,judgeOverview:[...overview.values()],pending:round.phase==='submission'?pending(id).map(p=>p.nickname):[],logs:logs()};
 }
 const generating=new Set();
 // 只处理开启后新结算的数据，失败后由主办手动重试，避免循环调用模型。

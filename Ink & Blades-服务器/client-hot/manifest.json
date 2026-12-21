@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.79",
+  "uiVersion": "1.0.80",
   "nativeVersion": "1.0.5",
-  "sourceHash": "2e82391fcdcafc84",
+  "sourceHash": "6003d4aed0f37902",
   "minNativeVersion": "1.0.0",
-  "hash": "f49c7252869fc67d",
-  "notes": "重构社区视觉与交互质感：恢复桌面流体提示导航与移动磨砂六宫格底栏，新增弹簧滑块分段器、指针追光卡片、滚动数字计数器与创作快捷坞",
-  "publishedAt": 1797848486066
+  "hash": "709f5f02f3aa6a7c",
+  "notes": "三角D赛事管理同时显示五局待交名单，支持统一确认催稿",
+  "publishedAt": 1797849062474
 }

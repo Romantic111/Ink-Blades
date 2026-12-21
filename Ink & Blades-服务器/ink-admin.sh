@@ -5,6 +5,7 @@ usage() {
   cat <<'EOF'
 用法
   sudo ink-admin update                       部署 GitHub main 的最新版本
+  sudo ink-admin restore-tianren-h2           仅恢复报名 25 号天任的漏选格弃权并定位 H2
   sudo ink-admin users [UID]                  显示注册人数及 UID、昵称、QQ 号，或查询指定 UID
   sudo ink-admin reset-password UID           交互式设置新密码，退出该账号的现有会话
   sudo ink-admin groups                       列出群号和群名
@@ -17,7 +18,7 @@ EOF
 
 case "${1:-help}" in
   help|-h|--help) usage; exit 0 ;;
-  backup|backups|restore|rollback|update|users|groups|chat|reset-password) ;;
+  backup|backups|restore|rollback|update|restore-tianren-h2|users|groups|chat|reset-password) ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -49,6 +50,11 @@ fi
 
 node_bin=/opt/sjd-action/runtime/bin/node
 if [[ ! -x "$node_bin" ]]; then node_bin="$(command -v node)"; fi
+if [[ "$1" == restore-tianren-h2 ]]; then
+  [[ $# == 1 ]] || exit 2
+  exec "$node_bin" /opt/sjd-action/restore-tianren.mjs
+fi
+
 if [[ "$1" == reset-password ]]; then
   set +x
   if (( $# != 2 )) || [[ ! "$2" =~ ^[0-9]+$ ]]; then usage >&2; exit 2; fi

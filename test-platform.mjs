@@ -403,7 +403,11 @@ async function settle(round,entries,heart=[]){
     await status('w');
     const beforeReminder=await toolsApi(organizer,'manage',{match:1});
     assert(beforeReminder.pending.length>0);
-    await toolsApi(organizer,'remind',{match:1,round});
+    assert.deepEqual(beforeReminder.reminderOverview.map(row=>row.match),[1,2,3,4,5]);
+    const targets=beforeReminder.reminderOverview.filter(row=>row.names.length).map(({round,names})=>({round,names}));
+    await toolsApi(organizer,'remindAll',{match:1,targets:[]},409);
+    await toolsApi(organizer,'remindAll',{match:1,targets});
+    await toolsApi(organizer,'remindAll',{match:1,targets},409);
     await toolsApi(organizer,'remind',{match:1,round},409);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM system_notification WHERE title='三角D · 投稿提醒'").get().n,beforeReminder.pending.length);
   }

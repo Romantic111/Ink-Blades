@@ -4,8 +4,11 @@ import {z} from 'zod';
 import {useTools} from '@/api/tools';
 const props=defineProps<{match:number}>();
 const emit=defineEmits<{refresh:[]}>();
-const phases:Record<string,string>={move:'选格',submission:'投稿',review:'阅卷',settled:'已结算',finished:'已结束'};
+const phases:Record<string,string>={waiting:'未开赛',move:'选格',submission:'投稿',review:'阅卷',settled:'已结算',finished:'已结束'};
 const schema=z.object({
+  reminderOverview:z.array(z.object({
+    match:z.number(),round:z.number(),phase:z.string(),names:z.string().array(),wait:z.number()
+  })).optional(),
   judgeOverview:z.array(z.object({name:z.string(),done:z.number(),total:z.number(),parts:z.array(z.object({
     match:z.number(),round:z.number(),phase:z.string(),done:z.number(),total:z.number()
   }))})).optional(),
@@ -16,6 +19,8 @@ const schema=z.object({
 });
 const data=ref<z.infer<typeof schema>>(),uid=ref(0),delta=ref<number>(),reason=ref(''),expanded=ref(false);
 const {busy,message,send}=useTools(schema);
+const ready=computed(()=>data.value?.reminderOverview?.filter(row=>row.names.length&&!row.wait)??[]);
+const count=computed(()=>ready.value.reduce((sum,row)=>sum+row.names.length,0));
 const chosen=computed(()=>data.value?.players?.find(p=>p.uid===uid.value));
 const names:Record<string,string>={gameStart:'开赛 / 补队',gameDeadline:'选格截止',setSubmissionDeadline:'投稿截止',lock:'锁稿',gameSettle:'手动结算',gameNext:'推进轮次',gamePublish:'公示成绩',gameHeartMark:'非洲之心标记',saveQuestionBank:'更新题库',manualScores:'主办评分',proxySubmit:'代投与恢复弃权',grantSubmissionEdit:'增加投稿次数',cancelContestTeam:'取消队伍',organizerAddMember:'补录成员'};
 function describe(raw:string){
@@ -47,6 +52,12 @@ function confirmAction(op:string){
     prompt.value=r?.autoReport?'关闭全场自动战报？':'所有场次新结算后，自动将匿名战况交给 DeepSeek 并公开生成的战报，可能产生模型费用。确认开启？';
     dialog.value?.showModal();return;
   }
+  if(op==='remindAll'){
+    if(!count.value)return;
+    pending={op,match:props.match,targets:ready.value.map(({round,names})=>({round,names}))};
+    prompt.value='向'+ready.value.map(row=>label(row.round)+'（'+row.names.length+'人）').join('、')+'共 '+count.value+' 人发送投稿提醒？';
+    dialog.value?.showModal();return;
+  }
   if(!r?.round)return;
   pending={op,match:props.match,round:r.round,uid:p?.uid,balance:p?.cash,delta:delta.value,reason:reason.value,target:r.last};
   prompt.value=op==='adjust'?p?.nickname+' · '+p?.cash+' → '+Number(((p?.cash||0)+Number(delta.value)).toFixed(2))+' w · '+reason.value:
@@ -72,6 +83,19 @@ onUnmounted(()=>clearInterval(timer));
     <button :disabled="busy" @click="confirmAction('autoReport')">{{data.autoReport?'关闭':'开启'}}全场自动战报</button>
     <small>仅处理开启后的新结算轮次 · 未开启时仍有数据摘要</small>
   </div>
+  <article v-if="data?.reminderOverview">
+    <div class="line">
+      <b>五局催稿</b>
+      <button :disabled="busy||!count" @click="confirmAction('remindAll')">一键催稿 · {{count}} 人</button>
+    </div>
+    <div v-for="row in data.reminderOverview" :key="row.match" class="line">
+      <strong>{{ row.round ? label(row.round) : '第'+row.match+'局' }}</strong>
+      <span v-if="row.phase!=='submission'">{{phases[row.phase]||row.phase}}</span>
+      <span v-else-if="!row.names.length">已全部交齐</span>
+      <span v-else>{{row.names.length}} 人待交 · {{row.names.join('、')}} <small v-if="row.wait">约 {{Math.ceil(row.wait/60)}} 分钟后可催</small></span>
+    </div>
+    <small>各局按最新一轮统计，10 分钟内已提醒的局自动跳过。</small>
+  </article>
   <template v-if="data?.round">
     <article v-if="data.judgeOverview">
       <b>阅卷总进度</b> <small>按各局最新一轮汇总 · 已评 / 已确认稿件</small>
@@ -91,15 +115,15 @@ onUnmounted(()=>clearInterval(timer));
       <b>本轮阅卷</b>
       <div v-for="(j,i) in data.judges" :key="i" class="line"><span>{{j.name}}</span><progress :value="j.done" :max="j.total||1" />已评 {{j.done}} / {{j.total}} · 剩余 {{j.total-j.done}}</div>
     </article>
-    <article>
-      <b>单局操作 · {{label(data.round)}}</b>
+    <article v-if="!data.reminderOverview">
+      <b>本局催稿 · {{label(data.round)}}</b>
       <div v-if="data.phase==='submission'" class="line">
         <button :disabled="busy||!data.pending?.length" @click="confirmAction('remind')">一键催稿 · {{data.pending?.length}} 人</button>
         <small>{{data.pending?.join('、') || '已全部交齐'}} · 每局每轮间隔 10 分钟</small>
       </div>
     </article>
     <article v-if="data.phase!=='finished'">
-      <b>局内物资调整</b>
+      <b>局内物资调整 · {{label(data.round)}}</b>
       <div class="line">
         <select v-model="uid" aria-label="选手"><option :value="0">选择选手</option><option v-for="p in data.players" :value="p.uid" :key="p.uid">{{p.team}} · {{p.nickname}} #{{p.uid}} · {{p.cash}} w</option></select>
         <input v-model.number="delta" type="number" step="0.01" placeholder="补发为正，扣除为负" />

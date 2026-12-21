@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   Settings2,
   Shield,
   Upload,
@@ -57,6 +58,7 @@ import BouncyInviteCapsule, { type BouncyInviteItem } from '@/components/ui/Boun
 import ClientDownloadModal from '@/components/ui/ClientDownloadModal.vue';
 import ElasticSplitHandle from '@/components/ui/ElasticSplitHandle.vue';
 import ImageLightbox from '@/components/ui/ImageLightbox.vue';
+import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-tooltip/FluidTooltipNav.vue';
 import GlassTabMenuNav from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
@@ -246,6 +248,27 @@ const filteredConversations = computed(() => {
   );
 });
 
+
+const userAvatarSrc = computed(() =>
+  auth.user?.hasAvatar && auth.user?.uid
+    ? `/api/platform/avatar/${auth.user.uid}?v=${auth.avatarVersion}`
+    : null
+);
+
+const mobileSectionTabs = computed<SegmentedTabItem[]>(() =>
+  mobileSections.value.map((item) => ({
+    key: item.key,
+    label: item.label,
+    badge: item.count,
+    dot: item.dot,
+  }))
+);
+
+function handleMobileSectionSelect(key: string): void {
+  if (key === 'messages' || key === 'contacts' || key === 'plaza' || key === 'moments') {
+    switchTab(key);
+  }
+}
 
 const isComposerDisabled = computed(() => {
   const conv = store.activeConversation;
@@ -756,19 +779,31 @@ onUnmounted(() => {
     <!-- 顶部应用栏（克制精简：品牌标识 + 搜索/通知/管理/主题/头像入口） -->
     <header class="ib-workspace-topbar shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
       <div :class="activeTab === 'messages' && mobileDetailOpen ? 'hidden md:flex' : 'flex'" class="h-13 sm:h-14 items-center justify-between gap-[var(--space-2)] px-[var(--space-2)] sm:px-[var(--space-3)]">
-        <div class="flex min-w-0 items-center gap-3 md:hidden">
-          <button v-for="item in mobileSections" :key="item.key" type="button"
-            :aria-current="activeTab === item.key ? 'page' : undefined"
-            :class="activeTab === item.key ? 'border-accent text-ink-1 font-bold' : 'border-transparent text-ink-2'"
-            class="relative min-h-[44px] border-b-2 text-base"
-            @click="item.key !== 'studio' && switchTab(item.key)">
-            {{ item.label }}
-            <span v-if="item.count || item.dot" class="absolute top-1 -right-1 size-2 rounded-full bg-accent" />
-          </button>
-          <button v-if="activeTab === 'settings' || activeTab === 'admin'" class="flex min-h-[44px] items-center gap-1" @click="switchTab('me')">
-            <ArrowLeft class="size-4" />我的
-          </button>
-          <strong v-else-if="!mobileSections.length">{{ activeTab === 'contest' ? '赛事' : '我的' }}</strong>
+        <div class="flex min-w-0 items-center gap-2 md:hidden">
+          <SlidingSegmentedTabs
+            v-if="mobileSectionTabs.length"
+            :model-value="activeTab"
+            :items="mobileSectionTabs"
+            size="sm"
+            aria-label="切换页面分区"
+            @update:model-value="handleMobileSectionSelect"
+          />
+          <AppButton
+            v-else-if="activeTab === 'settings' || activeTab === 'admin'"
+            variant="ghost"
+            size="sm"
+            class="px-2"
+            @click="switchTab('me')"
+          >
+            <ArrowLeft class="size-4" aria-hidden="true" />
+            <span>我的</span>
+          </AppButton>
+          <div v-else class="flex min-w-0 items-center gap-1.5">
+            <AppBrandLogo size="sm" />
+            <strong class="truncate text-[length:var(--text-md)] font-bold text-ink-1">
+              {{ activeTab === 'contest' ? '赛事中心' : '个人中心' }}
+            </strong>
+          </div>
         </div>
         <div class="hidden md:flex min-w-0 items-center gap-[var(--space-1)]">
           <AppBrandLogo size="sm" />
@@ -778,8 +813,18 @@ onUnmounted(() => {
         </div>
 
         <div class="flex shrink-0 items-center gap-1 sm:gap-[var(--space-1)]">
-          <button v-if="activeTab === 'me'" type="button" data-testid="me-header-settings-btn"
-            class="min-h-[40px] px-1 font-medium md:hidden" @click="openSettings()">设置</button>
+          <AppButton
+            v-if="activeTab === 'me'"
+            variant="ghost"
+            size="sm"
+            class="md:hidden size-9 px-0"
+            aria-label="系统设置"
+            title="系统设置"
+            data-testid="me-header-settings-btn"
+            @click="openSettings()"
+          >
+            <Settings class="size-4" aria-hidden="true" />
+          </AppButton>
           <AppButton
             variant="ghost"
             size="sm"
@@ -846,6 +891,22 @@ onUnmounted(() => {
           >
             <PixelToggle :options="pixelThemeOptions" />
           </div>
+          <button
+            v-if="auth.user"
+            type="button"
+            class="hidden md:inline-flex cursor-pointer items-center rounded-[var(--radius-full)] p-0.5 transition-all hover:opacity-90 focus-visible:outline-2 focus-visible:outline-accent"
+            :class="activeTab === 'me' ? 'ring-2 ring-accent/70' : 'hover:ring-2 hover:ring-line'"
+            :title="`${auth.user.nickname} · 进入个人主页`"
+            aria-label="进入个人主页"
+            @click="switchTab('me')"
+          >
+            <AppAvatar
+              size="sm"
+              :src="userAvatarSrc"
+              :has-image="auth.user.hasAvatar"
+              :name="auth.user.nickname"
+            />
+          </button>
         </div>
       </div>
     </header>
@@ -943,13 +1004,13 @@ onUnmounted(() => {
             <AppButton
               variant="secondary"
               size="sm"
-              class="h-10 shrink-0 px-2"
+              class="size-10 sm:size-9 shrink-0 px-0"
               aria-label="发起群聊"
               title="发起群聊"
               data-testid="open-create-group-btn"
               @click="createGroupOpen = true"
             >
-              <Plus class="size-4" aria-hidden="true" />建群
+              <Plus class="size-4" aria-hidden="true" />
             </AppButton>
             <AppButton
               variant="ghost"
@@ -1377,7 +1438,12 @@ onUnmounted(() => {
         />
 
         <!-- 公开广场主内容流（动态、话题、专栏、互动） -->
-        <PlazaMain v-else-if="activeTab === 'plaza'" ref="plazaMainRef" />
+        <PlazaMain
+          v-else-if="activeTab === 'plaza'"
+          ref="plazaMainRef"
+          @open-studio="openStudio"
+          @open-search="globalSearchOpen = true"
+        />
 
         <!-- 独立朋友圈时间线（仅双向好友可见，与广场严格隔离） -->
         <MomentsMain v-else-if="activeTab === 'moments'" ref="momentsMainRef" />
@@ -1446,6 +1512,7 @@ onUnmounted(() => {
       @create-group="createGroupOpen = true"
       @toggle-theme="theme.toggleQuickTheme()"
       @open-studio="openStudio"
+      @open-settings="openSettings(updaterStore.available !== 'none' ? 'about' : 'general')"
       v-show="!(activeTab === 'messages' && mobileDetailOpen)"
       :active-tab="activeTab === 'admin' ? 'me' : activeTab"
       :message-unread="store.totalMessageUnread"

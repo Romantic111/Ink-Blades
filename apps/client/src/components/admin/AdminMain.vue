@@ -37,6 +37,8 @@ import type {
 } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import NumberTicker from '@/components/ui/NumberTicker.vue';
+import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import AdminBotSettings from './AdminBotSettings.vue';
 import { useAuthStore } from '@/stores/auth';
 import type { AdminSection } from './AdminSidebar.vue';
@@ -553,18 +555,16 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 移动端分区条 -->
-    <div class="flex md:hidden shrink-0 flex-wrap items-center gap-1 border-b border-line bg-surface px-[var(--space-2)] py-2">
-      <button
-        v-for="tab in mobileTabs"
-        :key="tab.key"
-        type="button"
-        class="min-h-[36px] grow shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium"
-        :class="section === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
-        @click="emit('update:section', tab.key)"
-      >
-        {{ tab.label }}
-      </button>
+    <!-- 移动端分区条（横向弹簧滑块，不折行） -->
+    <div class="flex md:hidden shrink-0 border-b border-line bg-surface px-[var(--space-2)] py-2">
+      <SlidingSegmentedTabs
+        :model-value="section"
+        :items="(mobileTabs as SegmentedTabItem[])"
+        size="sm"
+        scrollable
+        aria-label="切换管理后台分区"
+        @update:model-value="emit('update:section', $event as AdminSection)"
+      />
     </div>
 
     <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
@@ -572,11 +572,15 @@ onMounted(() => {
         <!-- 总览条 -->
         <div v-if="overview" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 text-center">
-            <div class="text-[length:var(--text-lg)] font-bold text-accent">{{ overview.pendingReports }}</div>
+            <div class="text-[length:var(--text-lg)] font-bold text-accent">
+              <NumberTicker :value="overview.pendingReports" />
+            </div>
             <div class="text-[11px] text-ink-3">待审举报</div>
           </div>
           <div class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 text-center">
-            <div class="text-[length:var(--text-lg)] font-bold text-ink-1">{{ overview.totalUsers }}</div>
+            <div class="text-[length:var(--text-lg)] font-bold text-ink-1">
+              <NumberTicker :value="overview.totalUsers" />
+            </div>
             <div class="text-[11px] text-ink-3">注册用户</div>
           </div>
           <div class="rounded-[var(--radius-sm)] border border-line bg-surface p-2.5 text-center">

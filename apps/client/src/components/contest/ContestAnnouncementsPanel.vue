@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import { CalendarClock, Check, Copy, Trophy } from 'lucide-vue-next';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import MagneticSpotlightCard from '@/components/ui/MagneticSpotlightCard.vue';
+import NumberTicker from '@/components/ui/NumberTicker.vue';
 
 const emit = defineEmits<{
   navigate: [section: 'workstation' | 'signup' | 'results' | 'rules' | 'map' | 'operators'];
@@ -54,88 +56,103 @@ async function copyGroupNo(): Promise<void> {
 
 <template>
   <div class="space-y-[var(--space-2)]">
-    <!-- 顶部横幅卡片 -->
-    <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
-      <div class="flex flex-wrap items-start justify-between gap-[var(--space-2)]">
-        <div class="space-y-1">
-          <div class="flex items-center gap-2">
-            <Trophy class="size-5 text-accent" />
-            <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">
-              三角D行动 · 赛事概览
-            </h2>
+    <!-- 顶部横幅卡片（指针追光质感 + 快捷入口按钮） -->
+    <MagneticSpotlightCard padding="md" elevated>
+      <div class="space-y-[var(--space-2)]">
+        <div class="flex flex-wrap items-start justify-between gap-[var(--space-2)]">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <Trophy class="size-5 text-accent" />
+              <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1">
+                三角D行动 · 赛事概览
+              </h2>
+            </div>
+            <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
+              三国杀武将设计赛 · 搜物资 · 比设计 · 双闸撤离
+            </p>
           </div>
-          <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
-            三国杀武将设计赛 · 搜物资 · 比设计 · 双闸撤离
-          </p>
+          <div class="flex flex-wrap items-center gap-[var(--space-1)]">
+            <AppButton size="sm" data-testid="contest-go-workstation-btn" @click="emit('navigate', 'workstation')">
+              进入赛事工作台
+            </AppButton>
+            <AppButton variant="secondary" size="sm" data-testid="contest-go-signup-btn" @click="emit('navigate', 'signup')">
+              报名与队伍
+            </AppButton>
+            <AppButton variant="secondary" size="sm" @click="emit('navigate', 'results')">
+              赛事成绩公示
+            </AppButton>
+          </div>
         </div>
-      </div>
 
-      <p class="m-0 rounded-[var(--radius-sm)] bg-subtle px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-sm)] text-ink-2">
-        在航天基地 A1–K9 走图、比设计、搜物资；拉下蓝室 G3 与离心机室 E5 双闸，带着局内现金从撤离点安全撤离。
-      </p>
-    </section>
+        <p class="m-0 rounded-[var(--radius-sm)] bg-subtle px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-sm)] text-ink-2">
+          在航天基地 A1–K9 走图、比设计、搜物资；拉下蓝室 G3 与离心机室 E5 双闸，带着局内现金从撤离点安全撤离。
+        </p>
+      </div>
+    </MagneticSpotlightCard>
 
     <!-- 比赛日程 -->
-    <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]">
-      <div class="flex items-center gap-2">
-        <CalendarClock class="size-4 text-accent" />
-        <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
-          比赛日程（北京时间）
-        </h3>
-      </div>
-
-      <div class="grid gap-[var(--space-2)] sm:grid-cols-2">
-        <article
-          v-for="item in scheduleItems"
-          :key="item.stage"
-          class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-[var(--space-1)]"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-semibold text-[length:var(--text-sm)] text-ink-1">{{ item.stage }}</span>
-            <AppBadge :variant="item.status.variant" :label="item.status.label" />
-          </div>
-          <div class="font-semibold text-[length:var(--text-sm)] text-accent font-[family-name:var(--font-mono)]">
-            {{ item.dateRange }}
-          </div>
-          <p class="m-0 text-[length:var(--text-xs)] leading-[var(--leading-sm)] text-ink-2">
-            {{ item.desc }}
-          </p>
-        </article>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line bg-subtle px-[var(--space-2)] py-[var(--space-1)]">
-        <div class="text-[length:var(--text-xs)] text-ink-2">
-          其他赛事安排将在官方 QQ 群
-          <strong class="mx-1 text-accent font-[family-name:var(--font-mono)]">1124170009</strong>
-          与本页同步更新。
+    <MagneticSpotlightCard padding="md">
+      <div class="space-y-[var(--space-2)]">
+        <div class="flex items-center gap-2">
+          <CalendarClock class="size-4 text-accent" />
+          <h3 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
+            比赛日程（北京时间）
+          </h3>
         </div>
-        <AppButton variant="ghost" size="sm" @click="copyGroupNo">
-          <Check v-if="copied" class="size-3.5 text-accent" />
-          <Copy v-else class="size-3.5" />
-          <span>{{ copied ? '已复制群号' : '复制群号' }}</span>
-        </AppButton>
-      </div>
-    </section>
 
-    <!-- 快捷规则概览 -->
-    <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)]">
+        <div class="grid gap-[var(--space-2)] sm:grid-cols-2">
+          <article
+            v-for="item in scheduleItems"
+            :key="item.stage"
+            class="rounded-[var(--radius-sm)] border border-line bg-canvas p-[var(--space-2)] space-y-[var(--space-1)]"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-[length:var(--text-sm)] text-ink-1">{{ item.stage }}</span>
+              <AppBadge :variant="item.status.variant" :label="item.status.label" />
+            </div>
+            <div class="font-semibold text-[length:var(--text-sm)] text-accent font-[family-name:var(--font-mono)]">
+              {{ item.dateRange }}
+            </div>
+            <p class="m-0 text-[length:var(--text-xs)] leading-[var(--leading-sm)] text-ink-2">
+              {{ item.desc }}
+            </p>
+          </article>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line bg-subtle px-[var(--space-2)] py-[var(--space-1)]">
+          <div class="text-[length:var(--text-xs)] text-ink-2">
+            其他赛事安排将在官方 QQ 群
+            <strong class="mx-1 text-accent font-[family-name:var(--font-mono)]">1124170009</strong>
+            与本页同步更新。
+          </div>
+          <AppButton variant="ghost" size="sm" @click="copyGroupNo">
+            <Check v-if="copied" class="size-3.5 text-accent" />
+            <Copy v-else class="size-3.5" />
+            <span>{{ copied ? '已复制群号' : '复制群号' }}</span>
+          </AppButton>
+        </div>
+      </div>
+    </MagneticSpotlightCard>
+
+    <!-- 快捷规则概览（动态滚动数字） -->
+    <MagneticSpotlightCard padding="md">
       <div class="grid gap-[var(--space-2)] sm:grid-cols-3">
-        <div class="rounded-[var(--radius-sm)] bg-canvas p-[var(--space-2)]">
+        <div class="rounded-[var(--radius-sm)] border border-hairline bg-canvas p-[var(--space-2)]">
           <div class="text-[length:var(--text-xs)] text-ink-3">赛程总轮数</div>
-          <div class="mt-1 text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-mono)]">
-            30 轮
+          <div class="mt-1 text-[length:var(--text-lg)] font-bold text-ink-1">
+            <NumberTicker :value="30" suffix=" 轮" />
           </div>
         </div>
-        <div class="rounded-[var(--radius-sm)] bg-canvas p-[var(--space-2)]">
+        <div class="rounded-[var(--radius-sm)] border border-hairline bg-canvas p-[var(--space-2)]">
           <div class="text-[length:var(--text-xs)] text-ink-3">每队人数上限</div>
           <div class="mt-1 text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-mono)]">
             1–3 人
           </div>
         </div>
-        <div class="rounded-[var(--radius-sm)] bg-canvas p-[var(--space-2)]">
+        <div class="rounded-[var(--radius-sm)] border border-hairline bg-canvas p-[var(--space-2)]">
           <div class="text-[length:var(--text-xs)] text-ink-3">丢包撤开放轮次</div>
-          <div class="mt-1 text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-mono)]">
-            第 9 轮
+          <div class="mt-1 text-[length:var(--text-lg)] font-bold text-ink-1">
+            <NumberTicker :value="9" prefix="第 " suffix=" 轮" />
           </div>
         </div>
       </div>
@@ -144,6 +161,6 @@ async function copyGroupNo(): Promise<void> {
         <AppButton variant="secondary" size="sm" @click="emit('navigate', 'map')">查看 A1–K9 比赛地图</AppButton>
         <AppButton variant="secondary" size="sm" @click="emit('navigate', 'operators')">查看 4 名干员介绍</AppButton>
       </div>
-    </section>
+    </MagneticSpotlightCard>
   </div>
 </template>

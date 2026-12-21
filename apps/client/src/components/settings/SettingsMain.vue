@@ -25,6 +25,7 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppBrandLogo from '@/components/ui/AppBrandLogo.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppSwitch from '@/components/ui/AppSwitch.vue';
+import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import StampCard from '@/components/ui/StampCard.vue';
 import AccountSecurityCard from './AccountSecurityCard.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -339,22 +340,19 @@ onMounted(() => {
       </span>
     </div>
 
-    <!-- 移动端分区条 (< 768px) -->
+    <!-- 移动端分区条 (< 768px，横向弹簧滑块不折行) -->
     <div
-      class="flex md:hidden shrink-0 flex-wrap items-center gap-1 border-b border-line bg-surface px-[var(--space-2)] py-2"
+      class="flex md:hidden shrink-0 border-b border-line bg-surface px-[var(--space-2)] py-2"
       data-testid="settings-mobile-tabs"
     >
-      <button
-        v-for="tab in navItems"
-        :key="tab.key"
-        type="button"
-        class="min-h-[36px] grow shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
-        :class="activeSection === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
-        :data-testid="`settings-mobile-tab-${tab.key}`"
-        @click="emit('update:section', tab.key)"
-      >
-        {{ tab.mobileLabel }}
-      </button>
+      <SlidingSegmentedTabs
+        :model-value="activeSection"
+        :items="navItems.map((tab): SegmentedTabItem => ({ key: tab.key, label: tab.mobileLabel, testId: `settings-mobile-tab-${tab.key}` }))"
+        size="sm"
+        scrollable
+        aria-label="切换设置分类"
+        @update:model-value="emit('update:section', $event as SettingsSection)"
+      />
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">

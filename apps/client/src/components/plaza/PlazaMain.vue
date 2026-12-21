@@ -2,13 +2,17 @@
 import CommunityHub from '@/components/CommunityHub.vue';
 import { computed, onMounted, ref } from 'vue';
 import { z } from 'zod';
-import { Bell, BookOpen, Flame, Hash, PenSquare, RefreshCw, Search, Send, Sparkles, X } from 'lucide-vue-next';
+import { Bell, BookOpen, Flame, Hash, PenSquare, PenTool, RefreshCw, Search, Send, Sparkles, X } from 'lucide-vue-next';
 import { apiRequest } from '@/adapters/http';
 import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import DockActionBar, { type DockActionItem } from '@/components/ui/DockActionBar.vue';
 import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
+import MagneticSpotlightCard from '@/components/ui/MagneticSpotlightCard.vue';
+import NumberTicker from '@/components/ui/NumberTicker.vue';
 import PullToRefreshContainer from '@/components/ui/PullToRefreshContainer.vue';
+import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import ViewModeMorphToggle, { type CollectionViewMode } from '@/components/ui/ViewModeMorphToggle.vue';
 import { useLayoutMorph } from '@/composables/useLayoutMorph';
 import ColumnsView from './ColumnsView.vue';
@@ -21,6 +25,11 @@ import { platformApi } from '@/api/client';
 import { useLightboxStore } from '@/stores/lightbox';
 import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore, type PlazaChannel } from '@/stores/plaza';
+
+const emit = defineEmits<{
+  openStudio: [];
+  openSearch: [];
+}>();
 
 const store = usePlazaStore();
 const notifications = useNotificationsStore();
@@ -51,8 +60,8 @@ const reportTarget = ref<{ targetType: 'post' | 'comment'; targetId: number; pre
 const reportOpen = ref(false);
 const modNotice = ref('');
 
-const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
-  { key: 'blog', label: '全部' },
+const mobileChannels: SegmentedTabItem[] = [
+  { key: 'blog', label: '广场' },
   { key: 'featured', label: '精华' },
   { key: 'following', label: '关注' },
   { key: 'bookmarks', label: '收藏' },
@@ -61,6 +70,33 @@ const mobileChannels: Array<{ key: PlazaChannel; label: string }> = [
   { key: 'drafts', label: '草稿' },
   { key: 'interact', label: '每日一题' },
 ];
+
+const sortTabs: SegmentedTabItem[] = [
+  { key: 'latest', label: '最新' },
+  { key: 'hot', label: '热门' },
+];
+
+const quickDockItems: DockActionItem[] = [
+  { key: 'studio', label: '设计工坊', hint: '制卡 / 排版', icon: PenTool, primary: true, testId: 'plaza-dock-studio' },
+  { key: 'compose', label: '发布动态', hint: '分享 DIY', icon: PenSquare, testId: 'plaza-dock-compose' },
+  { key: 'interact', label: '每日一题', hint: '灵感命题', icon: Sparkles, testId: 'plaza-dock-interact' },
+  { key: 'search', label: '全站检索', hint: 'Ctrl+K', icon: Search, testId: 'plaza-dock-search' },
+];
+
+function handleDockTrigger(key: string): void {
+  if (key === 'studio') emit('openStudio');
+  else if (key === 'compose') openComposer();
+  else if (key === 'interact') store.selectChannel('interact');
+  else if (key === 'search') emit('openSearch');
+}
+
+function handleMobileChannelSelect(key: string): void {
+  store.selectChannel(key as PlazaChannel);
+}
+
+function handleSortSelect(key: string): void {
+  store.setSort(key === 'hot' ? 'hot' : 'latest');
+}
 
 const isHubChannel = computed(
   () => !store.activeTopic && (store.channel === 'library' || store.channel === 'drafts' || store.channel === 'interact')
@@ -311,34 +347,26 @@ defineExpose({ openComposer });
       </div>
     </div>
 
-    <!-- 手机频道与热门话题（< 768px 显示） -->
-    <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="grid grid-cols-4 gap-1">
-        <button
-          v-for="ch in mobileChannels"
-          :key="ch.key"
-          type="button"
-          class="min-h-[36px] shrink-0 rounded-[var(--radius-sm)] px-1 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
-          :class="
-            store.channel === ch.key && !store.activeTopic
-              ? 'bg-accent-soft text-accent font-semibold'
-              : 'text-ink-2 hover:text-ink-1'
-          "
-          @click="store.selectChannel(ch.key)"
-        >
-          {{ ch.label }}
-        </button>
-      </div>
-      <div v-if="!isHubChannel && store.topics.length && store.channel !== 'columns' && store.channel !== 'featured'" class="flex items-center gap-1 overflow-x-auto pb-0.5">
+    <!-- 手机频道弹簧滑块条与热门话题（< 768px 显示） -->
+    <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-2">
+      <SlidingSegmentedTabs
+        :model-value="store.activeTopic ? '' : store.channel"
+        :items="mobileChannels"
+        size="sm"
+        scrollable
+        aria-label="切换广场频道"
+        @update:model-value="handleMobileChannelSelect"
+      />
+      <div v-if="!isHubChannel && store.topics.length && store.channel !== 'columns' && store.channel !== 'featured'" class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         <button
           v-for="t in store.topics.slice(0, 6)"
           :key="t.id"
           type="button"
-          class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-full)] border px-2.5 py-0.5 text-[length:var(--text-xs)] cursor-pointer"
+          class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-full)] border px-2.5 py-0.5 text-[length:var(--text-xs)] transition-colors cursor-pointer"
           :class="
             store.activeTopic === t.name
               ? 'border-accent bg-accent-soft text-accent font-medium'
-              : 'border-hairline bg-well text-ink-2'
+              : 'border-hairline bg-well text-ink-2 hover:text-ink-1'
           "
           @click="store.selectTopic(t.name)"
         >
@@ -368,38 +396,30 @@ defineExpose({ openComposer });
               {{ section.name }}
             </button>
           </nav>
-          <!-- 排序条 -->
+          <!-- 排序与视图密度胶囊条 -->
           <div
             v-if="store.channel !== 'columns' && !isHubChannel"
-            class="flex flex-wrap items-center justify-between gap-2 whitespace-nowrap"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-hairline bg-surface px-[var(--space-2)] py-1.5 shadow-sm whitespace-nowrap"
           >
-            <div class="flex items-center gap-1">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-2)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
-                :class="store.sort === 'latest' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
-                @click="store.setSort('latest')"
-              >
-                <Sparkles class="size-3.5" />
-                <span>最新</span>
-              </button>
-              <button
-                type="button"
-                class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-[var(--space-2)] py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
-                :class="store.sort === 'hot' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-subtle'"
-                @click="store.setSort('hot')"
-              >
-                <Flame class="size-3.5" />
-                <span>热门</span>
-              </button>
-            </div>
-            <div class="flex items-center gap-2">
+            <SlidingSegmentedTabs
+              :model-value="store.sort"
+              :items="sortTabs"
+              size="sm"
+              aria-label="切换广场排序"
+              @update:model-value="handleSortSelect"
+            >
+              <template #icon="{ item }">
+                <Sparkles v-if="item.key === 'latest'" class="size-3.5" aria-hidden="true" />
+                <Flame v-else class="size-3.5" aria-hidden="true" />
+              </template>
+            </SlidingSegmentedTabs>
+            <div class="flex items-center gap-2.5">
               <span class="hidden sm:inline text-[length:var(--text-xs)] text-ink-3">
-                {{ store.posts.length }} 条讨论
+                <NumberTicker :value="store.posts.length" suffix=" 条讨论" />
               </span>
               <ViewModeMorphToggle
                 :model-value="feedViewMode"
-                cards-label="卡片"
+                cards-label="动态流"
                 list-label="紧凑"
                 aria-label="切换广场视图密度"
                 @update:model-value="handleFeedViewModeChange"
@@ -554,8 +574,9 @@ defineExpose({ openComposer });
                 data-testid="plaza-empty-state"
               >
                 <p class="m-0 text-[length:var(--text-sm)] text-ink-3">
-                  {{ store.searchQuery ? '没有找到匹配的帖子' : '这里暂时没有动态' }}
+                  {{ store.searchQuery ? '没有找到匹配的帖子' : '这里还没有动态，来发第一条吧。' }}
                 </p>
+                <AppButton v-if="!store.searchQuery" size="sm" @click="openComposer">立即发帖</AppButton>
               </div>
 
               <div ref="feedListRef" v-else key="plaza-list" class="space-y-[var(--space-2)]">
@@ -595,50 +616,114 @@ defineExpose({ openComposer });
           </template>
         </div>
 
-        <!-- 宽屏只补充推荐专栏，热门话题统一在左侧选择。 -->
-        <aside v-if="!isHubChannel && store.channel !== 'columns' && rankedColumns.length"
+        <!-- 宽屏右侧栏：创作快捷坞 + 热门话题榜 + 精选专栏榜（指针追光卡片） -->
+        <aside
+          v-if="!isHubChannel && store.channel !== 'columns'"
           class="hidden xl:flex w-72 shrink-0 flex-col gap-[var(--space-2)]"
           data-testid="plaza-right-rail"
         >
-
-          <section class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] shadow-sm space-y-[var(--space-1)]">
-            <div class="flex items-center justify-between">
-              <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">精选专栏榜</h3>
+          <MagneticSpotlightCard padding="sm">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">创作快捷坞</h3>
+                <span class="text-[11px] text-ink-3">DIY 工具</span>
+              </div>
+              <DockActionBar :items="quickDockItems" @trigger="handleDockTrigger" />
             </div>
-            <ol class="m-0 list-none p-0 space-y-1.5">
-              <li v-for="(col, idx) in rankedColumns" :key="col.id">
+          </MagneticSpotlightCard>
+
+          <MagneticSpotlightCard padding="sm">
+            <div class="space-y-[var(--space-1)]">
+              <div class="flex items-center justify-between">
+                <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">热门话题榜</h3>
+                <button
+                  v-if="store.activeTopic"
+                  type="button"
+                  class="text-[length:var(--text-xs)] text-accent hover:underline cursor-pointer"
+                  @click="store.selectTopic(null)"
+                >
+                  查看全部
+                </button>
+              </div>
+              <p v-if="!store.topics.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
+                带 #话题# 发帖就能上榜
+              </p>
+              <ol v-else class="m-0 list-none p-0 space-y-1">
+                <li v-for="(topic, idx) in store.topics.slice(0, 8)" :key="topic.id">
+                  <button
+                    type="button"
+                    class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 text-left text-[length:var(--text-sm)] transition-colors hover:bg-subtle cursor-pointer"
+                    :class="store.activeTopic === topic.name ? 'bg-accent-soft text-accent font-medium' : 'text-ink-1'"
+                    @click="store.selectTopic(topic.name)"
+                  >
+                    <span class="flex min-w-0 items-center gap-2">
+                      <span
+                        class="flex size-5 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[11px] font-bold font-[family-name:var(--font-mono)]"
+                        :class="idx < 3 ? 'bg-accent-soft text-accent' : 'bg-well text-ink-3'"
+                      >
+                        {{ idx + 1 }}
+                      </span>
+                      <span class="truncate">#{{ topic.name }}#</span>
+                    </span>
+                    <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3 tabular-nums">
+                      {{ topic.postCount }} 帖
+                    </span>
+                  </button>
+                </li>
+              </ol>
+            </div>
+          </MagneticSpotlightCard>
+
+          <MagneticSpotlightCard padding="sm">
+            <div class="space-y-[var(--space-1)]">
+              <div class="flex items-center justify-between">
+                <h3 class="m-0 text-[length:var(--text-sm)] font-bold text-ink-1">精选专栏榜</h3>
                 <button
                   type="button"
-                  class="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 text-left hover:bg-subtle cursor-pointer"
-                  @click="handleOpenColumn(col.id)"
+                  class="text-[length:var(--text-xs)] text-accent hover:underline cursor-pointer"
+                  @click="store.selectChannel('columns')"
                 >
-                  <span
-                    class="w-4 shrink-0 text-center text-[length:var(--text-xs)] font-bold"
-                    :class="idx < 3 ? 'text-accent' : 'text-ink-3'"
-                  >
-                    {{ idx + 1 }}
-                  </span>
-                  <div class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] border border-line bg-canvas">
-                    <AppMediaImage
-                      v-if="col.hasCover"
-                      :src="`/api/columns/cover?id=${col.id}`"
-                      :alt="col.title"
-                      img-class="size-full object-cover"
-                    />
-                    <BookOpen v-else class="size-4 text-ink-3" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="truncate text-[length:var(--text-xs)] font-semibold text-ink-1">
-                      {{ col.title }}
-                    </div>
-                    <div class="truncate text-[11px] text-ink-3">
-                      {{ col.nickname }} · {{ col.articleCount }} 篇 · {{ col.totalLikes }} 赞
-                    </div>
-                  </div>
+                  全部专栏
                 </button>
-              </li>
-            </ol>
-          </section>
+              </div>
+              <p v-if="!rankedColumns.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
+                暂无作者专栏
+              </p>
+              <ol v-else class="m-0 list-none p-0 space-y-1.5">
+                <li v-for="(col, idx) in rankedColumns" :key="col.id">
+                  <button
+                    type="button"
+                    class="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 text-left transition-colors hover:bg-subtle cursor-pointer"
+                    @click="handleOpenColumn(col.id)"
+                  >
+                    <span
+                      class="flex size-5 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[11px] font-bold font-[family-name:var(--font-mono)]"
+                      :class="idx < 3 ? 'bg-accent-soft text-accent' : 'bg-well text-ink-3'"
+                    >
+                      {{ idx + 1 }}
+                    </span>
+                    <div class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] border border-line bg-canvas">
+                      <AppMediaImage
+                        v-if="col.hasCover"
+                        :src="`/api/columns/cover?id=${col.id}`"
+                        :alt="col.title"
+                        img-class="size-full object-cover"
+                      />
+                      <BookOpen v-else class="size-4 text-ink-3" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="truncate text-[length:var(--text-xs)] font-semibold text-ink-1">
+                        {{ col.title }}
+                      </div>
+                      <div class="truncate text-[11px] text-ink-3">
+                        {{ col.nickname }} · {{ col.articleCount }} 篇 · {{ col.totalLikes }} 赞
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              </ol>
+            </div>
+          </MagneticSpotlightCard>
         </aside>
       </div>
     </PullToRefreshContainer>

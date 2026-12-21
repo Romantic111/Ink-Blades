@@ -26,6 +26,7 @@ import type { GlobalSearchResponse } from '@/api/schemas';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import { useThemeStore } from '@/stores/theme';
 
 export type CommandNavTarget = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
@@ -158,7 +159,10 @@ const isCommandPrefix = computed(() => query.value.trim().startsWith('>'));
 const matchedCommands = computed<QuickCommand[]>(() => {
   const raw = query.value.trim();
   const term = raw.replace(/^>\s*/, '').toLowerCase();
-  if (!raw) return [];
+  if (!raw) {
+    // 空输入时默认展示最常用的 6 条快捷命令，打开 Ctrl+K 即刻可用
+    return allCommands.value.slice(0, 6);
+  }
   if (isCommandPrefix.value && !term) {
     return allCommands.value;
   }
@@ -207,14 +211,18 @@ const selectedSeason = ref('');
 const loading = ref(false);
 const result = ref<GlobalSearchResponse | null>(null);
 
-const tabs: Array<{ key: SearchTab; label: string }> = [
-  { key: 'all', label: '全部' },
-  { key: 'users', label: '用户' },
-  { key: 'posts', label: '帖子' },
-  { key: 'columns', label: '专栏' },
-  { key: 'chat', label: '聊天' },
-  { key: 'works', label: '武将' },
+const tabs: Array<SegmentedTabItem & { key: SearchTab }> = [
+  { key: 'all', label: '全部', testId: 'global-search-tab-all' },
+  { key: 'users', label: '用户', testId: 'global-search-tab-users' },
+  { key: 'posts', label: '广场动态', testId: 'global-search-tab-posts' },
+  { key: 'columns', label: '专栏', testId: 'global-search-tab-columns' },
+  { key: 'chat', label: '聊天记录', testId: 'global-search-tab-chat' },
+  { key: 'works', label: 'DIY 武将', testId: 'global-search-tab-works' },
 ];
+
+function handleSearchTabSelect(key: string): void {
+  activeType.value = key as SearchTab;
+}
 
 const factions = ['魏', '蜀', '吴', '群', '神', '晋'];
 
@@ -272,7 +280,7 @@ watch(query, () => {
           v-model="query"
           type="search"
           autofocus
-          placeholder="搜索社区，输入 > 查看命令"
+          placeholder="搜索用户 / 帖子 / 武将，或输入 > 执行快捷命令（↑↓ 选择，Enter 执行）..."
           data-testid="global-search-input"
           class="h-9 flex-1 bg-transparent text-[length:var(--text-base)] text-ink-1 placeholder:text-ink-3 focus:outline-none"
           @keydown="handleInputKeydown"
@@ -292,19 +300,14 @@ watch(query, () => {
 
       <!-- 类型 Tab 与筛选芯片 -->
       <div class="shrink-0 space-y-2 border-b border-line bg-canvas px-[var(--space-2)] py-2">
-        <div class="flex flex-wrap items-center gap-1">
-          <button
-            v-for="tab in tabs"
-            :key="tab.key"
-            type="button"
-            class="min-h-[36px] grow cursor-pointer rounded-[var(--radius-sm)] px-1.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors"
-            :class="activeType === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
-            :data-testid="`global-search-tab-${tab.key}`"
-            @click="activeType = tab.key"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
+        <SlidingSegmentedTabs
+          :model-value="activeType"
+          :items="tabs"
+          size="sm"
+          scrollable
+          aria-label="切换搜索分类"
+          @update:model-value="handleSearchTabSelect"
+        />
 
         <div v-if="activeType === 'works' || activeType === 'posts'" class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
           <span class="text-ink-3">势力：</span>

@@ -272,6 +272,42 @@
   box-shadow: inset 0 1px 0 var(--glass-specular);
 }
 
+/* 新组件在霜琉璃液态玻璃风格下自动切换冰晶折射质感 */
+:root[data-style='glass'] .ib-seg-track {
+  border-radius: var(--radius-full);
+  border-color: var(--glass-edge);
+  background: color-mix(in oklab, var(--glass-surface-lo) 72%, transparent);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+:root[data-style='glass'] .ib-seg-pill {
+  border-radius: var(--radius-full);
+  border-color: var(--glass-edge);
+  background: linear-gradient(180deg, var(--glass-surface-hi), var(--glass-surface-lo));
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    var(--shadow-sm);
+}
+
+:root[data-style='glass'] .ib-spotlight-card {
+  border-color: var(--glass-edge);
+  background: linear-gradient(155deg, var(--glass-surface-hi), var(--glass-surface-lo));
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 -1px 0 var(--glass-specular-dim),
+    var(--shadow-sm);
+}
+
+:root[data-style='glass'] .ib-dock-btn {
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  box-shadow: inset 0 1px 0 var(--glass-specular);
+}
+
 /* 原生 CSS Custom Highlight API 划词高亮色（双风格自适应，不改动 Vue DOM 结构） */
 ::highlight(ib-note-accent) {
   background-color: color-mix(in oklab, var(--accent) 26%, transparent);

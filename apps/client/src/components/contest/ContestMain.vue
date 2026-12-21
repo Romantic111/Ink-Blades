@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import MeTeamPanel from '@/components/me/MeTeamPanel.vue';
+import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import ContestAnnouncementsPanel from './ContestAnnouncementsPanel.vue';
 import ContestArchivePanel from './ContestArchivePanel.vue';
 import ContestMapPanel from './ContestMapPanel.vue';
@@ -47,13 +48,17 @@ const teamsSubTab = ref<TeamsSubTab>(
   Date.now() < Date.parse('2026-12-07T00:00:00+08:00') ? 'signup' : 'publication'
 );
 
-const mobileTabs: Array<{ key: Exclude<ContestSection, 'other'>; label: string }> = [
-  { key: 'overview', label: '概览' },
-  { key: 'workstation', label: '工作台' },
-  { key: 'guide', label: '指南' },
-  { key: 'teams', label: '队伍' },
-  { key: 'results', label: '成绩' },
+const mobileTabs: SegmentedTabItem[] = [
+  { key: 'overview', label: '概览', testId: 'contest-mobile-tab-overview' },
+  { key: 'workstation', label: '工作台', testId: 'contest-mobile-tab-workstation' },
+  { key: 'guide', label: '指南', testId: 'contest-mobile-tab-guide' },
+  { key: 'teams', label: '队伍', testId: 'contest-mobile-tab-teams' },
+  { key: 'results', label: '成绩', testId: 'contest-mobile-tab-results' },
 ];
+
+function handleMobileTabSelect(key: string): void {
+  navigateSection(key as ContestSection);
+}
 
 const guideTabs: Array<{ key: GuideSubTab; label: string }> = [
   { key: 'rules', label: '规则细则' },
@@ -127,24 +132,15 @@ function navigateSection(target: ContestNavTarget): void {
       </div>
     </div>
 
-    <!-- 移动端快捷子栏目切换（Scarlet Dock 凹陷分段轨，< 768px 展示） -->
-    <div class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-[var(--space-2)] py-2">
-      <div
-        class="grid w-full grid-cols-5 items-center gap-1 rounded-[var(--radius-md)] bg-well p-1"
-        data-testid="contest-mobile-tabs"
-      >
-        <button
-          v-for="tab in mobileTabs"
-          :key="tab.key"
-          type="button"
-          :data-testid="`contest-mobile-tab-${tab.key}`"
-          class="min-h-[38px] rounded-[var(--radius-sm)] px-0.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
-          :class="section === tab.key ? 'bg-surface text-accent font-semibold shadow-sm' : 'text-ink-2 hover:text-ink-1'"
-          @click="navigateSection(tab.key)"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
+    <!-- 移动端快捷子栏目切换（弹簧滑块分段器，< 768px 展示） -->
+    <div class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-[var(--space-2)] py-2" data-testid="contest-mobile-tabs">
+      <SlidingSegmentedTabs
+        :model-value="section"
+        :items="mobileTabs"
+        stretch
+        aria-label="切换赛事子栏目"
+        @update:model-value="handleMobileTabSelect"
+      />
     </div>
 
     <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">

@@ -7,6 +7,7 @@ import {
   RefreshCw,
 } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
+import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import MePortfolioPanel from './MePortfolioPanel.vue';
 import MySubmissions from './MySubmissions.vue';
 import ProfileCanvas from './ProfileCanvas.vue';
@@ -82,12 +83,25 @@ const roleLabel = computed(() => {
   }
 });
 
-const mobileSections: Array<{ key: MeSection; label: string }> = [
+const mobileSections: SegmentedTabItem[] = [
   { key: 'profile', label: '主页' },
   { key: 'submissions', label: '投稿' },
   { key: 'portfolio', label: '作品集' },
   { key: 'my-posts', label: '动态' },
 ];
+
+const postSubTabs: SegmentedTabItem[] = [
+  { key: 'blog', label: '我的公开动态' },
+  { key: 'bookmarks', label: '我的收藏' },
+];
+
+function handleMobileSectionSelect(key: string): void {
+  emit('update:section', key as MeSection);
+}
+
+function handlePostSubTabSelect(key: string): void {
+  postSubTab.value = key === 'bookmarks' ? 'bookmarks' : 'blog';
+}
 
 async function loadOverview(): Promise<void> {
   if (!auth.user) return;
@@ -190,21 +204,27 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 移动端凹陷分段导航条 (< 768px) -->
-    <div class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="grid w-full grid-cols-4 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
-        <button
-          v-for="item in mobileSections"
-          :key="item.key"
-          type="button"
-          class="min-h-[38px] rounded-[var(--radius-sm)] px-0.5 py-1 text-center text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
-          :class="section === item.key ? 'bg-surface text-accent font-semibold shadow-sm' : 'text-ink-2 hover:text-ink-1'"
-          @click="emit('update:section', item.key)"
-        >
-          {{ item.label }}
-        </button>
+    <!-- 移动端弹簧滑块分段导航条 (< 768px) -->
+    <div class="flex md:hidden shrink-0 items-center gap-1.5 border-b border-hairline bg-surface px-[var(--space-2)] py-2">
+      <div class="min-w-0 flex-1">
+        <SlidingSegmentedTabs
+          :model-value="section"
+          :items="mobileSections"
+          stretch
+          aria-label="切换个人中心分区"
+          @update:model-value="handleMobileSectionSelect"
+        />
       </div>
-      <button class="grid w-10 shrink-0 place-items-center" aria-label="刷新当前面板" :disabled="loadingOverview" @click="loadOverview()"><RefreshCw class="size-4" /></button>
+      <AppButton
+        variant="ghost"
+        size="sm"
+        class="size-9 shrink-0 px-0"
+        aria-label="刷新当前面板"
+        :loading="loadingOverview"
+        @click="loadOverview()"
+      >
+        <RefreshCw class="size-4" />
+      </AppButton>
     </div>
 
     <div class="mobile-dock-scroll min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] md:p-[var(--space-3)]">
@@ -241,22 +261,13 @@ onMounted(() => {
         <!-- 3. 我的动态与收藏 -->
         <section v-else class="space-y-[var(--space-2)]">
           <div class="flex flex-wrap items-center justify-between gap-[var(--space-1)]">
-            <div class="flex items-center gap-1">
-              <AppButton
-                :variant="postSubTab === 'blog' ? 'primary' : 'secondary'"
-                size="sm"
-                @click="postSubTab = 'blog'"
-              >
-                我的公开动态
-              </AppButton>
-              <AppButton
-                :variant="postSubTab === 'bookmarks' ? 'primary' : 'secondary'"
-                size="sm"
-                @click="postSubTab = 'bookmarks'"
-              >
-                我的收藏
-              </AppButton>
-            </div>
+            <SlidingSegmentedTabs
+              :model-value="postSubTab"
+              :items="postSubTabs"
+              size="sm"
+              aria-label="切换我的动态或收藏"
+              @update:model-value="handlePostSubTabSelect"
+            />
             <AppButton variant="ghost" size="sm" @click="emit('openPlaza', postSubTab)">
               <Compass class="size-4" />
               <span>前往公开广场查看</span>

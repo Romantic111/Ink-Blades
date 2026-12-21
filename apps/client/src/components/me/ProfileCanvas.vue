@@ -32,6 +32,7 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import NumberTicker from '@/components/ui/NumberTicker.vue';
 import StampCard from '@/components/ui/StampCard.vue';
 
 const props = withDefaults(
@@ -652,7 +653,12 @@ watch(
       <div class="grid grid-cols-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-x-6 gap-y-3 px-4 sm:px-6 py-3.5">
         <div v-for="stat in statItems" :key="stat.label" class="min-w-[56px]">
           <div class="text-[length:var(--text-md)] font-bold text-ink-1 font-[family-name:var(--font-mono)] tabular-nums">
-            {{ stat.value }}
+            <NumberTicker
+              v-if="typeof stat.value === 'number'"
+              :value="stat.value"
+              :decimals="Number.isInteger(stat.value) ? 0 : 1"
+            />
+            <template v-else>{{ stat.value }}</template>
           </div>
           <div class="text-[11px] text-ink-3">{{ stat.label }}</div>
         </div>

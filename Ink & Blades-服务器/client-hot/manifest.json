@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.78",
+  "uiVersion": "1.0.79",
   "nativeVersion": "1.0.5",
-  "sourceHash": "f7d2ccf25329e625",
+  "sourceHash": "2e82391fcdcafc84",
   "minNativeVersion": "1.0.0",
-  "hash": "270e009db44b67a4",
-  "notes": "恢复手机端四栏加号导航，集中工坊、工作台、群聊和主题快捷操作",
-  "publishedAt": 1797847784588
+  "hash": "f49c7252869fc67d",
+  "notes": "重构社区视觉与交互质感：恢复桌面流体提示导航与移动磨砂六宫格底栏，新增弹簧滑块分段器、指针追光卡片、滚动数字计数器与创作快捷坞",
+  "publishedAt": 1797848486066
 }

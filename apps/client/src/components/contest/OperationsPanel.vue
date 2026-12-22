@@ -6,13 +6,17 @@ const props=defineProps<{match:number}>();
 const emit=defineEmits<{refresh:[]}>();
 const phases:Record<string,string>={waiting:'未开赛',move:'选格',submission:'投稿',review:'阅卷',settled:'已结算',finished:'已结束'};
 const schema=z.object({
+  merge:z.object({
+    state:z.string(),reason:z.string().optional(),waiting:z.number().array().optional(),undo:z.boolean().optional(),
+    groups:z.array(z.object({name:z.string(),sources:z.number().array(),teams:z.number(),players:z.number(),down:z.number(),collisions:z.string().array()}))
+  }).optional(),
   reminderOverview:z.array(z.object({
     match:z.number(),round:z.number(),phase:z.string(),names:z.string().array(),wait:z.number()
   })).optional(),
   judgeOverview:z.array(z.object({name:z.string(),done:z.number(),total:z.number(),parts:z.array(z.object({
     match:z.number(),round:z.number(),phase:z.string(),done:z.number(),total:z.number()
   }))})).optional(),
-  autoReport:z.boolean(),round:z.number().optional(),phase:z.string().optional(),last:z.number().optional(),
+  round:z.number().optional(),phase:z.string().optional(),last:z.number().optional(),
   players:z.array(z.object({uid:z.number(),nickname:z.string(),team:z.string(),cash:z.number()})).optional(),
   pending:z.string().array().optional(),judges:z.array(z.object({name:z.string(),done:z.number(),total:z.number()})).optional(),
   logs:z.array(z.object({id:z.number(),actor:z.string(),event:z.string(),detail:z.string(),created:z.number(),round:z.number().nullable()}))
@@ -34,7 +38,8 @@ function describe(raw:string){
   };
   return Object.entries(JSON.parse(raw)).map(([k,v])=>k+' '+(Array.isArray(v)&&v.length===2?v.map(render).join(' → '):render(v))).join(' / ');
 }
-const label=(r:number)=>'第'+Math.ceil(r/30)+'局 · 第'+((r-1)%30+1)+'轮';
+const matchName=(m:number)=>data.value?.merge?.state==='merged'&&[6,7].includes(m)?(m===6?'A 局':'B 局'):'第'+m+'局';
+const label=(r:number)=>matchName(Math.ceil(r/30))+' · 第'+((r-1)%30+1)+'轮';
 const dialog=ref<HTMLDialogElement>(),prompt=ref('');
 let pending:Record<string,unknown>|undefined;
 function toggle(e:Event){
@@ -47,9 +52,14 @@ async function refresh(){
 }
 function confirmAction(op:string){
   const p=chosen.value,r=data.value;
-  if(op==='autoReport'){
-    pending={op,match:props.match,enable:!r?.autoReport};
-    prompt.value=r?.autoReport?'关闭全场自动战报？':'所有场次新结算后，自动将匿名战况交给 DeepSeek 并公开生成的战报，可能产生模型费用。确认开启？';
+  if(r?.merge&&['hold','unhold','merge','undoMerge'].includes(op)){
+    const descriptions:Record<string,string>={
+      hold:'第三轮继续进行，结算后暂停各局推进。已开启但无人行动的第四轮也会暂停。确认预约？',
+      unhold:'取消预约后各局可分别推进，已开启的第四轮沿用原截止时间。确认取消？',
+      merge:'确认将第 1、4 局合为 A，第 2、3、5 局合为 B？请先完成第三轮救援。原坐标保留，合局时不触发交战，第四轮选格开放 24 小时。有人行动后无法撤销。',
+      undoMerge:'恢复五局各自的第四轮，重新开放 24 小时选格。第三轮结算保留。确认撤销合局？'
+    };
+    pending={op,match:props.match,groups:r.merge.groups};prompt.value=descriptions[op]!;
     dialog.value?.showModal();return;
   }
   if(op==='remindAll'){
@@ -77,15 +87,36 @@ onUnmounted(()=>clearInterval(timer));
 </script>
 <template>
 <details class="tools" @toggle="toggle">
-  <summary>赛事管理 · 评委进度 / 催稿 / 资金 / 回滚 / 日志</summary>
+  <summary>赛事管理 · 合局 / 评委进度 / 催稿 / 资金 / 回滚 / 日志</summary>
   <div class="line"><strong>{{data?.judgeOverview ? '全部场次' : '第 '+match+' 局'}}</strong><button :disabled="busy" @click="refresh">刷新</button><span class="text-accent" role="status">{{message}}</span></div>
-  <div v-if="data" class="line">
-    <button :disabled="busy" @click="confirmAction('autoReport')">{{data.autoReport?'关闭':'开启'}}全场自动战报</button>
-    <small>仅处理开启后的新结算轮次 · 未开启时仍有数据摘要</small>
-  </div>
+  <article v-if="data?.merge">
+    <b>{{data.merge.state==='merged'?'双局进行中':data.merge.state==='held'?'已预约五合二':'第三轮结束后 · 五合二'}}</b>
+    <div class="parts">
+      <div v-for="g in data.merge.groups" :key="g.name">
+        <strong>{{g.name}} 局 · 原第 {{g.sources.join('、')}} 局</strong>
+        <p>{{g.players}} 人 / {{g.teams}} 队 · 倒地 {{g.down}} 人</p>
+        <small>不同队伍同格　{{g.collisions.join('、')||'无'}}</small>
+      </div>
+    </div>
+    <div class="line">
+      <template v-if="data.merge.state==='merged'">
+        <button v-if="data.merge.undo" :disabled="busy" @click="confirmAction('undoMerge')">撤销合局</button>
+        <small v-else>第四轮已有操作，合局已锁定</small>
+      </template>
+      <template v-else>
+        <span v-if="data.merge.reason">{{data.merge.reason}}</span>
+        <span v-else-if="data.merge.waiting?.length">等待第 {{data.merge.waiting.join('、')}} 局结算</span>
+        <button v-if="data.merge.state==='idle'" :disabled="busy||!!data.merge.reason" @click="confirmAction('hold')">预约五合二</button>
+        <template v-else>
+          <button class="active" :disabled="busy||!!data.merge.reason||!!data.merge.waiting?.length" @click="confirmAction('merge')">备份并合局</button>
+          <button :disabled="busy" @click="confirmAction('unhold')">取消预约</button>
+        </template>
+      </template>
+    </div>
+  </article>
   <article v-if="data?.reminderOverview">
     <div class="line">
-      <b>五局催稿</b>
+      <b>{{data.merge?.state==='merged'?'双局':'五局'}}催稿</b>
       <button :disabled="busy||!count" @click="confirmAction('remindAll')">一键催稿 · {{count}} 人</button>
     </div>
     <div v-for="row in data.reminderOverview" :key="row.match" class="line">
@@ -104,7 +135,7 @@ onUnmounted(()=>clearInterval(timer));
         <div class="line"><strong>{{j.name}}</strong><progress :aria-label="j.name+'阅卷进度'" :value="j.done" :max="j.total||1" />已评 {{j.done}} / {{j.total}} · 剩余 {{j.total-j.done}}</div>
         <div class="parts">
           <div v-for="p in j.parts" :key="p.match">
-            <b>第 {{p.match}} 局</b> · {{(p.round-1)%30+1}} 轮
+            <b>{{matchName(p.match)}}</b> · {{(p.round-1)%30+1}} 轮
             <div :class="{'text-accent':p.done<p.total}">{{p.total ? p.done+' / '+p.total : '暂无稿件'}}</div>
             <small>{{phases[p.phase] || p.phase}}</small>
           </div>

@@ -431,8 +431,9 @@ await toolsApi(organizer,'adjust',adjustment);
 await toolsApi(organizer,'adjust',adjustment,409);
 await toolsApi(organizer,'adjust',{...adjustment,balance:15,delta:-5});
 await settle(1,[['w',5,2],['down',6,0],['u',7,0],['opp',6,0]]);
-const played=await toolsApi(cookie,'watch',{round:1});
-assert(played.players.length&&!played.players[0].token);
+await toolsApi(cookie,'watch',{round:1},410);
+await toolsApi(organizer,'report',{round:1},410);
+await toolsApi(organizer,'autoReport',{match:1,enable:true},410);
 const preUndo=await toolsApi(organizer,'manage',{match:1});
 assert(preUndo.judges[0].done>0&&preUndo.logs.length);
 await toolsApi(cookie,'rollback',{round:1,target:1,match:1,reason:'测试'},403);
@@ -671,28 +672,6 @@ assert.equal(ranking.people.find(p=>p.nickname==='med').carried,(beforeDrop+1314
     outbound.push(JSON.parse(options.body));
     return Response.json({choices:[{message:{content:'可以先试一下这个触发时机。'}}]});
   };
-  const {processReports}=await import('./Ink & Blades-服务器/community-tools.mjs');
-  const reportDb={prepare(q){const stmt=db.prepare(q);return {bind(...a){return {
-    first:()=>stmt.get(...a),all:()=>({results:stmt.all(...a)}),run:()=>({meta:stmt.run(...a)})
-  }}}}};
-  const originalKey=process.env.DEEPSEEK_API_KEY,originalBase=process.env.DEEPSEEK_BASE_URL;
-  try{
-    process.env.DEEPSEEK_API_KEY='mock';
-    process.env.DEEPSEEK_BASE_URL='https://model.test';
-    await processReports(reportDb);
-    assert.equal(outbound.length,0);
-    db.exec('INSERT INTO report_config VALUES(1,1)');
-    await processReports(reportDb);
-    assert.equal(outbound.length,1);
-    const summary=JSON.parse(outbound[0].messages[1].content);
-    assert(summary.length&&!('team' in summary[0])&&!('name' in summary[0]));
-    assert.equal((await toolsApi(cookie,'watch',{round:1})).row.report,'可以先试一下这个触发时机。');
-    outbound.length=0;
-  }finally{
-    db.exec('DELETE FROM report_config');
-    if(originalKey===undefined)delete process.env.DEEPSEEK_API_KEY;else process.env.DEEPSEEK_API_KEY=originalKey;
-    if(originalBase===undefined)delete process.env.DEEPSEEK_BASE_URL;else process.env.DEEPSEEK_BASE_URL=originalBase;
-  }
   const bot=startDaqiaoBot(db,{DEEPSEEK_API_KEY:'fixture-key',DEEPSEEK_BASE_URL:'https://model.test',DAQIAO_MENTION_POLL_MS:'500'});
   try{
     const userId=db.prepare('SELECT id FROM platform_user WHERE qq=?').get(alice.qq).id;

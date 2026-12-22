@@ -445,7 +445,7 @@ onUnmounted(() => {
       <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-1">
         <div class="text-[length:var(--text-xs)] text-ink-3">当前轮次</div>
         <div class="text-[length:var(--text-md)] font-bold text-ink-1">
-          {{ state.round ? matchLabel(state.round) : '未开赛' }}
+          {{ state.mergedGroup ? state.mergedGroup+' 局 · ' : '' }}{{ state.round ? matchLabel(state.round) : '未开赛' }}
         </div>
         <AppBadge
           :variant="state.withdrawn || state.phase === 'submission' ? 'accent' : 'neutral'"

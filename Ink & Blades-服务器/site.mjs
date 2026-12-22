@@ -18,6 +18,7 @@ roles.grantSubmissionEdit='admin';
 methods.grantSubmissionEdit='POST';
 roles.setSubmissionDeadline='admin';
 methods.setSubmissionDeadline='POST';
+import {held,mergeState} from './match-merge.mjs';
 import { proxySubmit, removeForfeitedMembers } from './teams-social.mjs';
 const json = (data,status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 function fail(status,message){throw Object.assign(new Error(message),{status});}
@@ -508,6 +509,7 @@ async function currentGame(db,match,allMoved=false){
       &&!reconcileRoundTasks(db,current))return {...current,draw_error:questionRevisionShortage};
     current=db.prepare('SELECT * FROM game_round WHERE id=?').bind(current.id).first();
   }
+  if(current?.phase==='move'&&roundIndex(current.id)===4&&held(db,match))return {...current,draw_error:'已预约合局，等待主办统一开启第四轮。'};
   if(!current||current.phase!=='move'||(!allMoved&&Date.now()<current.deadline))return current;
   if(current.rules_version===2){
     if(!await ensureSwitches(db,match))return {...current,draw_error:'请主办补充两道未使用的题目，以分配独立闸题。'};
@@ -541,9 +543,11 @@ async function gameApi(request,db,route,account,token){
   if(route==='gameStatus'&&(admin||player))await advanceCompletedMatch(db,match);
   const current=route!=='gameStart'&&(admin||player)?await currentGame(db,match):null;
   if(player)player=await db.prepare('SELECT p.*,r.operator FROM game_player p LEFT JOIN registration r ON r.token=p.token WHERE p.token=?').bind(token).first();
+  if(player&&player.match_id!==match)fail(409,'已合局，请刷新工作台。');
+  if(control&&match<=5&&mergeState(db)==='merged')fail(409,'原场次已合并，请刷新工作台。');
   if(control?.round!==undefined&&control.round!==current?.id)fail(409,'轮次已变更，请刷新后重试。');
   const phase=current?.phase??'waiting';
-  const state={match,phase,roundIndex:roundIndex(current?.id),round:current?.id??0,deadline:current?.deadline??null,now:Date.now(),moveSeconds,mapVersion:current?.map_version??2,drawError:current?.draw_error,extraFields:Boolean(current?.extra_fields)};
+  const state={match,phase,mergedGroup:mergeState(db)==='merged'?(match===6?'A':match===7?'B':undefined):undefined,roundIndex:roundIndex(current?.id),round:current?.id??0,deadline:current?.deadline??null,now:Date.now(),moveSeconds,mapVersion:current?.map_version??2,drawError:current?.draw_error,extraFields:Boolean(current?.extra_fields)};
   const schedule=db.prepare('SELECT deadline,forfeit_incomplete FROM submission_deadline WHERE round=?').bind(state.round).first();
   state.submissionDeadline=schedule?.deadline??null;
   state.submissionForfeit=Boolean(schedule?.forfeit_incomplete);
@@ -583,8 +587,12 @@ async function gameApi(request,db,route,account,token){
       ON a.round=q.round AND a.cell=q.cell AND a.kind='normal' WHERE a.player=? AND a.round=? ORDER BY a.kind`).bind(token,state.round).all();
     const {results:revisions}=db.prepare("SELECT kind,prompt,COALESCE(general_name,'') AS generalName,COALESCE(hp,'') AS hp,COALESCE(title,'') AS title,skill,COALESCE(faq,'') AS faq,COALESCE(design_idea,'') AS designIdea,explanation,example FROM question_revision WHERE round=? AND player=? ORDER BY replaced_at").bind(state.round,token).all();
     const previousTasks=Object.fromEntries(revisions.map(({kind,...task})=>[kind,task]));
-    const snapshotRow=await db.prepare('SELECT round,intel FROM game_recon WHERE player=? AND round BETWEEN ? AND ? ORDER BY round DESC LIMIT 1')
-      .bind(token,state.round-(phase==='finished'?0:1),state.round).first();
+    // 第四轮只延续本人在原局第三轮获得的侦察快照。
+    const prior=state.mergedGroup&&state.roundIndex===4
+      ? db.prepare('SELECT (source-1)*30+3 AS id FROM match_origin WHERE token=?').bind(token).first()?.id
+      : state.round-1;
+    const snapshotRow=await db.prepare('SELECT round,intel FROM game_recon WHERE player=? AND round IN (?,?) ORDER BY round DESC LIMIT 1')
+      .bind(token,phase==='finished'?state.round:prior??state.round-1,state.round).first();
     const recon=snapshotRow?JSON.parse(snapshotRow.intel):null;
     // 旧侦察快照只有报名号。仅补齐当时已侦察到的选手，不使用当前坐标。
     if(recon?.some(item=>!item.name)){
@@ -627,6 +635,7 @@ async function gameApi(request,db,route,account,token){
     await pullSwitch(db,current,player,token);
     return {};
   }
+  if(route==='gameMove'&&state.roundIndex===4&&held(db,match))fail(409,'已预约合局，暂不可选格。');
   if(route==='gameMove'){
     if(phase!=='move')fail(409,'当前未开放选格。');
     const {cell:choice,round}=await readBody(request);
@@ -662,6 +671,7 @@ async function gameApi(request,db,route,account,token){
       if(db.prepare('SELECT 1 FROM game_publication').bind().first())fail(409,'赛事结果已公布，无法开启新对局。');
       if(db.prepare('SELECT 1 FROM review_round r WHERE NOT EXISTS(SELECT 1 FROM game_round g WHERE g.id=r.id) LIMIT 1').bind().first())
         fail(409,'有旧版手动轮次，请使用独立的空测试数据开赛。');
+      if(mergeState(db))fail(409,'五合二期间不再开设新局。');
       const {lastMatch}=db.prepare('SELECT COALESCE(MAX(match_id),0) AS lastMatch FROM game_round').bind().first();
       const {results:players}=db.prepare(`SELECT a.token,a.name,r.id AS registration_id,r.nickname,r.qq,r.teammate1,r.teammate2
         FROM account a LEFT JOIN registration r ON a.token=r.token
@@ -731,12 +741,16 @@ async function gameApi(request,db,route,account,token){
 async function openNextRound(db,current,control,automatic=false){
     const state={round:current.id,roundIndex:roundIndex(current.id),mapVersion:current.map_version};
     const match=current.match_id;
+    if(state.roundIndex===3&&held(db,match)){
+      if(automatic)return false;
+      fail(409,'已预约五合二，请在赛事管理中统一合局。');
+    }
     const finalRound=state.roundIndex===30;
     const pendingHeart=await db.prepare(`SELECT 1 FROM game_heart_candidate c WHERE (c.round-1)%30<=?
       AND NOT EXISTS(SELECT 1 FROM game_heart_winner)
       AND EXISTS(SELECT 1 FROM game_heart_candidate mine WHERE mine.round=?)
       AND EXISTS(SELECT 1 FROM game_round g WHERE g.id=(SELECT MAX(id) FROM game_round WHERE match_id=g.match_id)
-        AND ((g.id-1)%30<(c.round-1)%30 OR ((g.id-1)%30=(c.round-1)%30 AND g.phase NOT IN('settled','finished'))))`)
+        AND NOT EXISTS(SELECT 1 FROM match_origin WHERE source=g.match_id) AND ((g.id-1)%30<(c.round-1)%30 OR ((g.id-1)%30=(c.round-1)%30 AND g.phase NOT IN('settled','finished'))))`)
       .bind(state.roundIndex-1,state.round).first();
     if(pendingHeart){
       if(automatic)return false;
@@ -767,7 +781,7 @@ async function openNextRound(db,current,control,automatic=false){
     }
     return db.transaction(()=>{
       const latest=db.prepare('SELECT id,phase FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1').bind(match).first();
-      if(latest?.id!==state.round||latest.phase!=='settled'){
+      if(latest?.id!==state.round||latest.phase!=='settled'||(state.roundIndex===3&&held(db,match))){
         if(automatic)return false;
         fail(409,'下一轮已开启。');
       }
@@ -868,7 +882,7 @@ function advanceCompletedMatch(db,match){
 async function runAutomaticRound(db,match){
   const sql=(query,...args)=>db.prepare(query).bind(...args);
   let round=sql('SELECT * FROM game_round WHERE match_id=? ORDER BY id DESC LIMIT 1',match).first();
-  if(!round||round.phase==='finished')return;
+  if(!round||round.phase==='finished'||(roundIndex(round.id)===4&&held(db,match)))return;
   const scheduled=sql('SELECT deadline,enforced_at FROM submission_deadline WHERE round=?',round.id).first();
   if(round.phase==='submission'&&scheduled&&!scheduled.enforced_at){
     if(scheduled.deadline>Date.now())return;
@@ -968,8 +982,8 @@ async function questionBank(db,input){
   return {count:questions.length};
 }
 function issuedQuestionPrompts(db,match,player){
-  const {results}=db.prepare(`SELECT a.prompt FROM assignment a JOIN game_round g ON g.id=a.round WHERE g.match_id=? AND a.player=?
-    UNION SELECT a.prompt FROM question_revision a JOIN game_round g ON g.id=a.round WHERE g.match_id=? AND a.player=?`).bind(match,player,match,player).all();
+  const {results}=db.prepare(`SELECT a.prompt FROM assignment a JOIN game_round g ON g.id=a.round WHERE (g.match_id=? OR EXISTS(SELECT 1 FROM match_origin o WHERE o.token=a.player AND o.source=g.match_id)) AND a.player=?
+    UNION SELECT a.prompt FROM question_revision a JOIN game_round g ON g.id=a.round WHERE (g.match_id=? OR EXISTS(SELECT 1 FROM match_origin o WHERE o.token=a.player AND o.source=g.match_id)) AND a.player=?`).bind(match,player,match,player).all();
   return new Set(results.map(row=>row.prompt));
 }
 
@@ -1028,8 +1042,8 @@ function reconcileRoundTasks(db,current){
       WHERE a.round=? ORDER BY graded DESC,(a.skill IS NOT NULL) DESC,p.priority,a.player,a.kind`,match,id).all();
     if(!tasks.length)return true;
     const usedByPlayer=new Map();
-    const {results:history}=sql(`SELECT a.player,a.prompt FROM assignment a JOIN game_round g ON g.id=a.round WHERE g.match_id=? AND g.id<?
-      UNION SELECT a.player,a.prompt FROM question_revision a JOIN game_round g ON g.id=a.round WHERE g.match_id=? AND g.id<?`,match,id,match,id).all();
+    const {results:history}=sql(`SELECT a.player,a.prompt FROM assignment a JOIN game_round g ON g.id=a.round WHERE (g.match_id=? OR EXISTS(SELECT 1 FROM match_origin o WHERE o.token=a.player AND o.source=g.match_id)) AND g.id<?
+      UNION SELECT a.player,a.prompt FROM question_revision a JOIN game_round g ON g.id=a.round WHERE (g.match_id=? OR EXISTS(SELECT 1 FROM match_origin o WHERE o.token=a.player AND o.source=g.match_id)) AND g.id<?`,match,id,match,id).all();
     for(const {player,prompt} of history){
       if(!usedByPlayer.has(player))usedByPlayer.set(player,new Set());
       usedByPlayer.get(player).add(prompt);
@@ -1161,6 +1175,7 @@ function resolveMovement(db,current,allMoved=false){
     sql("UPDATE game_round SET phase='submission' WHERE id=? AND phase='move'",id),
   ];
   return db.transaction(()=>{
+    if(roundIndex(id)===4&&held(db,match))return null;
     const latest=sql("SELECT phase FROM game_round WHERE id=?",id).first();
     if(latest?.phase!=='move')return true;
     if(allMoved&&sql(`SELECT 1 FROM game_player p WHERE p.match_id=?
@@ -1202,7 +1217,7 @@ async function actionStatus(db,current,player){
   const opens=pulls.length===switchCells.length?roundIndex(Math.max(...pulls.map(p=>p.round)))+3:null;
   const action=await db.prepare('SELECT cash,clue FROM action_record WHERE player=? AND round=?').bind(player.token,id).first();
   const previousClue=active(player)&&phase==='move'&&roundIndex(id)>1
-    ? await db.prepare('SELECT clue FROM action_record WHERE player=? AND round=?').bind(player.token,id-1).first():null;
+    ? await db.prepare('SELECT clue FROM action_record WHERE player=? AND round=COALESCE((SELECT (source-1)*30+3 FROM match_origin WHERE token=? AND ?=(destination-1)*30+4),?)').bind(player.token,player.token,id,id-1).first():null;
   const exitOpen=opens===roundIndex(id)&&phase==='settled';
   return {safes,pulled:pulls.map(p=>p.cell),opens,exitOpen,canExit:exitOpen&&player.cell==='F6'&&active(player)&&Boolean(await operationsAllowed(db,player,id)),
     canPull:active(player)&&phase==='submission'&&switchCells.includes(player.cell)&&!pulls.some(p=>p.cell===player.cell),

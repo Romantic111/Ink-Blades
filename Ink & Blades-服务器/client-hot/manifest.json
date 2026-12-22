@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.80",
+  "uiVersion": "1.0.81",
   "nativeVersion": "1.0.5",
-  "sourceHash": "6003d4aed0f37902",
+  "sourceHash": "8bbc76971b9abc33",
   "minNativeVersion": "1.0.0",
-  "hash": "709f5f02f3aa6a7c",
-  "notes": "三角D赛事管理同时显示五局待交名单，支持统一确认催稿",
-  "publishedAt": 1797849062474
+  "hash": "b5d10175e53f4ba8",
+  "notes": "三角D五合二预约、预览、备份与双局工作台，移除观战回放与战报追踪",
+  "publishedAt": 1797925674217
 }

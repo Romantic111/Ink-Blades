@@ -9,7 +9,6 @@ import ContestOperatorsPanel from './ContestOperatorsPanel.vue';
 import ContestPeoplePanel from './ContestPeoplePanel.vue';
 import ContestTeamPublicationPanel from './ContestTeamPublicationPanel.vue';
 import CustomEvents from './CustomEvents.vue';
-import ReplayPanel from './ReplayPanel.vue';
 import ContestResultsPanel from './ContestResultsPanel.vue';
 import ContestRulesPanel from './ContestRulesPanel.vue';
 import type { ContestSection } from './ContestSidebar.vue';
@@ -29,7 +28,6 @@ type ContestNavTarget =
 
 type GuideSubTab = 'rules' | 'map' | 'operators';
 type TeamsSubTab = 'publication' | 'mine' | 'signup';
-type ResultsSubTab = 'live' | 'replay';
 
 defineProps<{
   section: ContestSection;
@@ -43,7 +41,6 @@ const emit = defineEmits<{
 }>();
 
 const guideSubTab = ref<GuideSubTab>('rules');
-const resultsSubTab = ref<ResultsSubTab>('live');
 const teamsSubTab = ref<TeamsSubTab>(
   Date.now() < Date.parse('2026-12-07T00:00:00+08:00') ? 'signup' : 'publication'
 );
@@ -219,41 +216,7 @@ function navigateSection(target: ContestNavTarget): void {
           />
         </div>
 
-        <!-- 5. 赛事成绩（实时三榜 / 观战大厅与战报直达切换） -->
-        <div v-else-if="section === 'results'" class="space-y-[var(--space-2)]">
-          <div
-            class="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface p-1"
-            role="tablist"
-            aria-label="赛事成绩视图切换"
-            data-testid="contest-results-tabs"
-          >
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="resultsSubTab === 'live'"
-              data-testid="contest-results-tab-live"
-              class="contest-subtab rounded-[var(--radius-sm)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
-              :class="resultsSubTab === 'live' ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
-              @click="resultsSubTab = 'live'"
-            >
-              实时排行榜
-            </button>
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="resultsSubTab === 'replay'"
-              data-testid="contest-results-tab-replay"
-              class="contest-subtab rounded-[var(--radius-sm)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
-              :class="resultsSubTab === 'replay' ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
-              @click="resultsSubTab = 'replay'"
-            >
-              观战大厅与战报
-            </button>
-          </div>
-
-          <ContestResultsPanel v-if="resultsSubTab === 'live'" />
-          <ReplayPanel v-else expanded />
-        </div>
+        <ContestResultsPanel v-else-if="section === 'results'" />
 
         <!-- 6. 自定义设计赛（发起与参赛直达） -->
         <CustomEvents v-else-if="section === 'custom'" expanded />

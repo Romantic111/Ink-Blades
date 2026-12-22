@@ -41,7 +41,7 @@ async function playerClues(db,player,visibility){
     JOIN game_round g ON g.id=a.round
     LEFT JOIN settlement_history sh ON sh.round=a.round
     WHERE a.player=?
-      AND g.match_id=?
+      AND (g.match_id=? OR EXISTS(SELECT 1 FROM match_origin o WHERE o.token=a.player AND o.source=g.match_id))
       AND a.round<=?
       AND g.phase IN ('settled','finished')
       AND a.clue IS NOT NULL
@@ -111,7 +111,7 @@ export async function rankings(db) {
     rows(db,`SELECT a.code,
       ((a.round-1)/30)+1 AS match,
       ((a.round-1)%30)+1 AS round,
-      a.cell,
+      CASE WHEN EXISTS(SELECT 1 FROM game_publication) THEN a.cell ELSE '' END AS cell,
       CASE a.kind WHEN 'switch' THEN '拉闸题' ELSE '格位题' END AS topicType,
       a.prompt,
       COALESCE(a.general_name,'') AS generalName,
@@ -247,6 +247,7 @@ export function awardHeart(db,round){
       SELECT 1,c.round,c.player FROM game_heart_candidate c
       WHERE (c.round-1)%30+1<=? AND ${guard}
       AND NOT EXISTS(SELECT 1 FROM game_round g WHERE g.id=(SELECT MAX(id) FROM game_round WHERE match_id=g.match_id)
+        AND NOT EXISTS(SELECT 1 FROM match_origin WHERE source=g.match_id)
         AND ((g.id-1)%30+1<(c.round-1)%30+1
           OR ((g.id-1)%30=(c.round-1)%30 AND g.phase NOT IN('settled','finished'))))
       ORDER BY (c.round-1)%30,c.base DESC,c.priority,c.round,c.player LIMIT 1`,logical,round),

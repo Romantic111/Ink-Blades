@@ -264,6 +264,7 @@ async function loadGame(): Promise<void> {
     updatePhaseClock();
     if (next.matches?.length && !next.matches.some((m) => m.id === selectedMatch.value)) {
       selectedMatch.value = next.matches[0].id;
+      queueMicrotask(() => void loadGame());
     }
     if (prev?.phase === 'move' && next.phase === 'submission') {
       await loadAdmin();
@@ -660,7 +661,7 @@ onUnmounted(() => {
             @change="loadGame"
           >
             <option v-for="m in gameState.matches" :key="m.id" :value="m.id">
-              第 {{ m.id }} 局（{{ m.teams }} 队 / {{ m.players }} 人）
+              {{m.id===6 && gameState.matches?.length===2?'A 局 · ':m.id===7 && gameState.matches?.length===2?'B 局 · ':''}}第 {{ m.id }} 局（{{ m.teams }} 队 / {{ m.players }} 人）
             </option>
           </select>
         </label>

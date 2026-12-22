@@ -911,6 +911,7 @@ export const gameStatusResponseSchema = z
   .object({
     match: z.number().default(1),
     phase: z.enum(['waiting', 'move', 'submission', 'review', 'settled', 'finished']).default('waiting'),
+    mergedGroup: z.string().optional(),
     roundIndex: z.number().default(0),
     round: z.number().default(0),
     deadline: z.number().nullable().optional(),

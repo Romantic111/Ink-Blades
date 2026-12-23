@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.82",
-  "nativeVersion": "1.0.6",
-  "sourceHash": "5defe924a8a015aa",
+  "uiVersion": "1.0.83",
+  "nativeVersion": "1.0.7",
+  "sourceHash": "3715af96935444b6",
   "minNativeVersion": "1.0.0",
-  "hash": "6c59c494b6c3d20f",
-  "notes": "Windows 和安卓支持应用内下载、校验和安装新版客户端",
-  "publishedAt": 1798028092607
+  "hash": "3565cae8da874fb1",
+  "notes": "修复客户端无法联网，自动将旧官方 IP 迁移至 sjd-action.top。旧版无法联网时请覆盖安装新版。",
+  "publishedAt": 1798030753546
 }

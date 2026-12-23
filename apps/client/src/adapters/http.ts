@@ -44,11 +44,17 @@ export async function getPlatformFetch(): Promise<FetchLike> {
   return window.fetch.bind(window);
 }
 
-export const DEFAULT_SERVER_URL = 'https://8.137.193.142';
+export const DEFAULT_SERVER_URL = 'https://sjd-action.top';
+
+// 仅迁移旧官方地址，保留自建服务器与开发环境配置。
+export function normalizeServerUrl(url: string): string {
+  const value = url.trim().replace(/\/+$/, '');
+  return /^https?:\/\/8\.137\.193\.142(?::(?:443|80))?$/i.test(value) ? DEFAULT_SERVER_URL : value;
+}
 
 function resolveDefaultBaseUrl(): string {
   const envUrl = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '').trim();
-  if (envUrl) return envUrl.replace(/\/+$/, '');
+  if (envUrl) return normalizeServerUrl(envUrl);
   // 浏览器访问已部署的服务端网页入口时，默认同源发起请求（排除 Vite 本地开发端口）
   if (
     !isTauri() &&
@@ -67,7 +73,7 @@ let authToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
 
 export function setApiBaseUrl(url: string): void {
-  baseUrl = url.trim().replace(/\/+$/, '');
+  baseUrl = normalizeServerUrl(url);
 }
 
 export function getApiBaseUrl(): string {

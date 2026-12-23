@@ -200,7 +200,7 @@ fn is_allowed_hot_update_url(parsed: &tauri::Url) -> bool {
         return false;
     }
     let host = parsed.host_str().unwrap_or_default();
-    (parsed.scheme() == "https" && host == "8.137.193.142")
+    (parsed.scheme() == "https" && host == "sjd-action.top" && parsed.port().is_none())
         || (cfg!(debug_assertions) && parsed.scheme() == "http" && host == "127.0.0.1")
 }
 

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { ApiError, DEFAULT_SERVER_URL, getApiBaseUrl, onUnauthorized, setApiBaseUrl, setAuthToken } from '@/adapters/http';
+import { ApiError, DEFAULT_SERVER_URL, getApiBaseUrl, normalizeServerUrl, onUnauthorized, setApiBaseUrl, setAuthToken } from '@/adapters/http';
 import { clearMediaCache } from '@/adapters/media';
 import { isTauri } from '@/adapters/runtime';
 import { claimDesktopAccount, DuplicateDesktopLogin, getDesktopSessionMode, markDesktopAccountActive, releaseDesktopAccount } from '@/adapters/desktopSession';
@@ -84,7 +84,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function updateServerUrl(url: string): Promise<void> {
-    const clean = url.trim().replace(/\/+$/, '');
+    const clean = normalizeServerUrl(url);
     if (!clean) return;
     const next = new URL(clean);
     if (!['https:', 'http:'].includes(next.protocol) || next.username || next.password) {
@@ -148,8 +148,10 @@ export const useAuthStore = defineStore('auth', () => {
           await clearLocalAuth();
           await updateServerUrl(DEFAULT_SERVER_URL);
         } else {
-          serverUrl.value = savedUrl;
-          setApiBaseUrl(savedUrl);
+          const migrated = normalizeServerUrl(savedUrl);
+          serverUrl.value = migrated;
+          setApiBaseUrl(migrated);
+          if (migrated !== savedUrl) await setStoredItem(SERVER_URL_KEY, migrated);
         }
       }
       const savedQq = await getStoredItem(REMEMBERED_QQ_KEY);

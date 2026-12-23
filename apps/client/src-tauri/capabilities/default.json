@@ -4,7 +4,7 @@
   "description": "Capability for Ink & Blades desktop and mobile windows",
   "windows": ["main", "popout-*"],
   "remote": {
-    "urls": ["https://8.137.193.142/**", "http://127.0.0.1:*/**"]
+    "urls": ["https://sjd-action.top/**", "http://127.0.0.1:*/**"]
   },
   "permissions": [
     "core:default",

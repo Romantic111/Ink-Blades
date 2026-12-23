@@ -333,16 +333,17 @@ function popMobileSubPage(): void {
 // 移动端边缘滑动呼出 QQ 主人主页抽屉（支持左缘右滑与右缘左滑两种顺手手势）
 let edgeSwipeStart: { x: number; y: number; edge: 'left' | 'right' } | null = null;
 function handleMobileTouchStart(event: TouchEvent): void {
-  if (!isMobileViewport.value || mobileSubPage.value !== null || mobileDetailOpen.value || mobileProfileDrawerOpen.value) {
+  const isNarrow = isMobileViewport.value || window.innerWidth < 768;
+  if (!isNarrow || mobileSubPage.value !== null || mobileDetailOpen.value || mobileProfileDrawerOpen.value) {
     edgeSwipeStart = null;
     return;
   }
   const touch = event.touches[0];
   if (!touch) return;
   const width = window.innerWidth;
-  if (touch.clientX <= 38) {
+  if (touch.clientX <= 56) {
     edgeSwipeStart = { x: touch.clientX, y: touch.clientY, edge: 'left' };
-  } else if (touch.clientX >= width - 38) {
+  } else if (touch.clientX >= width - 56) {
     edgeSwipeStart = { x: touch.clientX, y: touch.clientY, edge: 'right' };
   } else {
     edgeSwipeStart = null;
@@ -355,13 +356,13 @@ function handleMobileTouchMove(event: TouchEvent): void {
   if (!touch) return;
   const dx = touch.clientX - edgeSwipeStart.x;
   const dy = touch.clientY - edgeSwipeStart.y;
-  if (Math.abs(dy) > 36 && Math.abs(dy) > Math.abs(dx)) {
+  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) {
     edgeSwipeStart = null;
     return;
   }
   const triggered =
-    (edgeSwipeStart.edge === 'left' && dx > 52 && Math.abs(dx) > Math.abs(dy) * 1.35) ||
-    (edgeSwipeStart.edge === 'right' && dx < -52 && Math.abs(dx) > Math.abs(dy) * 1.35);
+    (edgeSwipeStart.edge === 'left' && dx > 42 && Math.abs(dx) > Math.abs(dy) * 1.25) ||
+    (edgeSwipeStart.edge === 'right' && dx < -42 && Math.abs(dx) > Math.abs(dy) * 1.25);
   if (triggered) {
     edgeSwipeStart = null;
     mobileProfileDrawerOpen.value = true;

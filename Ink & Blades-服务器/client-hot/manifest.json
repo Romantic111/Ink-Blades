@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.84",
+  "uiVersion": "1.0.85",
   "nativeVersion": "1.0.7",
-  "sourceHash": "5731e050c5b7bbdf",
+  "sourceHash": "04ceb3d2390cc349",
   "minNativeVersion": "1.0.0",
-  "hash": "9e5fd88f101caac4",
-  "notes": "移动端升级为 QQ/微信风格布局：头像与侧滑呼出主人主页，底栏精简为消息/联系人/动态/发现，动态与发现（含赛事分栏）改为分组目录入口",
-  "publishedAt": 1798033169878
+  "hash": "8b713f45e0369355",
+  "notes": "修复移动端侧滑个人主页抽屉打开即被 IntersectionObserver 误关闭的问题，优化跟手左滑与霜琉璃玻璃适配",
+  "publishedAt": 1798035684759
 }

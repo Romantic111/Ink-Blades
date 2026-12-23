@@ -1,4 +1,4 @@
-import{_ as V,C as y,E as k,F as U,G as S,H as G,I as H,J as R,K as J,d as I,L as O,o as T,f as P,M as W,N as D,l as Z,n as w,O as M,Q as B}from"./index-8NClIx6e.js";const b="/api/portfolio/versions",v="/api/portfolio/templates",N=R({ok:J()}),x=p=>S(p,{method:"GET",schema:G(H())}),q=(p,a)=>S(p,{method:"POST",body:a,schema:N});function K(p){return{versions:()=>x(b),version:a=>x(b+"?id="+Number(a)),save:(a,r)=>q(b,{design:a,archiveId:r}),remove:a=>q(b,{remove:a}),templates:()=>x(v),template:a=>x(v+"?id="+Number(a)),publish:a=>q(v,a),columns:()=>k.getColumns({mine:!0}),portfolio:()=>k.getPortfolio(),seasons:()=>k.getSeasons(),async archive(a){return(await k.getSeasonArchives(a)).entries.filter(r=>r.authorUid===p)},async cardImage(a){const r=await U("/api/portfolio/card-image/"+Number(a));if(!r)throw Error("卡面图片加载失败");const o=await(await fetch(r)).blob();return(await y(o,{maxBase64Length:515e3})).dataUrl},contest(a){const{generalName:r,title:o,hp:d,skills:l}=a;localStorage.setItem("workshop-entry-"+p,JSON.stringify({generalName:r,title:o,hp:d,skill:l})),window.dispatchEvent(new Event("workshop-entry"))},async share(a,r,o,d){const{generalName:l,title:c,hp:s,skills:e,faction:i}=r,A=a==="portfolio"?515e3:175e3,t=await y(o,{maxBase64Length:A});if(t.base64.length>A)throw Error("图片超过上传限制，请简化素材");return a==="portfolio"?k.savePortfolioCard({generalName:l,title:c,hp:s,skills:e,faction:i,image:t.dataUrl}):k.createFeedPost({scope:"blog",body:"#DIY# "+c+" · "+l+" "+i+" "+s+`
+import{_ as V,C as y,E as k,F as U,G as S,H as G,I as H,J as R,K as J,d as I,L as O,o as T,f as P,M as W,N as D,l as Z,n as w,O as M,Q as B}from"./index-gUZrsrd1.js";const b="/api/portfolio/versions",v="/api/portfolio/templates",N=R({ok:J()}),x=p=>S(p,{method:"GET",schema:G(H())}),q=(p,a)=>S(p,{method:"POST",body:a,schema:N});function K(p){return{versions:()=>x(b),version:a=>x(b+"?id="+Number(a)),save:(a,r)=>q(b,{design:a,archiveId:r}),remove:a=>q(b,{remove:a}),templates:()=>x(v),template:a=>x(v+"?id="+Number(a)),publish:a=>q(v,a),columns:()=>k.getColumns({mine:!0}),portfolio:()=>k.getPortfolio(),seasons:()=>k.getSeasons(),async archive(a){return(await k.getSeasonArchives(a)).entries.filter(r=>r.authorUid===p)},async cardImage(a){const r=await U("/api/portfolio/card-image/"+Number(a));if(!r)throw Error("卡面图片加载失败");const o=await(await fetch(r)).blob();return(await y(o,{maxBase64Length:515e3})).dataUrl},contest(a){const{generalName:r,title:o,hp:d,skills:l}=a;localStorage.setItem("workshop-entry-"+p,JSON.stringify({generalName:r,title:o,hp:d,skill:l})),window.dispatchEvent(new Event("workshop-entry"))},async share(a,r,o,d){const{generalName:l,title:c,hp:s,skills:e,faction:i}=r,A=a==="portfolio"?515e3:175e3,t=await y(o,{maxBase64Length:A});if(t.base64.length>A)throw Error("图片超过上传限制，请简化素材");return a==="portfolio"?k.savePortfolioCard({generalName:l,title:c,hp:s,skills:e,faction:i,image:t.dataUrl}):k.createFeedPost({scope:"blog",body:"#DIY# "+c+" · "+l+" "+i+" "+s+`
 `+e,images:[t.base64],columnId:d})},async psd(a,r,o){if(a.size>64e6)throw Error("PSD 文件过大，最大 64 MB");const{readPsd:d}=await V(async()=>{const{readPsd:t}=await import("./index-BO60j1Tx.js").then(g=>g.i);return{readPsd:t}},[],import.meta.url),l=await a.arrayBuffer(),c=new DataView(l);if(c.getUint32(14)*c.getUint32(18)>16e6)throw Error("PSD 画布超过 1600 万像素");const s=d(l,{skipThumbnail:!0}),e=Math.min(r/s.width,o/s.height),i=[];function A(t,g=!1,h=1){for(const n of t||[]){const f=g||!!n.hidden,j=h*(n.opacity??1);if(n.children){A(n.children,f,j);continue}if(!n.canvas&&!n.text)continue;const m=n.canvas?.width||300,u=n.canvas?.height||80;i.push({id:"extra-"+crypto.randomUUID(),name:n.name?.slice(0,80)||"PSD 图层",src:n.canvas?.toDataURL(),width:Math.max(1,m*e),height:Math.max(1,u*e),text:n.text?.text.replace(/\r\n?/g,`
 `),editable:!!n.text,useText:!n.canvas,options:{hidden:f,opacity:Math.round(j*100),size:Math.max(8,Math.round((n.text?.style?.fontSize||u*.8)*e)),x:Math.round(((n.left||0)+m/2-s.width/2)*e),y:Math.round(((n.top||0)+u/2-s.height/2)*e)}})}}if(A(s.children),!i.length&&s.canvas&&A([{canvas:s.canvas,name:"PSD 合并图"}]),!i.length||i.length>200)throw Error("请使用包含 1 至 200 个可读取图层的 PSD");return i}}}const Y=`/*
  * Ink & Blades 视觉设计 Token（墨刃·宣纸与玄墨）
@@ -669,7 +669,7 @@ dialog::backdrop {
 }
 
 /* 弹窗、抽屉与原生 dialog：加厚毛玻璃避免底层文字干扰可读性 */
-:root[data-style='glass'] dialog,
+:root[data-style='glass'] dialog:not(.qq-drawer),
 :root[data-style='glass'] [role='dialog'] {
   background-color: var(--glass-modal-bg);
   backdrop-filter: blur(28px) saturate(185%);
@@ -677,6 +677,16 @@ dialog::backdrop {
   border-color: var(--glass-edge);
   box-shadow:
     inset 0 1px 0 var(--glass-specular),
+    var(--shadow-lg);
+}
+
+:root[data-style='glass'] .qq-drawer-sheet {
+  background: linear-gradient(160deg, var(--glass-surface-hi), var(--glass-surface-lo));
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border-right-color: var(--glass-edge);
+  box-shadow:
+    inset -1px 0 0 var(--glass-specular-dim),
     var(--shadow-lg);
 }
 

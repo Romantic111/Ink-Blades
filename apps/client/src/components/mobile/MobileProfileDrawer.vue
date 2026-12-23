@@ -393,7 +393,10 @@ defineExpose({ closeDrawer });
       </nav>
 
       <!-- QQ 风格底部快捷功能栏（设置 / 夜间模式 / 退出） -->
-      <footer class="grid grid-cols-3 gap-1 border-t border-hairline px-3 pt-2.5 pb-[calc(var(--space-2)+env(safe-area-inset-bottom))]">
+      <footer
+        class="grid grid-cols-3 gap-1 border-t border-hairline px-3 pt-2"
+        :class="isWebBrowser ? 'pb-2' : 'pb-[calc(var(--space-2)+min(env(safe-area-inset-bottom,0px),20px))]'"
+      >
         <button
           type="button"
           class="relative flex min-h-[52px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] text-[length:var(--text-xs)] font-medium text-ink-2 hover:bg-subtle hover:text-ink-1"

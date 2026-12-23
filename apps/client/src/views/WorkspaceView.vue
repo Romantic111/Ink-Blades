@@ -1104,13 +1104,13 @@ onUnmounted(() => {
             v-if="isMobileViewport && mobileSubPage === null && mobileRootTab === 'dynamics'"
             variant="ghost"
             size="sm"
-            class="md:hidden size-10 px-0"
+            class="md:hidden size-9 rounded-[var(--radius-full)] px-0"
             aria-label="发布广场动态"
             title="发布广场动态"
             data-testid="mobile-dynamics-top-compose-btn"
             @click="openMobilePlaza('blog', '动态', true)"
           >
-            <PenSquare class="size-4" aria-hidden="true" />
+            <PenSquare class="size-4.5" aria-hidden="true" />
           </AppButton>
 
           <!-- 移动端「消息」顶栏快捷建群 -->
@@ -1118,41 +1118,46 @@ onUnmounted(() => {
             v-if="isMobileViewport && mobileSubPage === null && mobileRootTab === 'messages'"
             variant="ghost"
             size="sm"
-            class="md:hidden size-10 px-0"
+            class="md:hidden size-9 rounded-[var(--radius-full)] px-0"
             aria-label="发起群聊"
             title="发起群聊"
             @click="createGroupOpen = true"
           >
-            <Plus class="size-4" aria-hidden="true" />
+            <Plus class="size-4.5" aria-hidden="true" />
           </AppButton>
 
           <AppButton
             variant="ghost"
             size="sm"
-            class="size-10 px-0 sm:h-8 sm:w-auto sm:px-3"
-            :class="isMobileViewport && mobileSubPage === null && mobileRootTab === 'dynamics' ? 'hidden md:inline-flex' : ''"
+            class="size-9 rounded-[var(--radius-full)] px-0 md:h-8 md:w-auto md:rounded-[var(--radius-sm)] md:px-3"
+            :class="
+              isMobileViewport &&
+              (mobileSubPage !== null || mobileRootTab === 'dynamics' || mobileRootTab === 'messages')
+                ? 'hidden md:inline-flex'
+                : ''
+            "
             title="全站搜索 (Ctrl+K)"
             aria-label="全站搜索"
             data-testid="top-global-search-btn"
             @click="globalSearchOpen = true"
           >
-            <Search class="size-4" aria-hidden="true" />
+            <Search class="size-4.5 md:size-4" aria-hidden="true" />
             <span class="hidden md:inline">搜索</span>
           </AppButton>
 
           <button
             type="button"
-            class="relative inline-flex size-10 sm:h-8 sm:w-auto cursor-pointer items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-line bg-canvas sm:px-2.5 text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle"
+            class="relative inline-flex size-9 cursor-pointer items-center justify-center gap-1 rounded-[var(--radius-full)] text-[length:var(--text-xs)] font-medium text-ink-1 hover:bg-subtle active:bg-subtle md:h-8 md:w-auto md:rounded-[var(--radius-sm)] md:border md:border-line md:bg-canvas md:px-2.5"
             title="互动通知中心"
             aria-label="互动通知中心"
             data-testid="top-notifications-btn"
             @click="notificationDrawerOpen = true"
           >
-            <Bell class="size-4" aria-hidden="true" />
+            <Bell class="size-4.5 md:size-4" aria-hidden="true" />
             <span class="hidden md:inline">通知</span>
             <span
               v-if="notificationsStore.centerCounts.totalUnread > 0"
-              class="absolute -top-1 -right-1 sm:static min-w-[16px] rounded-[var(--radius-full)] bg-accent px-1 text-center text-[10px] leading-4 font-bold text-accent-ink"
+              class="absolute top-0.5 right-0.5 md:static min-w-[16px] rounded-[var(--radius-full)] bg-accent px-1 text-center text-[10px] leading-4 font-bold text-accent-ink"
               data-testid="top-notifications-badge"
             >
               {{ notificationsStore.centerCounts.totalUnread > 99 ? '99+' : notificationsStore.centerCounts.totalUnread }}
@@ -1163,13 +1168,13 @@ onUnmounted(() => {
             v-if="auth.user?.role === 'admin' || auth.user?.isModerator"
             :variant="activeTab === 'admin' ? 'primary' : 'secondary'"
             size="sm"
-            :class="activeTab === 'me' ? 'px-2' : 'hidden md:inline-flex'"
+            class="hidden md:inline-flex"
             title="站内管理后台"
             aria-label="站内管理后台"
             data-testid="top-admin-btn"
             @click="switchTab('admin')"
           >
-            <Shield class="hidden sm:block size-4" aria-hidden="true" />
+            <Shield class="size-4" aria-hidden="true" />
             <span>管理</span>
           </AppButton>
 
@@ -1177,14 +1182,14 @@ onUnmounted(() => {
             v-if="isWebBrowser"
             variant="secondary"
             size="sm"
-            :class="activeTab === 'me' ? 'px-2' : 'hidden md:inline-flex'"
+            class="hidden md:inline-flex"
             title="下载客户端"
             aria-label="下载客户端"
             data-testid="web-download-client-btn"
             @click="downloadModalOpen = true"
           >
-            <Download class="hidden sm:block size-4" aria-hidden="true" />
-            <span>下载<span class="hidden md:inline">客户端</span></span>
+            <Download class="size-4" aria-hidden="true" />
+            <span>下载客户端</span>
           </AppButton>
           <div
             class="hidden md:block w-[60px] shrink-0"
@@ -1299,20 +1304,20 @@ onUnmounted(() => {
         :style="{ '--workspace-sidebar-width': `${activeSidebarWidth}px` }"
       >
         <template v-if="activeTab === 'messages'">
-          <div class="flex items-center gap-[var(--space-1)] border-b border-line p-[var(--space-2)]">
+          <div class="flex items-center gap-1.5 border-b border-hairline px-3 py-2 md:border-line md:p-[var(--space-2)]">
             <div class="relative flex-1">
               <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
               <input
                 v-model="searchQuery"
                 type="search"
                 placeholder="搜索会话、群聊、好友..."
-                class="h-10 sm:h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-well pl-9 pr-3 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                class="h-9 w-full rounded-[var(--radius-full)] md:rounded-[var(--radius-sm)] border border-hairline bg-well pl-9 pr-3 text-[length:var(--text-sm)] text-ink-1 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
             <AppButton
               variant="secondary"
               size="sm"
-              class="size-10 sm:size-9 shrink-0 px-0"
+              class="hidden md:inline-flex size-9 shrink-0 px-0"
               aria-label="发起群聊"
               title="发起群聊"
               data-testid="open-create-group-btn"
@@ -1323,7 +1328,7 @@ onUnmounted(() => {
             <AppButton
               variant="ghost"
               size="sm"
-              class="size-10 sm:size-9 shrink-0 px-0"
+              class="size-9 shrink-0 rounded-[var(--radius-full)] md:rounded-[var(--radius-sm)] px-0"
               aria-label="刷新会话"
               :loading="store.loadingList"
               @click="store.loadConversations()"

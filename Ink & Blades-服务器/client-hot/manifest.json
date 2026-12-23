@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.85",
+  "uiVersion": "1.0.86",
   "nativeVersion": "1.0.7",
-  "sourceHash": "04ceb3d2390cc349",
+  "sourceHash": "00267c078736e8af",
   "minNativeVersion": "1.0.0",
-  "hash": "8b713f45e0369355",
-  "notes": "修复移动端侧滑个人主页抽屉打开即被 IntersectionObserver 误关闭的问题，优化跟手左滑与霜琉璃玻璃适配",
-  "publishedAt": 1798035684759
+  "hash": "ef282f06f57f20cd",
+  "notes": "统一移动端视觉体系：抽离统一分组卡片与圆形顶栏图标，消除各子页重复顶栏与多余建群按钮，精简底栏套框并消除移动网页端底部多余留白",
+  "publishedAt": 1798036109294
 }

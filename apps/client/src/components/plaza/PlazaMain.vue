@@ -60,17 +60,6 @@ const reportTarget = ref<{ targetType: 'post' | 'comment'; targetId: number; pre
 const reportOpen = ref(false);
 const modNotice = ref('');
 
-const mobileChannels: SegmentedTabItem[] = [
-  { key: 'blog', label: '广场' },
-  { key: 'featured', label: '精华' },
-  { key: 'following', label: '关注' },
-  { key: 'bookmarks', label: '收藏' },
-  { key: 'columns', label: '专栏' },
-  { key: 'library', label: '设计库' },
-  { key: 'drafts', label: '草稿' },
-  { key: 'interact', label: '每日一题' },
-];
-
 const sortTabs: SegmentedTabItem[] = [
   { key: 'latest', label: '最新' },
   { key: 'hot', label: '热门' },
@@ -88,10 +77,6 @@ function handleDockTrigger(key: string): void {
   else if (key === 'compose') openComposer();
   else if (key === 'interact') store.selectChannel('interact');
   else if (key === 'search') emit('openSearch');
-}
-
-function handleMobileChannelSelect(key: string): void {
-  store.selectChannel(key as PlazaChannel);
 }
 
 function handleSortSelect(key: string): void {
@@ -288,8 +273,8 @@ defineExpose({ openComposer });
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 贴吧式顶部栏：频道标题 + 居中搜索框 + 右侧主操作 -->
-    <div v-if="!isHubChannel" class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-2)] border-b border-line bg-surface px-[var(--space-2)]">
+    <!-- 顶部栏（桌面完整标题+搜索+发帖；移动端紧凑为单行搜索+发帖，避免与外层返回栏叠层） -->
+    <div v-if="!isHubChannel" class="flex h-12 md:h-14 shrink-0 items-center justify-between gap-2 border-b border-hairline md:border-line bg-surface px-3 md:px-[var(--space-2)]">
       <div :class="store.activeTopic ? 'flex' : 'hidden md:flex'" class="min-w-0 items-center gap-[var(--space-1)]">
         <h2 class="m-0 truncate text-[length:var(--text-md)] font-semibold text-ink-1">
           <template v-if="store.activeTopic">
@@ -347,33 +332,26 @@ defineExpose({ openComposer });
       </div>
     </div>
 
-    <!-- 手机频道弹簧滑块条与热门话题（< 768px 显示，设计库/草稿箱/每日一题作为独立子页隐藏频道条） -->
-    <div v-if="!isHubChannel" class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-2">
-      <SlidingSegmentedTabs
-        :model-value="store.activeTopic ? '' : store.channel"
-        :items="mobileChannels"
-        size="sm"
-        scrollable
-        aria-label="切换广场频道"
-        @update:model-value="handleMobileChannelSelect"
-      />
-      <div v-if="!isHubChannel && store.topics.length && store.channel !== 'columns' && store.channel !== 'featured'" class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-        <button
-          v-for="t in store.topics.slice(0, 6)"
-          :key="t.id"
-          type="button"
-          class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-full)] border px-2.5 py-0.5 text-[length:var(--text-xs)] transition-colors cursor-pointer"
-          :class="
-            store.activeTopic === t.name
-              ? 'border-accent bg-accent-soft text-accent font-medium'
-              : 'border-hairline bg-well text-ink-2 hover:text-ink-1'
-          "
-          @click="store.selectTopic(t.name)"
-        >
-          <Hash class="size-3" />
-          <span>{{ t.name }}</span>
-        </button>
-      </div>
+    <!-- 移动端热门话题快捷筛选（仅在广场流展示，不再堆叠冗余的 8 频道条） -->
+    <div
+      v-if="!isHubChannel && store.topics.length && store.channel !== 'columns' && store.channel !== 'featured'"
+      class="flex md:hidden shrink-0 items-center gap-1.5 overflow-x-auto border-b border-hairline bg-surface px-3 py-1.5"
+    >
+      <button
+        v-for="t in store.topics.slice(0, 6)"
+        :key="t.id"
+        type="button"
+        class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-full)] border px-2.5 py-0.5 text-[length:var(--text-xs)] transition-colors cursor-pointer"
+        :class="
+          store.activeTopic === t.name
+            ? 'border-accent bg-accent-soft text-accent font-medium'
+            : 'border-hairline bg-well text-ink-2 hover:text-ink-1'
+        "
+        @click="store.selectTopic(t.name)"
+      >
+        <Hash class="size-3" />
+        <span>{{ t.name }}</span>
+      </button>
     </div>
 
     <!-- P5/P6 贴吧双栏主体：中间信息流（支持下拉刷新与骨架屏） + 右侧热门榜单栏 -->

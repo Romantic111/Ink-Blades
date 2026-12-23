@@ -328,7 +328,8 @@ onMounted(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
     <!-- 顶部栏 -->
-    <div class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
+    <!-- 桌面端标题栏（移动端外层顶栏已展示「系统设置」，避免双层重复标题） -->
+    <div class="hidden md:flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
       <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1" data-testid="settings-section-title">
         {{ sectionTitle }}
       </h2>

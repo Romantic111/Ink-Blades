@@ -102,35 +102,12 @@ function navigateSection(target: ContestNavTarget): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 移动端快捷入口 -->
-    <div class="flex md:hidden shrink-0 items-center justify-between gap-2 border-b border-hairline bg-canvas px-[var(--space-2)] py-1.5 text-[length:var(--text-xs)]">
-      <span class="inline-flex items-center gap-1.5 font-medium text-ink-2">
-        <span class="size-1.5 rounded-[var(--radius-full)] bg-accent" aria-hidden="true" />
-        <span>{{ section === 'custom' ? '自定义赛事' : section === 'other' ? '历届赛事' : '三角D行动' }}</span>
-      </span>
-      <div class="flex items-center gap-3">
-        <button
-          type="button"
-          class="min-h-[36px] cursor-pointer font-semibold"
-          :class="section === 'custom' ? 'text-accent' : 'text-ink-2 hover:text-accent'"
-          data-testid="contest-mobile-custom-btn"
-          @click="navigateSection('custom')"
-        >
-          自定义赛
-        </button>
-        <button
-          type="button"
-          class="min-h-[36px] cursor-pointer font-semibold" :class="section === 'other' ? 'text-accent' : 'text-ink-2'"
-          data-testid="contest-mobile-archive-btn"
-          @click="navigateSection('other')"
-        >
-          历届档案
-        </button>
-      </div>
-    </div>
-
-    <!-- 移动端快捷子栏目切换（弹簧滑块分段器，< 768px 展示） -->
-    <div class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-[var(--space-2)] py-2" data-testid="contest-mobile-tabs">
+    <!-- 移动端三角D行动快捷子栏目切换（仅在三角D行动 5 个板块展示，自定义赛与历届档案直接全屏呈现） -->
+    <div
+      v-if="section !== 'custom' && section !== 'other'"
+      class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-3 py-2"
+      data-testid="contest-mobile-tabs"
+    >
       <SlidingSegmentedTabs
         :model-value="section"
         :items="mobileTabs"

@@ -43,8 +43,8 @@ defineExpose({ openComposer });
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 顶部栏 -->
-    <div class="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+    <!-- 桌面端顶部栏 -->
+    <div class="hidden md:flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
       <div class="flex min-w-0 items-center gap-[var(--space-1)]">
         <Lock class="size-4 shrink-0 text-accent" />
         <h2 class="m-0 truncate text-[length:var(--text-md)] font-semibold text-ink-1">
@@ -77,38 +77,44 @@ defineExpose({ openComposer });
       </div>
     </div>
 
-    <!-- 移动端筛选快捷栏（< 768px） -->
-    <div class="flex md:hidden shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <button
-        type="button"
-        class="shrink-0 rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
-        :class="store.filterMode === 'all' ? 'bg-accent-soft text-accent' : 'text-ink-2'"
-        @click="store.selectFilter('all')"
-      >
-        全部好友
-      </button>
-      <button
-        type="button"
-        class="shrink-0 rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] font-medium cursor-pointer"
-        :class="store.filterMode === 'mine' ? 'bg-accent-soft text-accent' : 'text-ink-2'"
-        @click="store.selectFilter('mine')"
-      >
-        仅看自己
-      </button>
-      <button
-        v-for="fr in store.friendSummaries"
-        :key="fr.uid"
-        type="button"
-        class="shrink-0 rounded-[var(--radius-sm)] border px-2 py-0.5 text-[length:var(--text-xs)] cursor-pointer"
-        :class="
-          store.filterMode === 'friend' && store.selectedFriendUid === fr.uid
-            ? 'border-accent bg-accent-soft text-accent'
-            : 'border-line bg-canvas text-ink-2'
-        "
-        @click="store.selectFilter('friend', fr.uid)"
-      >
-        {{ fr.nickname }}
-      </button>
+    <!-- 移动端单行精简筛选与发朋友圈栏（< 768px，消除重复标题栏） -->
+    <div class="flex md:hidden h-12 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-3">
+      <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+        <button
+          type="button"
+          class="shrink-0 rounded-[var(--radius-full)] border px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
+          :class="store.filterMode === 'all' ? 'border-accent bg-accent-soft text-accent font-semibold' : 'border-hairline bg-well text-ink-2'"
+          @click="store.selectFilter('all')"
+        >
+          全部好友
+        </button>
+        <button
+          type="button"
+          class="shrink-0 rounded-[var(--radius-full)] border px-2.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
+          :class="store.filterMode === 'mine' ? 'border-accent bg-accent-soft text-accent font-semibold' : 'border-hairline bg-well text-ink-2'"
+          @click="store.selectFilter('mine')"
+        >
+          仅看自己
+        </button>
+        <button
+          v-for="fr in store.friendSummaries"
+          :key="fr.uid"
+          type="button"
+          class="shrink-0 rounded-[var(--radius-full)] border px-2.5 py-1 text-[length:var(--text-xs)] transition-colors cursor-pointer"
+          :class="
+            store.filterMode === 'friend' && store.selectedFriendUid === fr.uid
+              ? 'border-accent bg-accent-soft text-accent font-semibold'
+              : 'border-hairline bg-well text-ink-2'
+          "
+          @click="store.selectFilter('friend', fr.uid)"
+        >
+          {{ fr.nickname }}
+        </button>
+      </div>
+      <AppButton size="sm" class="shrink-0" @click="openComposer">
+        <Camera class="size-3.5" />
+        <span>发动态</span>
+      </AppButton>
     </div>
 
     <!-- 时间线主体（支持下拉刷新与骨架屏） -->

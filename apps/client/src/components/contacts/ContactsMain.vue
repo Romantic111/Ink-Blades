@@ -13,6 +13,7 @@ import { platformApi } from '@/api/client';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import ProfileCanvas from '@/components/me/ProfileCanvas.vue';
 import { useContactsStore, type ContactsSection } from '@/stores/contacts';
 import { useNotificationsStore } from '@/stores/notifications';
@@ -34,12 +35,22 @@ const profileMomentsThumbs = ref<string[]>([]);
 const profileMomentsSnippet = ref('');
 const loadingProfileMoments = ref(false);
 
-const mobileSections: Array<{ key: ContactsSection; label: string }> = [
+const mobileSectionTabs = computed<SegmentedTabItem[]>(() => [
   { key: 'friends', label: '好友' },
-  { key: 'requests', label: '新朋友' },
+  {
+    key: 'requests',
+    label: '新朋友',
+    badge: store.pendingCount > 0 ? store.pendingCount : undefined,
+    dot: store.pendingCount === 0 && notifications.friendUnread > 0,
+  },
   { key: 'groups', label: '群聊' },
   { key: 'discover', label: '找人' },
-];
+]);
+
+function handleMobileSectionSelect(key: string): void {
+  store.closeProfile();
+  store.activeSection = key as ContactsSection;
+}
 
 const groupedFriends = computed(() => groupFriendsAlphabetically(store.filteredFriends));
 const presentLetters = computed(() => new Set(groupedFriends.value.map((g) => g.letter)));
@@ -159,29 +170,18 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- 移动端凹陷分段导航条 (< 768px) -->
-    <div class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-[var(--space-2)] py-[var(--space-1)]">
-      <div class="grid w-full grid-cols-4 items-center gap-0.5 rounded-[var(--radius-md)] bg-well p-1">
-        <button
-          v-for="sec in mobileSections"
-          :key="sec.key"
-          type="button"
-          class="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-1 text-[length:var(--text-xs)] font-medium transition-all cursor-pointer"
-          :class="
-            store.activeSection === sec.key && !store.selectedProfile
-              ? 'bg-surface text-accent font-semibold shadow-sm'
-              : 'text-ink-2 hover:text-ink-1'
-          "
-          @click="
-            store.closeProfile();
-            store.activeSection = sec.key;
-          "
-        >
-          <span>{{ sec.label }}</span>
-          <AppBadge v-if="sec.key === 'requests' && store.pendingCount > 0" :count="store.pendingCount" />
-          <AppBadge v-else-if="sec.key === 'requests' && notifications.friendUnread > 0" variant="dot" />
-        </button>
-      </div>
+    <!-- 移动端统一弹簧滑块分段条 (< 768px，查看好友主页时自动隐藏) -->
+    <div
+      v-if="!store.selectedProfile"
+      class="flex md:hidden shrink-0 border-b border-hairline bg-surface px-3 py-2"
+    >
+      <SlidingSegmentedTabs
+        :model-value="store.activeSection"
+        :items="mobileSectionTabs"
+        stretch
+        aria-label="切换联系人分区"
+        @update:model-value="handleMobileSectionSelect"
+      />
     </div>
 
     <!-- 主内容区 -->

@@ -55,25 +55,6 @@ if (-not $env:CARGO_TARGET_DIR) {
 }
 New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR | Out-Null
 
-$bundleArg = if ($Bundles -eq 'all') { 'msi,nsis' } else { $Bundles }
-Write-Output "Building Windows installer (bundles=$bundleArg, targetDir=$env:CARGO_TARGET_DIR)..."
-& pnpm tauri build --bundles $bundleArg
-if ($LASTEXITCODE -ne 0) {
-    throw "pnpm tauri build failed with exit code $LASTEXITCODE."
-}
-
-$msiSource = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\msi') -Filter '*.msi' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($msiSource) {
-    $outMsiDir = Join-Path $clientDir 'src-tauri\target\release\bundle\msi'
-    New-Item -ItemType Directory -Force $outMsiDir | Out-Null
-    Copy-Item $msiSource.FullName (Join-Path $outMsiDir $msiSource.Name) -Force
-    Write-Output "MSI_READY: $(Join-Path $outMsiDir $msiSource.Name)"
-}
-
-$exeSource = Get-ChildItem (Join-Path $env:CARGO_TARGET_DIR 'release\bundle\nsis') -Filter '*.exe' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($exeSource) {
-    $outExeDir = Join-Path $clientDir 'src-tauri\target\release\bundle\nsis'
-    New-Item -ItemType Directory -Force $outExeDir | Out-Null
-    Copy-Item $exeSource.FullName (Join-Path $outExeDir $exeSource.Name) -Force
-    Write-Output "EXE_READY: $(Join-Path $outExeDir $exeSource.Name)"
-}
+# 在独立的构建目录完成目录式安装打包，不覆盖网页和安卓产物。
+& node (Join-Path $PSScriptRoot 'package-win.mjs') $Bundles
+if ($LASTEXITCODE -ne 0) { throw "Windows package failed: $LASTEXITCODE" }

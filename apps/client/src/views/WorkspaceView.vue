@@ -10,11 +10,11 @@ import {
   ExternalLink,
   History,
   Megaphone,
+  PenSquare,
   Pin,
   Plus,
   RefreshCw,
   Search,
-  Settings,
   Settings2,
   Shield,
   Upload,
@@ -41,6 +41,10 @@ import GlobalSearchModal from '@/components/search/GlobalSearchModal.vue';
 import MeMain from '@/components/me/MeMain.vue';
 import MeSidebar, { type MeSection } from '@/components/me/MeSidebar.vue';
 import UserPortfolioModal from '@/components/me/UserPortfolioModal.vue';
+import MobileContestHub from '@/components/mobile/MobileContestHub.vue';
+import MobileDiscoverHub from '@/components/mobile/MobileDiscoverHub.vue';
+import MobileDynamicsHub from '@/components/mobile/MobileDynamicsHub.vue';
+import MobileProfileDrawer from '@/components/mobile/MobileProfileDrawer.vue';
 import MomentsMain from '@/components/moments/MomentsMain.vue';
 import MomentsSidebar from '@/components/moments/MomentsSidebar.vue';
 import NotificationCenterDrawer from '@/components/notifications/NotificationCenterDrawer.vue';
@@ -58,9 +62,8 @@ import BouncyInviteCapsule, { type BouncyInviteItem } from '@/components/ui/Boun
 import ClientDownloadModal from '@/components/ui/ClientDownloadModal.vue';
 import ElasticSplitHandle from '@/components/ui/ElasticSplitHandle.vue';
 import ImageLightbox from '@/components/ui/ImageLightbox.vue';
-import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-tooltip/FluidTooltipNav.vue';
-import GlassTabMenuNav from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
+import GlassTabMenuNav, { type MobileRootTab } from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileModalStore } from '@/stores/profileModal';
@@ -76,12 +79,13 @@ import { useLightboxStore } from '@/stores/lightbox';
 import { useMomentsStore } from '@/stores/moments';
 import { useDesktopStore } from '@/stores/desktop';
 import { useNotificationsStore } from '@/stores/notifications';
-import { usePlazaStore } from '@/stores/plaza';
+import { usePlazaStore, type PlazaChannel } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
 import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import { useUpdaterStore } from '@/stores/updater';
 
 type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings' | 'admin';
+type MobileSubPage = null | 'plaza' | 'moments' | 'contest-hub' | 'contest' | 'me' | 'settings' | 'admin';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -158,7 +162,216 @@ const filteredGroupMembers = computed(() => {
 });
 
 const Studio = defineAsyncComponent(() => import('@/workshop/Studio.vue'));
-const mobileNav = ref<InstanceType<typeof GlassTabMenuNav> | null>(null);
+const mobileProfileDrawerRef = ref<InstanceType<typeof MobileProfileDrawer> | null>(null);
+const mobileProfileDrawerOpen = ref(false);
+const isMobileViewport = ref(
+  typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
+);
+const mobileRootTab = ref<MobileRootTab>(
+  activeTab.value === 'contacts'
+    ? 'contacts'
+    : activeTab.value === 'plaza' || activeTab.value === 'moments'
+      ? 'dynamics'
+      : activeTab.value === 'contest'
+        ? 'discover'
+        : 'messages',
+);
+const mobileSubPage = ref<MobileSubPage>(null);
+const mobileSubParentLabel = ref('返回');
+
+let mobileMediaQuery: MediaQueryList | null = null;
+function handleMobileMediaChange(event: MediaQueryListEvent): void {
+  isMobileViewport.value = event.matches;
+  if (!event.matches) {
+    mobileProfileDrawerOpen.value = false;
+  }
+}
+
+const currentUserRoleLabel = computed(() => {
+  if (auth.user?.role === 'admin') return '版主';
+  if (auth.user?.isModerator) return '管理员';
+  if (auth.user?.role === 'judge') return '评委';
+  return '';
+});
+
+const mobileRootTitle = computed(() => {
+  if (mobileRootTab.value === 'contacts') return '联系人';
+  if (mobileRootTab.value === 'dynamics') return '动态';
+  if (mobileRootTab.value === 'discover') return '发现';
+  return '消息';
+});
+
+const mobileSubTitle = computed(() => {
+  if (mobileSubPage.value === 'contest-hub') return '赛事';
+  if (mobileSubPage.value === 'contest') {
+    const map: Record<ContestSection, string> = {
+      overview: '赛事概览',
+      workstation: '赛事工作台',
+      guide: '玩法指南',
+      teams: '报名与队伍',
+      results: '赛事成绩',
+      custom: '自定义设计赛',
+      other: '历届荣誉殿堂',
+    };
+    return map[contestSection.value] || '赛事中心';
+  }
+  if (mobileSubPage.value === 'moments') return '朋友圈';
+  if (mobileSubPage.value === 'plaza') {
+    const map: Record<PlazaChannel, string> = {
+      blog: '公开广场',
+      featured: '精华专区',
+      following: '关注动态',
+      bookmarks: '我的收藏',
+      columns: '作者专栏',
+      library: '设计库',
+      drafts: '草稿箱',
+      interact: '每日一题',
+    };
+    return map[plazaStore.channel] || '公开广场';
+  }
+  if (mobileSubPage.value === 'me') return '个人主页';
+  if (mobileSubPage.value === 'settings') return '系统设置';
+  if (mobileSubPage.value === 'admin') return '站内管理后台';
+  return '';
+});
+
+const showMobileBottomNav = computed(() => {
+  if (mobileSubPage.value !== null) return false;
+  if (mobileRootTab.value === 'messages' && mobileDetailOpen.value) return false;
+  if (mobileRootTab.value === 'contacts' && Boolean(contactsStore.selectedProfile)) return false;
+  return true;
+});
+
+function selectMobileRootTab(tab: MobileRootTab): void {
+  mobileRootTab.value = tab;
+  mobileSubPage.value = null;
+  mobileDetailOpen.value = false;
+  if (tab === 'messages') {
+    activeTab.value = 'messages';
+  } else if (tab === 'contacts') {
+    activeTab.value = 'contacts';
+    void contactsStore.loadContacts();
+  }
+}
+
+async function openMobilePlaza(channel: PlazaChannel, from: '动态' | '发现' = '动态', openCompose = false): Promise<void> {
+  mobileSubParentLabel.value = from;
+  mobileSubPage.value = 'plaza';
+  activeTab.value = 'plaza';
+  mobileDetailOpen.value = false;
+  await plazaStore.selectChannel(channel);
+  if (notificationsStore.spaceUnread > 0) {
+    void notificationsStore.loadNotifications('space');
+  }
+  if (openCompose) {
+    await nextTick();
+    plazaMainRef.value?.openComposer();
+  }
+}
+
+function openMobileMoments(): void {
+  mobileSubParentLabel.value = '动态';
+  mobileSubPage.value = 'moments';
+  activeTab.value = 'moments';
+  mobileDetailOpen.value = false;
+  void momentsStore.loadSummary().then(() => {
+    const latest = Math.max(0, ...momentsStore.friendSummaries.map((f) => f.latestPosted ?? 0));
+    notificationsStore.syncLatestMoment(latest);
+    void notificationsStore.markMomentsSeen(latest);
+  });
+}
+
+function openMobileContestHub(): void {
+  mobileSubParentLabel.value = '发现';
+  mobileSubPage.value = 'contest-hub';
+  mobileDetailOpen.value = false;
+}
+
+function openMobileContestSection(sec: ContestSection): void {
+  contestSection.value = sec;
+  mobileSubParentLabel.value = '赛事';
+  mobileSubPage.value = 'contest';
+  activeTab.value = 'contest';
+  mobileDetailOpen.value = false;
+}
+
+function openMobileMe(sec: MeSection = 'profile'): void {
+  meSection.value = sec;
+  mobileSubParentLabel.value = mobileRootTitle.value;
+  mobileSubPage.value = 'me';
+  activeTab.value = 'me';
+  mobileDetailOpen.value = false;
+}
+
+function openMobileSettings(sec: SettingsSection = 'general'): void {
+  settingsSection.value = sec;
+  mobileSubParentLabel.value = mobileRootTitle.value;
+  mobileSubPage.value = 'settings';
+  activeTab.value = 'settings';
+  mobileDetailOpen.value = false;
+}
+
+function openMobileAdmin(): void {
+  mobileSubParentLabel.value = mobileRootTitle.value;
+  mobileSubPage.value = 'admin';
+  activeTab.value = 'admin';
+  mobileDetailOpen.value = false;
+}
+
+function popMobileSubPage(): void {
+  if (mobileSubPage.value === 'contest') {
+    mobileSubPage.value = 'contest-hub';
+    mobileSubParentLabel.value = '发现';
+    return;
+  }
+  mobileSubPage.value = null;
+  if (mobileRootTab.value === 'messages' || mobileRootTab.value === 'contacts') {
+    activeTab.value = mobileRootTab.value;
+  }
+}
+
+// 移动端边缘滑动呼出 QQ 主人主页抽屉（支持左缘右滑与右缘左滑两种顺手手势）
+let edgeSwipeStart: { x: number; y: number; edge: 'left' | 'right' } | null = null;
+function handleMobileTouchStart(event: TouchEvent): void {
+  if (!isMobileViewport.value || mobileSubPage.value !== null || mobileDetailOpen.value || mobileProfileDrawerOpen.value) {
+    edgeSwipeStart = null;
+    return;
+  }
+  const touch = event.touches[0];
+  if (!touch) return;
+  const width = window.innerWidth;
+  if (touch.clientX <= 38) {
+    edgeSwipeStart = { x: touch.clientX, y: touch.clientY, edge: 'left' };
+  } else if (touch.clientX >= width - 38) {
+    edgeSwipeStart = { x: touch.clientX, y: touch.clientY, edge: 'right' };
+  } else {
+    edgeSwipeStart = null;
+  }
+}
+
+function handleMobileTouchMove(event: TouchEvent): void {
+  if (!edgeSwipeStart) return;
+  const touch = event.touches[0];
+  if (!touch) return;
+  const dx = touch.clientX - edgeSwipeStart.x;
+  const dy = touch.clientY - edgeSwipeStart.y;
+  if (Math.abs(dy) > 36 && Math.abs(dy) > Math.abs(dx)) {
+    edgeSwipeStart = null;
+    return;
+  }
+  const triggered =
+    (edgeSwipeStart.edge === 'left' && dx > 52 && Math.abs(dx) > Math.abs(dy) * 1.35) ||
+    (edgeSwipeStart.edge === 'right' && dx < -52 && Math.abs(dx) > Math.abs(dy) * 1.35);
+  if (triggered) {
+    edgeSwipeStart = null;
+    mobileProfileDrawerOpen.value = true;
+  }
+}
+
+function handleMobileTouchEnd(): void {
+  edgeSwipeStart = null;
+}
+
 const studioOpen = ref(false);
 function openStudio() {
   if (auth.user) studioOpen.value = true;
@@ -255,21 +468,6 @@ const userAvatarSrc = computed(() =>
     : null
 );
 
-const mobileSectionTabs = computed<SegmentedTabItem[]>(() =>
-  mobileSections.value.map((item) => ({
-    key: item.key,
-    label: item.label,
-    badge: item.count,
-    dot: item.dot,
-  }))
-);
-
-function handleMobileSectionSelect(key: string): void {
-  if (key === 'messages' || key === 'contacts' || key === 'plaza' || key === 'moments') {
-    switchTab(key);
-  }
-}
-
 const isComposerDisabled = computed(() => {
   const conv = store.activeConversation;
   if (!conv) return true;
@@ -292,6 +490,33 @@ async function openConversation(key: string): Promise<void> {
 function switchTab(tab: NavTab): void {
   activeTab.value = tab;
   mobileDetailOpen.value = false;
+  if (isMobileViewport.value) {
+    if (tab === 'messages') {
+      mobileRootTab.value = 'messages';
+      mobileSubPage.value = null;
+    } else if (tab === 'contacts') {
+      mobileRootTab.value = 'contacts';
+      mobileSubPage.value = null;
+    } else if (tab === 'plaza') {
+      mobileSubParentLabel.value = mobileRootTitle.value;
+      mobileSubPage.value = 'plaza';
+    } else if (tab === 'moments') {
+      mobileSubParentLabel.value = mobileRootTitle.value;
+      mobileSubPage.value = 'moments';
+    } else if (tab === 'contest') {
+      mobileSubParentLabel.value = '赛事';
+      mobileSubPage.value = 'contest';
+    } else if (tab === 'me') {
+      mobileSubParentLabel.value = mobileRootTitle.value;
+      mobileSubPage.value = 'me';
+    } else if (tab === 'settings') {
+      mobileSubParentLabel.value = mobileRootTitle.value;
+      mobileSubPage.value = 'settings';
+    } else if (tab === 'admin') {
+      mobileSubParentLabel.value = mobileRootTitle.value;
+      mobileSubPage.value = 'admin';
+    }
+  }
   if (tab === 'contacts') {
     void contactsStore.loadContacts();
   } else if (tab === 'moments') {
@@ -423,12 +648,20 @@ async function openBotChat() {
 
 async function openDmConversation(uid: number): Promise<void> {
   activeTab.value = 'messages';
+  if (isMobileViewport.value) {
+    mobileRootTab.value = 'messages';
+    mobileSubPage.value = null;
+  }
   await store.loadConversations({ silent: true });
   await openConversation(`dm:${uid}`);
 }
 
 async function openGroupConversation(groupId: number): Promise<void> {
   activeTab.value = 'messages';
+  if (isMobileViewport.value) {
+    mobileRootTab.value = 'messages';
+    mobileSubPage.value = null;
+  }
   await store.loadConversations({ silent: true });
   await openConversation(`group:${groupId}`);
 }
@@ -436,6 +669,10 @@ async function openGroupConversation(groupId: number): Promise<void> {
 async function openFriendMoments(uid: number): Promise<void> {
   activeTab.value = 'moments';
   mobileDetailOpen.value = false;
+  if (isMobileViewport.value) {
+    mobileSubParentLabel.value = mobileRootTitle.value;
+    mobileSubPage.value = 'moments';
+  }
   await momentsStore.selectFilter('friend', uid);
   await notificationsStore.markMomentsSeen();
 }
@@ -443,6 +680,10 @@ async function openFriendMoments(uid: number): Promise<void> {
 async function openPlazaScope(scope: 'blog' | 'bookmarks'): Promise<void> {
   activeTab.value = 'plaza';
   mobileDetailOpen.value = false;
+  if (isMobileViewport.value) {
+    mobileSubParentLabel.value = '动态';
+    mobileSubPage.value = 'plaza';
+  }
   await plazaStore.selectChannel(scope);
 }
 
@@ -600,13 +841,6 @@ watch(() => profileModal.uid, uid => {
   globalSearchOpen.value = false;
 });
 
-const mobileSections = computed(() => {
-  const keys = ['messages', 'contacts'].includes(activeTab.value)
-    ? ['messages', 'contacts']
-    : ['plaza', 'moments'].includes(activeTab.value) ? ['plaza', 'moments'] : [];
-  return desktopNavItems.value.filter(item => keys.includes(item.key));
-});
-
 function dismissDialog(root: Document = document): boolean {
   const dialogs = root.querySelectorAll<HTMLDialogElement>('dialog[open]');
   const focused = root.activeElement?.closest<HTMLDialogElement>('dialog[open]');
@@ -670,9 +904,17 @@ let workspaceMounted = false;
 
 onMounted(async () => {
   workspaceMounted = true;
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    mobileMediaQuery = window.matchMedia('(max-width: 767px)');
+    isMobileViewport.value = mobileMediaQuery.matches;
+    mobileMediaQuery.addEventListener('change', handleMobileMediaChange);
+  }
   unregisterAndroidBack = registerAndroidBackHandler(() => {
+    if (mobileProfileDrawerOpen.value) {
+      mobileProfileDrawerRef.value?.closeDrawer();
+      return true;
+    }
     if (dismissDialog()) return true;
-    if (mobileNav.value?.closeMenu()) return true;
     if (studioOpen.value) return true;
     if (lightboxStore.isOpen) {
       lightboxStore.close();
@@ -711,8 +953,16 @@ onMounted(async () => {
       mobileDetailOpen.value = false;
       return true;
     }
-    if (activeTab.value === 'contacts' && contactsStore.selectedProfile) {
+    if ((activeTab.value === 'contacts' || mobileRootTab.value === 'contacts') && contactsStore.selectedProfile) {
       contactsStore.closeProfile();
+      return true;
+    }
+    if (isMobileViewport.value && mobileSubPage.value !== null) {
+      popMobileSubPage();
+      return true;
+    }
+    if (isMobileViewport.value && mobileRootTab.value !== 'messages') {
+      selectMobileRootTab('messages');
       return true;
     }
     if (activeTab.value === 'me' && meSection.value !== 'profile') {
@@ -767,6 +1017,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   workspaceMounted = false;
+  mobileMediaQuery?.removeEventListener('change', handleMobileMediaChange);
+  mobileMediaQuery = null;
   window.removeEventListener('keydown', handleGlobalShortcut);
   unregisterAndroidBack?.();
   unregisterAndroidBack = null;
@@ -775,36 +1027,69 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="ib-workspace-shell flex h-full flex-col bg-canvas text-ink-1">
-    <!-- 顶部应用栏（克制精简：品牌标识 + 搜索/通知/管理/主题/头像入口） -->
+  <div
+    class="ib-workspace-shell flex h-full flex-col bg-canvas text-ink-1"
+    @touchstart.passive="handleMobileTouchStart"
+    @touchmove.passive="handleMobileTouchMove"
+    @touchend.passive="handleMobileTouchEnd"
+  >
+    <!-- 顶部应用栏（桌面保留品牌栏；移动端 QQ 风格：左上角头像呼出侧滑主页 + 当前分栏标题 / 子页返回栏） -->
     <header class="ib-workspace-topbar shrink-0 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
-      <div :class="activeTab === 'messages' && mobileDetailOpen ? 'hidden md:flex' : 'flex'" class="h-13 sm:h-14 items-center justify-between gap-[var(--space-2)] px-[var(--space-2)] sm:px-[var(--space-3)]">
-        <div class="flex min-w-0 items-center gap-2 md:hidden">
-          <SlidingSegmentedTabs
-            v-if="mobileSectionTabs.length"
-            :model-value="activeTab"
-            :items="mobileSectionTabs"
-            size="sm"
-            aria-label="切换页面分区"
-            @update:model-value="handleMobileSectionSelect"
-          />
-          <AppButton
-            v-else-if="activeTab === 'settings' || activeTab === 'admin'"
-            variant="ghost"
-            size="sm"
-            class="px-2"
-            @click="switchTab('me')"
-          >
-            <ArrowLeft class="size-4" aria-hidden="true" />
-            <span>我的</span>
-          </AppButton>
-          <div v-else class="flex min-w-0 items-center gap-1.5">
-            <AppBrandLogo size="sm" />
+      <div
+        :class="
+          (mobileRootTab === 'messages' && !mobileSubPage && mobileDetailOpen) ||
+          (mobileRootTab === 'contacts' && !mobileSubPage && contactsStore.selectedProfile)
+            ? 'hidden md:flex'
+            : 'flex'
+        "
+        class="h-13 sm:h-14 items-center justify-between gap-[var(--space-2)] px-[var(--space-2)] sm:px-[var(--space-3)]"
+      >
+        <!-- 移动端顶栏左侧 -->
+        <div class="flex min-w-0 items-center gap-2.5 md:hidden">
+          <template v-if="mobileSubPage !== null">
+            <AppButton
+              variant="ghost"
+              size="sm"
+              class="px-2 -ml-1"
+              data-testid="mobile-subpage-back-btn"
+              @click="popMobileSubPage"
+            >
+              <ArrowLeft class="size-4" aria-hidden="true" />
+              <span>{{ mobileSubParentLabel }}</span>
+            </AppButton>
             <strong class="truncate text-[length:var(--text-md)] font-bold text-ink-1">
-              {{ activeTab === 'contest' ? '赛事中心' : '个人中心' }}
+              {{ mobileSubTitle }}
             </strong>
-          </div>
+          </template>
+          <template v-else>
+            <button
+              v-if="auth.user"
+              type="button"
+              class="relative inline-flex shrink-0 cursor-pointer items-center rounded-[var(--radius-full)] p-0.5 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-accent"
+              aria-label="打开个人主页侧边栏"
+              :aria-expanded="mobileProfileDrawerOpen"
+              data-testid="mobile-avatar-drawer-trigger"
+              @click="mobileProfileDrawerOpen = true"
+            >
+              <AppAvatar
+                size="sm"
+                :src="userAvatarSrc"
+                :has-image="auth.user.hasAvatar"
+                :name="auth.user.nickname"
+              />
+              <span
+                v-if="updaterStore.available !== 'none'"
+                aria-hidden="true"
+                class="absolute right-0 bottom-0 size-2.5 rounded-[var(--radius-full)] border-2 border-surface bg-accent"
+              />
+            </button>
+            <strong class="truncate text-[length:var(--text-md)] font-bold text-ink-1">
+              {{ mobileRootTitle }}
+            </strong>
+          </template>
         </div>
+
+        <!-- 桌面端顶栏左侧 -->
         <div class="hidden md:flex min-w-0 items-center gap-[var(--space-1)]">
           <AppBrandLogo size="sm" />
           <span class="font-bold text-[length:var(--text-md)] tracking-tight text-ink-1">
@@ -813,22 +1098,38 @@ onUnmounted(() => {
         </div>
 
         <div class="flex shrink-0 items-center gap-1 sm:gap-[var(--space-1)]">
+          <!-- 移动端「动态」顶栏快捷发帖 -->
           <AppButton
-            v-if="activeTab === 'me'"
+            v-if="isMobileViewport && mobileSubPage === null && mobileRootTab === 'dynamics'"
             variant="ghost"
             size="sm"
-            class="md:hidden size-9 px-0"
-            aria-label="系统设置"
-            title="系统设置"
-            data-testid="me-header-settings-btn"
-            @click="openSettings()"
+            class="md:hidden size-10 px-0"
+            aria-label="发布广场动态"
+            title="发布广场动态"
+            data-testid="mobile-dynamics-top-compose-btn"
+            @click="openMobilePlaza('blog', '动态', true)"
           >
-            <Settings class="size-4" aria-hidden="true" />
+            <PenSquare class="size-4" aria-hidden="true" />
           </AppButton>
+
+          <!-- 移动端「消息」顶栏快捷建群 -->
+          <AppButton
+            v-if="isMobileViewport && mobileSubPage === null && mobileRootTab === 'messages'"
+            variant="ghost"
+            size="sm"
+            class="md:hidden size-10 px-0"
+            aria-label="发起群聊"
+            title="发起群聊"
+            @click="createGroupOpen = true"
+          >
+            <Plus class="size-4" aria-hidden="true" />
+          </AppButton>
+
           <AppButton
             variant="ghost"
             size="sm"
             class="size-10 px-0 sm:h-8 sm:w-auto sm:px-3"
+            :class="isMobileViewport && mobileSubPage === null && mobileRootTab === 'dynamics' ? 'hidden md:inline-flex' : ''"
             title="全站搜索 (Ctrl+K)"
             aria-label="全站搜索"
             data-testid="top-global-search-btn"
@@ -982,12 +1283,16 @@ onUnmounted(() => {
         @select="$event === 'studio' ? openStudio() : switchTab($event)"
       />
 
-      <!-- 中间列表栏（广场/朋友圈/通讯录/我的/设置/管理在移动端直达主工作区，消息 Tab 在推入详情后隐藏；桌面端支持弹性拖拽调宽） -->
+      <!-- 中间列表栏（移动端仅在「消息」根列表态显示；桌面端始终显示对应分栏侧边栏） -->
       <section
         id="workspace-sidebar-pane"
         class="ib-workspace-sidebar flex min-h-0 shrink-0 flex-col border-r border-line bg-surface"
         :class="[
-          activeTab !== 'messages' || mobileDetailOpen ? 'hidden md:flex' : 'flex',
+          isMobileViewport
+            ? mobileRootTab === 'messages' && mobileSubPage === null && !mobileDetailOpen
+              ? 'flex w-full'
+              : 'hidden'
+            : 'hidden md:flex',
           sidebarResizing ? 'select-none' : '',
         ]"
         :style="{ '--workspace-sidebar-width': `${activeSidebarWidth}px` }"
@@ -1149,12 +1454,46 @@ onUnmounted(() => {
       <!-- 右侧内容区 -->
       <main
         class="ib-workspace-main relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas"
-        :class="activeTab !== 'messages' || mobileDetailOpen ? 'flex' : 'hidden md:flex'"
+        :class="
+          isMobileViewport
+            ? mobileRootTab === 'messages' && mobileSubPage === null && !mobileDetailOpen
+              ? 'hidden'
+              : 'flex'
+            : 'flex'
+        "
         @dragover="handleChatDragOver"
         @dragleave="handleChatDragLeave"
         @drop="handleChatDrop"
       >
-        <template v-if="activeTab === 'messages' && store.activeConversation">
+        <!-- 移动端「动态」聚合分栏页（QQ 动态风格） -->
+        <MobileDynamicsHub
+          v-if="isMobileViewport && mobileSubPage === null && mobileRootTab === 'dynamics'"
+          :space-unread="notificationsStore.spaceUnread"
+          :has-unread-moments="notificationsStore.hasUnreadMoments"
+          @open-search="globalSearchOpen = true"
+          @open-plaza="openMobilePlaza($event, '动态')"
+          @open-moments="openMobileMoments"
+          @open-composer="openMobilePlaza('blog', '动态', true)"
+        />
+
+        <!-- 移动端「发现」聚合分栏页（微信发现风格，收纳赛事与创作工具） -->
+        <MobileDiscoverHub
+          v-else-if="isMobileViewport && mobileSubPage === null && mobileRootTab === 'discover'"
+          :unread-notifications="notificationsStore.centerCounts.totalUnread"
+          @open-contest-hub="openMobileContestHub"
+          @open-studio="openStudio"
+          @open-plaza="openMobilePlaza($event, '发现')"
+          @open-search="globalSearchOpen = true"
+          @open-notifications="notificationDrawerOpen = true"
+        />
+
+        <!-- 移动端「发现 -> 赛事」二级分栏目录 -->
+        <MobileContestHub
+          v-else-if="isMobileViewport && mobileSubPage === 'contest-hub'"
+          @select="openMobileContestSection"
+        />
+
+        <template v-else-if="activeTab === 'messages' && store.activeConversation">
           <!-- 会话头部 -->
           <div class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-1)] border-b border-line bg-surface px-[var(--space-2)]">
             <div class="flex min-w-0 flex-1 items-center gap-[var(--space-1)]">
@@ -1505,25 +1844,41 @@ onUnmounted(() => {
       </main>
     </div>
 
-    <!-- 移动端主导航（< 768px 展示，进入聊天详情时收起） -->
+    <!-- 移动端 QQ 侧滑主人主页抽屉 & 四栏底部主导航（消息 / 联系人 / 动态 / 发现） -->
     <Studio v-if="studioOpen && auth.user" :key="auth.user.uid" :uid="auth.user.uid" @close="studioOpen = false" />
-    <GlassTabMenuNav
-      ref="mobileNav"
+    <MobileProfileDrawer
+      v-if="auth.user"
+      ref="mobileProfileDrawerRef"
+      v-model:open="mobileProfileDrawerOpen"
+      :uid="auth.user.uid"
+      :nickname="auth.user.nickname"
+      :has-avatar="auth.user.hasAvatar"
+      :avatar-src="userAvatarSrc"
+      :level="auth.user.level"
+      :xp="auth.user.xp"
+      :role-label="currentUserRoleLabel"
+      :can-moderate="auth.user.role === 'admin' || Boolean(auth.user.isModerator)"
       :is-dark="theme.resolvedTheme === 'dark'"
-      @open-workstation="switchTab('contest'); contestSection = 'workstation'"
-      @create-group="createGroupOpen = true"
+      :is-web-browser="isWebBrowser"
+      :has-update="updaterStore.available !== 'none'"
+      :friend-count="store.acceptedFriends.length"
+      :unread-notifications="notificationsStore.centerCounts.totalUnread"
+      @open-me="openMobileMe"
+      @open-settings="openMobileSettings(updaterStore.available !== 'none' ? 'about' : 'general')"
+      @open-admin="openMobileAdmin"
+      @open-download="downloadModalOpen = true"
       @toggle-theme="theme.toggleQuickTheme()"
-      @open-studio="openStudio"
-      @open-settings="openSettings(updaterStore.available !== 'none' ? 'about' : 'general')"
-      v-show="!(activeTab === 'messages' && mobileDetailOpen)"
-      :active-tab="activeTab === 'admin' ? 'me' : activeTab"
+      @logout="handleLogout"
+    />
+    <GlassTabMenuNav
+      v-show="showMobileBottomNav"
+      :active-tab="mobileRootTab"
       :message-unread="store.totalMessageUnread"
-      :plaza-dot="notificationsStore.spaceUnread > 0"
-      :moments-dot="notificationsStore.hasUnreadMoments"
       :contacts-pending="contactsStore.pendingCount"
       :contacts-dot="notificationsStore.friendUnread > 0"
-      :has-update="updaterStore.available !== 'none'"
-      @select-tab="switchTab"
+      :dynamics-dot="notificationsStore.spaceUnread > 0 || notificationsStore.hasUnreadMoments"
+      :discover-dot="updaterStore.available !== 'none'"
+      @select-tab="selectMobileRootTab"
     />
 
     <!-- 发起群聊弹窗 & 群详情抽屉 -->

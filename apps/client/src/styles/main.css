@@ -490,6 +490,13 @@
   }
 }
 
+/* 注册侧滑抽屉滚动驱动遮罩自定义属性，供 Modern Web Guidance 滚动时间线插值 */
+@property --drawer-backdrop {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 /* 手机上的搜索与个人详情使用完整页面，给输入和阅读留出空间。 */
 @media (max-width: 767px) {
   .community-sheet[role="dialog"] {

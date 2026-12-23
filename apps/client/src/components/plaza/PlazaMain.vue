@@ -347,8 +347,8 @@ defineExpose({ openComposer });
       </div>
     </div>
 
-    <!-- 手机频道弹簧滑块条与热门话题（< 768px 显示） -->
-    <div class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-2">
+    <!-- 手机频道弹簧滑块条与热门话题（< 768px 显示，设计库/草稿箱/每日一题作为独立子页隐藏频道条） -->
+    <div v-if="!isHubChannel" class="flex md:hidden shrink-0 flex-col gap-[var(--space-1)] border-b border-hairline bg-surface px-[var(--space-2)] py-2">
       <SlidingSegmentedTabs
         :model-value="store.activeTopic ? '' : store.channel"
         :items="mobileChannels"

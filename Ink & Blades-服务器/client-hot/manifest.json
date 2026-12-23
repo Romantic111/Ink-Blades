@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.81",
-  "nativeVersion": "1.0.5",
-  "sourceHash": "8bbc76971b9abc33",
+  "uiVersion": "1.0.82",
+  "nativeVersion": "1.0.6",
+  "sourceHash": "5defe924a8a015aa",
   "minNativeVersion": "1.0.0",
-  "hash": "b5d10175e53f4ba8",
-  "notes": "三角D五合二预约、预览、备份与双局工作台，移除观战回放与战报追踪",
-  "publishedAt": 1797925674217
+  "hash": "6c59c494b6c3d20f",
+  "notes": "Windows 和安卓支持应用内下载、校验和安装新版客户端",
+  "publishedAt": 1798028092607
 }

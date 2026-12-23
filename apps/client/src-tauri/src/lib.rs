@@ -1,4 +1,6 @@
 mod hot_ui;
+#[cfg(any(target_os="windows",target_os="android"))]
+mod native_update;
 #[cfg(target_os = "windows")]
 mod desktop_session;
 #[cfg(target_os = "windows")]
@@ -333,6 +335,8 @@ pub fn run() {
             focus_main_window,
             open_chat_window,
             set_window_mode,
+            #[cfg(any(target_os="windows",target_os="android"))]
+            native_update::install_native_update,
             apply_hot_update,
             reset_to_bundled_ui
         ])

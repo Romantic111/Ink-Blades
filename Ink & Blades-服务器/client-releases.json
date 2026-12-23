@@ -1,13 +1,13 @@
 {
   "nativeVersion": "1.0.5",
   "minNativeVersion": "1.0.0",
-  "notes": "设计工坊移至桌面侧栏及手机快捷菜单。",
+  "notes": "支持在客户端内下载并安装 Windows 和安卓更新。",
   "platformVersions": {
-    "windows": "1.0.6",
-    "android": "1.0.5"
+    "windows": "1.0.8",
+    "android": "1.0.6"
   },
   "previousPlatformVersions": {
-    "windows": "1.0.5",
-    "android": "1.0.4"
+    "windows": "1.0.6",
+    "android": "1.0.5"
   }
 }

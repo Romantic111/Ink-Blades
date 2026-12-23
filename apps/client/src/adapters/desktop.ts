@@ -232,3 +232,13 @@ export async function sendDesktopNotification(
   }
   return false;
 }
+
+export async function installNativeUpdate(version: string, android: boolean) {
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('install_native_update', { version });
+  if (android) {
+    const bridge = (window as unknown as { __INK_ANDROID_UI__?: { installUpdate(version: string): void } }).__INK_ANDROID_UI__;
+    if (!bridge?.installUpdate) throw new Error('当前安卓客户端缺少安装组件');
+    bridge.installUpdate(version);
+  }
+}

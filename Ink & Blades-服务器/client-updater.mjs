@@ -94,6 +94,29 @@ function detectLocalDownloads({ windows, android }) {
   return result;
 }
 
+// 相同安装包只读一次，替换文件后重新计算。并发检查共享读取任务。
+const digestCache = new Map();
+async function packageDigest(key, url) {
+  if (!url) return '';
+  const file = join(getDownloadsRoot(), decodeURIComponent(url.slice('/downloads/'.length)));
+  try {
+    const stat = statSync(file);
+    const stamp = [file, stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino].join('|');
+    if (digestCache.get(key)?.stamp !== stamp) {
+      const promise = (async () => {
+        const hash = createHash('sha256');
+        for await (const chunk of createReadStream(file)) hash.update(chunk);
+        return hash.digest('hex');
+      })();
+      digestCache.set(key, { stamp, promise });
+    }
+    return await digestCache.get(key).promise;
+  } catch {
+    digestCache.delete(key);
+    return '';
+  }
+}
+
 function buildUpdatePayload() {
   const manifest = readJsonSafe(manifestPath);
   const releases = readJsonSafe(releasesPath);
@@ -143,6 +166,11 @@ export async function clientUpdaterApi(request, url) {
 
   if (url.pathname === '/api/client/update') {
     const payload = buildUpdatePayload();
+    if (method === 'GET') {
+      payload.sha256 = Object.fromEntries(await Promise.all(
+        Object.entries(payload.downloads).map(async ([key, url]) => [key, await packageDigest(key, url)])
+      ));
+    }
     return method === 'HEAD'
       ? new Response(null, {
           status: 200,

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import {
   applyClientHotUpdate,
   openExternalDownload,
+  installNativeUpdate,
   resetClientToBundledUi,
 } from '@/adapters/desktop';
 import { getApiBaseUrl, getPlatformFetch } from '@/adapters/http';
@@ -77,6 +78,9 @@ export const useUpdaterStore = defineStore('updater', () => {
     };
   });
 
+  const android = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+  const platformVersion = computed(() => android ? resolvedDownloads.value.androidVersion : resolvedDownloads.value.windowsVersion);
+
   async function loadStoredHotState(): Promise<void> {
     const [savedVer, savedHash] = await Promise.all([
       getStoredItem(HOT_UI_VERSION_KEY),
@@ -97,11 +101,13 @@ export const useUpdaterStore = defineStore('updater', () => {
       remoteInfo.value = info;
 
       // 原生壳低于服务端要求最低版本时，提示下载安装新版安装包
-      if (compareSemver(info.minNativeVersion, nativeVersion.value) > 0) {
+      if (isTauri() && (compareSemver(info.minNativeVersion, nativeVersion.value) > 0 ||
+        (compareSemver(platformVersion.value, nativeVersion.value) > 0 &&
+          (android ? resolvedDownloads.value.androidApk : resolvedDownloads.value.windowsExe || resolvedDownloads.value.windowsMsi)))) {
         available.value = 'native';
         dismissedBanner.value = false;
         if (!silent) {
-          statusMessage.value = `客户端版本较旧，请升级到 v${info.nativeVersion} 以上。`;
+          statusMessage.value = `发现客户端新版 v${platformVersion.value}，请先保存工作。`;
         }
         return 'native';
       }
@@ -229,7 +235,22 @@ export const useUpdaterStore = defineStore('updater', () => {
     return kind;
   }
 
-  function downloadNativeUpdate(): void {
+  async function downloadNativeUpdate(): Promise<void> {
+    if (applying.value) return;
+    const supported = isTauri() && compareSemver(nativeVersion.value, android ? '1.0.6' : '1.0.8') >= 0;
+    if (supported) {
+      applying.value = true;
+      statusMessage.value = '正在下载安装包并校验，请稍候…';
+      try {
+        await installNativeUpdate(platformVersion.value, android);
+        statusMessage.value = '请在系统安装界面确认更新。';
+      } catch (err) {
+        statusMessage.value = '更新失败，' + String(err);
+      } finally {
+        applying.value = false;
+      }
+      return;
+    }
     const links = resolvedDownloads.value;
     const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
     const url = isAndroid
@@ -245,6 +266,7 @@ export const useUpdaterStore = defineStore('updater', () => {
   void loadStoredHotState();
 
   return {
+    platformVersion,
     nativeVersion,
     currentUiVersion,
     isRunningHotUi,

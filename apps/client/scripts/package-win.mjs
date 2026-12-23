@@ -69,20 +69,47 @@ run('cargo',['build','--release','--locked','--features','tauri/custom-protocol'
 cpSync(join(release,dll),join(layout,'libs',dll));
 config.bundle.resources = Object.fromEntries(dirs.map(dir=>['layout/'+dir+'/', dir+'/']));
 write(join(crate,'tauri.conf.json'),JSON.stringify(config));
-run(process.execPath,[join(client,'node_modules/@tauri-apps/cli/tauri.js'),'bundle','--bundles',bundles.join(',')],stage);
+// 分别写入安装类型，保证启动器和承载 Tauri 的动态库一致。
+const original = readFileSync(join(release,exe));
+const binary = readFileSync(join(release,dll));
+const marker = '__TAURI_BUNDLE_TYPE_VAR_UNK';
+const offset = binary.indexOf(marker);
+if (offset < 0 || binary.lastIndexOf(marker) !== offset) throw Error('无法定位客户端安装类型');
+
 for (const kind of bundles) {
+  write(join(release,exe),original);
+  const tag = marker.slice(0,-3)+(kind==='msi'?'MSI':'NSS');
+  binary.write(tag,offset,'ascii');
+  write(join(layout,'libs',dll),binary);
+  run(process.execPath,[join(client,'node_modules/@tauri-apps/cli/tauri.js'),'bundle','--bundles',kind],stage);
   const folder = join(release,'bundle',kind);
   const file = kind === 'nsis' ? 'InkBlades_'+version+'_x64-setup.exe' : 'InkBlades_'+version+'_x64_zh-CN.msi';
   mkdirSync(join(output,'bundle',kind),{recursive:true});
   if (kind === 'msi') {
     // 使用本次构建生成的 WiX 对象，关闭内置文件柜压缩。
     const wix = join(process.env.LOCALAPPDATA,'tauri','WixTools-3.14.1');
-    run(join(wix,'light.exe'),['-nologo','-dcl:none','-sval','-spdb','-cultures:zh-cn',
+    // Tauri 打包后会还原启动器，重新链接前同步恢复 MSI 标记。
+    const stamped = Buffer.from(original);
+    const index = stamped.indexOf(marker);
+    if (index < 0 || stamped.lastIndexOf(marker) !== index) throw Error('无法定位启动器安装类型');
+    stamped.write(tag,index,'ascii');
+    write(join(release,exe),stamped);
+    try {
+      run(join(wix,'light.exe'),['-nologo','-dcl:none','-sval','-spdb','-cultures:zh-cn',
       '-ext',join(wix,'WixUIExtension.dll'),'-ext',join(wix,'WixUtilExtension.dll'),
       '-loc','locale.wxl','-out',join(output,'bundle',kind,file),'main.wixobj'],join(release,'wix/x64'));
+    } finally {
+      write(join(release,exe),original);
+    }
   } else cpSync(join(folder,file),join(output,'bundle',kind,file));
+  const contents = readFileSync(join(output,'bundle',kind,file));
+  if (contents.indexOf(tag) < 0 || contents.indexOf(tag) === contents.lastIndexOf(tag) || contents.includes(marker)) {
+    throw Error('安装包类型标记不一致，已停止发布');
+  }
   console.log('安装包',join(output,'bundle',kind,file));
 }
+write(join(release,exe),original);
+cpSync(join(release,dll),join(layout,'libs',dll));
 const unpacked = mkdtempSync(join(output,'unpacked-'+version+'-'));
 cpSync(layout,unpacked,{recursive:true});
 cpSync(join(release,exe),join(unpacked,exe));
@@ -121,7 +148,9 @@ extern "system" {
     fn LoadLibraryExW(path:*const u16,file:usize,flags:u32)->usize;
     fn GetProcAddress(module:usize,symbol:*const u8)->*const ();
 }
+static INSTALLER: [u8;27] = *b"__TAURI_BUNDLE_TYPE_VAR_UNK";
 fn main(){
+    unsafe { std::ptr::read_volatile(&INSTALLER); }
     let exe=std::env::current_exe().unwrap();
     let root=exe.parent().unwrap();
     let runtime=root.join("runtime/WebView2");

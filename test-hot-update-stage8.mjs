@@ -117,6 +117,9 @@ try {
     });
 
     const dlMeta = await (await fetch(`${dlBase}/api/client/update`)).json();
+    for (const [key, body] of Object.entries({ windowsExe:'exe-dummy-bytes', windowsMsi:'msi-dummy-bytes', androidApk:'apk-dummy-bytes' })) {
+      assert.equal(dlMeta.sha256[key], createHash('sha256').update(body).digest('hex'));
+    }
     assert.deepEqual(dlMeta.downloads, { windowsExe: '/downloads/'+exe, windowsMsi: '/downloads/'+msi, androidApk: '/downloads/'+apk });
     for(const [file,bytes] of [[exe,'exe-dummy-bytes'],[msi,'msi-dummy-bytes'],[apk,'apk-dummy-bytes']]){
       const response=await fetch(dlBase+'/downloads/'+file,{redirect:'error'});

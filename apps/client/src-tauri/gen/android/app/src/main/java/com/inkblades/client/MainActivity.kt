@@ -14,7 +14,45 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : TauriActivity() {
   private var activeWebView: WebView? = null
 
+  private var pendingVersion: String? = null
+
+  override fun onResume() {
+    super.onResume()
+    pendingVersion?.let {
+      pendingVersion = null
+      installPackageUpdate(it, false)
+    }
+  }
+
+  private fun installPackageUpdate(version: String, requestPermission: Boolean) {
+    try {
+      require(Regex("""\d+\.\d+\.\d+""").matches(version))
+      val apk = java.io.File(cacheDir, "updates/InkBlades_${version}_android.apk")
+      val archive = packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+      require(archive != null && archive.packageName == packageName && archive.versionName == version)
+      if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+        if (!requestPermission) error("未允许安装此来源的应用，请授权后重试")
+        pendingVersion = version
+        startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+          android.net.Uri.parse("package:$packageName")))
+        return
+      }
+      val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+      startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+        .setDataAndType(uri, "application/vnd.android.package-archive")
+        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    } catch (e: Exception) {
+      pendingVersion = null
+      android.widget.Toast.makeText(this, "更新安装失败，${e.message}", android.widget.Toast.LENGTH_LONG).show()
+    }
+  }
+
   private inner class InkAndroidBridge {
+    @JavascriptInterface
+    fun installUpdate(version: String) {
+      runOnUiThread { installPackageUpdate(version, true) }
+    }
+
     @JavascriptInterface
     fun setTheme(isDark: Boolean) {
       runOnUiThread {

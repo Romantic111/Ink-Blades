@@ -941,9 +941,10 @@ onUnmounted(() => {
     >
       <div class="min-w-0">
         <strong class="text-accent">
-          {{ updaterStore.available === 'hot' ? `有新版本 v${updaterStore.remoteInfo?.hotUpdate.uiVersion}` : `客户端有新版本 v${updaterStore.remoteInfo?.nativeVersion}` }}
+          {{ updaterStore.available === 'hot' ? `有新版本 v${updaterStore.remoteInfo?.hotUpdate.uiVersion}` : `客户端有新版本 v${updaterStore.platformVersion}` }}
         </strong>
-        <span v-if="updaterStore.remoteInfo?.notes" class="ml-1.5 text-ink-2">
+        <span v-if="updaterStore.available === 'native'">{{ updaterStore.statusMessage || '更新前请保存工作，安装时会关闭客户端。' }}</span>
+        <span v-else-if="updaterStore.remoteInfo?.notes" class="ml-1.5 text-ink-2">
           {{ updaterStore.remoteInfo.notes }}
         </span>
       </div>
@@ -960,9 +961,10 @@ onUnmounted(() => {
         <AppButton
           v-else
           size="sm"
+          :loading="updaterStore.applying"
           @click="updaterStore.downloadNativeUpdate()"
         >
-          下载新版
+          立即更新
         </AppButton>
         <AppButton variant="ghost" size="sm" @click="updaterStore.dismissedBanner = true">
           稍后

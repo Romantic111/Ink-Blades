@@ -1222,10 +1222,11 @@ onMounted(() => {
                   <AppButton
                     v-else-if="updater.available === 'native'"
                     size="sm"
+                    :loading="updater.applying"
                     @click="updater.downloadNativeUpdate()"
                   >
                     <Download class="size-3.5" />
-                    <span>下载新版安装包</span>
+                    <span>立即更新客户端</span>
                   </AppButton>
 
                   <AppButton

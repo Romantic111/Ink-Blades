@@ -95,13 +95,15 @@ pnpm --dir apps/client tauri dev
 
 ## 网页客户端下载
 
-服务器从程序目录下的 `downloads/` 提供安装包，Linux 默认路径为 `/opt/sjd-action/downloads`，也可用 `TRID_DOWNLOADS_DIR` 指定。把已构建的安装包放入该目录，并在服务器的 `client-releases.json` 中更新对应的 `platformVersions`。下载接口会在请求时读取该清单并检查对应文件。本次安装包文件名如下。
+服务器从程序目录下的 `downloads/` 提供安装包，Linux 默认路径为 `/opt/sjd-action/downloads`，也可用 `TRID_DOWNLOADS_DIR` 指定。执行 `sudo ink-admin update` 即可同步网页、服务端和安装包。首次更新会从 GitHub Releases 拉取以下文件，后续仅下载缺失或校验不符的版本。
 
 - Windows EXE `InkBlades_1.0.8_x64-setup.exe`
 - Windows MSI `InkBlades_1.0.8_x64_zh-CN.msi`
 - Android APK `InkBlades_1.0.6_android.apk`
 
-安装包单独上传，不提交到 Git。请先上传到临时文件并在上传完成后改为正式文件名，避免检查更新时读到半个安装包。每次发布都要递增对应平台的版本，安卓沿用原签名，Windows 同时提供 EXE 和 MSI。服务端对实际文件计算 SHA-256，通过 `/api/client/update` 返回。管理员可将校验值与本地构建产物比对。
+发布机在打包并核验版本和签名后，运行 `node apps/client/scripts/publish-installers.mjs <包含三个安装包的目录>`。命令使用 GitHub 登录身份公开发布附件，校验 GitHub 返回的 SHA-256 后更新 `Ink & Blades-服务器/client-releases.json`。随代码提交该清单到 main，不要提交二进制。每次修改安装包都要递增对应平台版本，未更新的平台沿用原文件。安卓沿用原签名，Windows 同时提供 EXE 和 MSI。
+
+服务器需要能访问 GitHub Releases 及附件下载域名。部署时在停服前校验全部安装包，下载或校验失败会停止本次更新。旧版本文件保留供回滚，服务重启后还会检查更新接口报告的三个文件哈希。
 
 从 Windows 1.0.8、Android 1.0.6 起，启动时会检查新版本，也可以在设置里手动检查。点击更新后客户端从 `https://sjd-action.top` 下载、校验，再打开系统安装界面。Windows 会退出客户端，更新前请保存工作。安卓首次更新可能需要授权安装应用。旧客户端需先安装一次带原生更新组件的版本。网页资源仍可独立热更新。
 

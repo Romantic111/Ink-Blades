@@ -30,6 +30,14 @@ test -f "$source_dir/ink-admin.sh"
 "$node_bin" "$source_dir/../build-ui.mjs" --verify-hot-bundle
 ui_hash=$("$node_bin" -p 'require(process.argv[1]).hash' "$source_dir/client-hot/manifest.json")
 
+# 在现有服务仍运行时预取版本化安装包，不执行环境文件中的代码。
+downloads_dir=$(sed -nE 's/^[[:space:]]*TRID_DOWNLOADS_DIR[[:space:]]*=[[:space:]]*(.*)$/\1/p' /etc/sjd-action.env | tail -n 1)
+downloads_dir=${downloads_dir%\"}
+downloads_dir=${downloads_dir#\"}
+downloads_dir=${downloads_dir%\'}
+downloads_dir=${downloads_dir#\'}
+"$node_bin" "$source_dir/sync-installers.mjs" "${downloads_dir:-$app_dir/downloads}"
+
 umask 077
 backup="$(mktemp -d /var/backups/sjd-action.XXXXXX)"
 mkdir "$backup/program"
@@ -85,6 +93,10 @@ for attempt in {1..20}; do
     curl -fsS --max-time 2 "http://127.0.0.1:$port/review/" | grep -F 'id="review-access"' >/dev/null &&
     curl -fsS --max-time 2 "http://127.0.0.1:$port/profile.html" | grep -F 'id="profile-card"' >/dev/null &&
     curl -fsS --max-time 2 "http://127.0.0.1:$port/api/platform/session" | grep -F '"user":null' >/dev/null; then
+    if ! curl -fs --max-time 10 "http://127.0.0.1:$port/api/client/update" | "$node_bin" "$source_dir/sync-installers.mjs" --verify; then
+      sleep 1
+      continue
+    fi
     healthy=true
     break
   fi

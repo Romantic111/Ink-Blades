@@ -9,5 +9,13 @@
   "previousPlatformVersions": {
     "windows": "1.0.6",
     "android": "1.0.5"
+  },
+  "installers": {
+    "tag": "client-win-1.0.8-android-1.0.6",
+    "sha256": {
+      "InkBlades_1.0.8_x64-setup.exe": "35d46e4d68c0b5fbfc8525d045273953c3197322e8f40eb749f11e433d70ecd6",
+      "InkBlades_1.0.8_x64_zh-CN.msi": "2af49db6cdda976477a20a2f76c4edb85ab7cb61f8ccfe7c65bb61865b6f954b",
+      "InkBlades_1.0.6_android.apk": "ed78efe927b1819057badd120e300e1e1ead285f3bf7f4a9593231e4196eb71d"
+    }
   }
 }

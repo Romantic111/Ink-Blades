@@ -1203,11 +1203,12 @@ async function start(){
  }else render()
  window.addEventListener('pagehide',()=>{if(db&&timer)saveDraft()})
 }
-if(embedded){
+if(embedded?.dataset.inline==='1'){
+ document.documentElement.dataset.inline='1'
+}else if(embedded){
  button(document.querySelector('header'),'关闭',()=>{
    if(db&&timer)saveDraft()
    window.frameElement?.dispatchEvent(new Event('studio-close'))
  })
-
 }
 start().catch(e=>{notice('载入失败');console.error(e)})

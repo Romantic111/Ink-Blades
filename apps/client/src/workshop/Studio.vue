@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { studioBridge } from './bridge'
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { getApiBaseUrl } from '@/adapters/http'
 import logo from '@/assets/ink-blades-logo.png'
 import tokens from '@/styles/design-tokens.css?raw'
@@ -9,7 +9,9 @@ import template from '../../preview/studio.template.html?raw'
 import scriptUrl from '../../preview/studio.js?url'
 import catalog from '../../preview/catalog.json'
 
-const props = defineProps<{ uid: number }>()
+const props = withDefaults(defineProps<{ uid: number; inline?: boolean }>(), {
+  inline: false,
+})
 const emit = defineEmits<{ close: [] }>()
 const modal = ref<HTMLDialogElement>()
 const frame = ref<HTMLIFrameElement>()
@@ -21,6 +23,9 @@ config.type = 'application/json'
 config.id = 'ib-config'
 config.dataset.uid = String(props.uid)
 config.dataset.base = getApiBaseUrl() + '/client-hot/'
+if (props.inline) {
+  config.dataset.inline = '1'
+}
 config.textContent = JSON.stringify(catalog.map(card => ({
   ...card, path: card.path.replace(/^packs\//, 'community-packs/'),
 }))).replaceAll('<', '\\u003c')
@@ -32,15 +37,40 @@ const page = template.split('<script>const cards=')[0]
   .replace('__GLASS__', () => glass)
   .replace('>模板库</h2>', '>社区模板</h2>') + config.outerHTML + editor.outerHTML + '</html>'
 
+function closeInnerDialog(): boolean {
+  const doc = frame.value?.contentDocument
+  if (!doc) return false
+  const dialogs = doc.querySelectorAll<HTMLDialogElement>('dialog[open]')
+  const top = dialogs[dialogs.length - 1]
+  if (!top) return false
+  top.close()
+  return true
+}
+
 onMounted(() => {
-  if(frame.value) Object.assign(frame.value,{studioApi:studioBridge(props.uid)})
-  modal.value?.showModal()
+  if (frame.value) Object.assign(frame.value, { studioApi: studioBridge(props.uid) })
+  if (!props.inline) {
+    modal.value?.showModal()
+  }
   frame.value?.addEventListener('studio-close', () => emit('close'), { once: true })
 })
+
+onBeforeUnmount(() => {
+  try {
+    frame.value?.contentWindow?.dispatchEvent(new Event('pagehide'))
+  } catch {
+    // 卸载时忽略 iframe 访问异常
+  }
+})
+
+defineExpose({ closeInnerDialog })
 </script>
 
 <template>
-  <dialog ref="modal" aria-label="设计工坊" @cancel.prevent="emit('close')">
+  <div v-if="inline" class="studio-inline flex min-h-0 flex-1 flex-col bg-canvas">
+    <iframe ref="frame" title="设计工坊" :srcdoc="page" />
+  </div>
+  <dialog v-else ref="modal" aria-label="设计工坊" @cancel.prevent="emit('close')">
     <iframe ref="frame" title="设计工坊" :srcdoc="page" />
   </dialog>
 </template>
@@ -57,6 +87,10 @@ dialog {
   max-width: none;
   max-height: none;
   overflow: hidden;
+}
+.studio-inline {
+  width: 100%;
+  height: 100%;
 }
 iframe { display: block; width: 100%; height: 100%; border: 0; }
 </style>

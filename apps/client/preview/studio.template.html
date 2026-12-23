@@ -76,6 +76,9 @@ body.waiting aside:last-child{opacity:.55}
 #actions button{font-size:12px;padding:6px 2px}
 #actions button:last-child{grid-column:1/-1}
 #left small{overflow-wrap:anywhere}
+:root[data-inline="1"] header :is(img,strong,span){display:none}
+:root[data-inline="1"] header{padding:6px 10px;min-height:46px;gap:6px;justify-content:flex-start}
+:root[data-inline="1"] #save{margin-left:auto}
 </style>
 <header><img src="__LOGO__" width="32" height="32" alt="IB"><strong>Ink & Blades</strong><span>设计工坊</span><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="project">保存工程</button><button id="open">打开工程</button><small id="status"></small><select id="style" aria-label="界面风格"><option value="ink">墨刃默认</option><option value="glass">霜琉璃</option></select><select id="theme" aria-label="明暗模式"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select><button id="save">导出图片 ↓</button></header>
 <main><aside id="left"><h2>卡牌模板</h2><button id="current" disabled aria-label="打开模板库"><img id="cover" alt=""><span><b id="title"></b><small id="credit"></small></span></button>

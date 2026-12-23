@@ -83,7 +83,7 @@ async function handleDeleteColumn(colId: number): Promise<void> {
   <div class="space-y-[var(--space-2)]">
     <!-- 专栏详情视图 -->
     <template v-if="store.activeColumnDetail">
-      <div class="flex items-center justify-between gap-[var(--space-1)]">
+      <div class="hidden md:flex items-center justify-between gap-[var(--space-1)]">
         <AppButton variant="ghost" size="sm" @click="store.closeColumnDetail()">
           <ArrowLeft class="size-4" />
           <span>返回专栏列表</span>

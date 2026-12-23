@@ -85,7 +85,7 @@ import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import { useUpdaterStore } from '@/stores/updater';
 
 type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings' | 'admin';
-type MobileSubPage = null | 'plaza' | 'moments' | 'contest-hub' | 'contest' | 'me' | 'settings' | 'admin';
+type MobileSubPage = null | 'plaza' | 'moments' | 'contest-hub' | 'contest' | 'studio' | 'me' | 'settings' | 'admin';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -163,6 +163,7 @@ const filteredGroupMembers = computed(() => {
 
 const Studio = defineAsyncComponent(() => import('@/workshop/Studio.vue'));
 const mobileProfileDrawerRef = ref<InstanceType<typeof MobileProfileDrawer> | null>(null);
+const mobileStudioRef = ref<{ closeInnerDialog?: () => boolean } | null>(null);
 const mobileProfileDrawerOpen = ref(false);
 const isMobileViewport = ref(
   typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
@@ -202,6 +203,7 @@ const mobileRootTitle = computed(() => {
 });
 
 const mobileSubTitle = computed(() => {
+  if (mobileSubPage.value === 'studio') return '设计工坊';
   if (mobileSubPage.value === 'contest-hub') return '赛事';
   if (mobileSubPage.value === 'contest') {
     const map: Record<ContestSection, string> = {
@@ -217,6 +219,8 @@ const mobileSubTitle = computed(() => {
   }
   if (mobileSubPage.value === 'moments') return '朋友圈';
   if (mobileSubPage.value === 'plaza') {
+    if (plazaStore.activeColumnDetail) return plazaStore.activeColumnDetail.title;
+    if (plazaStore.activeTopic) return `#${plazaStore.activeTopic}#`;
     const map: Record<PlazaChannel, string> = {
       blog: '公开广场',
       featured: '精华专区',
@@ -233,6 +237,12 @@ const mobileSubTitle = computed(() => {
   if (mobileSubPage.value === 'settings') return '系统设置';
   if (mobileSubPage.value === 'admin') return '站内管理后台';
   return '';
+});
+
+const effectiveMobileBackLabel = computed(() => {
+  if (mobileSubPage.value === 'plaza' && plazaStore.activeColumnDetail) return '专栏';
+  if (mobileSubPage.value === 'plaza' && plazaStore.activeTopic) return '广场';
+  return mobileSubParentLabel.value;
 });
 
 const showMobileBottomNav = computed(() => {
@@ -319,6 +329,21 @@ function openMobileAdmin(): void {
 }
 
 function popMobileSubPage(): void {
+  if (mobileSubPage.value === 'studio') {
+    if (mobileStudioRef.value?.closeInnerDialog?.()) return;
+    mobileSubPage.value = null;
+    return;
+  }
+  if (mobileSubPage.value === 'plaza') {
+    if (plazaStore.activeColumnDetail) {
+      plazaStore.closeColumnDetail();
+      return;
+    }
+    if (plazaStore.activeTopic) {
+      void plazaStore.selectTopic(null);
+      return;
+    }
+  }
   if (mobileSubPage.value === 'contest') {
     mobileSubPage.value = 'contest-hub';
     mobileSubParentLabel.value = '发现';
@@ -375,7 +400,14 @@ function handleMobileTouchEnd(): void {
 
 const studioOpen = ref(false);
 function openStudio() {
-  if (auth.user) studioOpen.value = true;
+  if (!auth.user) return;
+  if (isMobileViewport.value || window.innerWidth < 768) {
+    mobileSubParentLabel.value = '发现';
+    mobileSubPage.value = 'studio';
+    mobileDetailOpen.value = false;
+    return;
+  }
+  studioOpen.value = true;
 }
 const desktopNavItems = computed<DesktopNavItem[]>(() => [
   { key: 'messages', label: '消息', count: store.totalMessageUnread },
@@ -1056,7 +1088,7 @@ onUnmounted(() => {
               @click="popMobileSubPage"
             >
               <ArrowLeft class="size-4" aria-hidden="true" />
-              <span>{{ mobileSubParentLabel }}</span>
+              <span>{{ effectiveMobileBackLabel }}</span>
             </AppButton>
             <strong class="truncate text-[length:var(--text-md)] font-bold text-ink-1">
               {{ mobileSubTitle }}
@@ -1499,18 +1531,29 @@ onUnmounted(() => {
           @select="openMobileContestSection"
         />
 
+        <!-- 移动端「发现 -> 设计工坊」统一子页视图 -->
+        <Studio
+          v-else-if="isMobileViewport && mobileSubPage === 'studio' && auth.user"
+          ref="mobileStudioRef"
+          :key="`mobile-studio-${auth.user.uid}`"
+          :uid="auth.user.uid"
+          inline
+          @close="popMobileSubPage"
+        />
+
         <template v-else-if="activeTab === 'messages' && store.activeConversation">
-          <!-- 会话头部 -->
-          <div class="flex h-14 shrink-0 items-center justify-between gap-[var(--space-1)] border-b border-line bg-surface px-[var(--space-2)]">
-            <div class="flex min-w-0 flex-1 items-center gap-[var(--space-1)]">
+          <!-- 会话头部（移动端统一 h-13 与「< 消息」返回范式） -->
+          <div class="flex h-13 md:h-14 shrink-0 items-center justify-between gap-[var(--space-1)] border-b border-line bg-surface px-[var(--space-2)]">
+            <div class="flex min-w-0 flex-1 items-center gap-1.5">
               <AppButton
                 variant="ghost"
                 size="sm"
-                class="md:hidden size-10 shrink-0 px-0"
+                class="md:hidden -ml-1 shrink-0 px-2"
                 aria-label="返回会话列表"
                 @click="mobileDetailOpen = false"
               >
                 <ArrowLeft class="size-4" aria-hidden="true" />
+                <span>消息</span>
               </AppButton>
               <AppAvatar
                 size="sm"

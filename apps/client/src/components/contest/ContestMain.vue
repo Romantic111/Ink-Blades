@@ -57,17 +57,25 @@ function handleMobileTabSelect(key: string): void {
   navigateSection(key as ContestSection);
 }
 
-const guideTabs: Array<{ key: GuideSubTab; label: string }> = [
-  { key: 'rules', label: '规则细则' },
-  { key: 'map', label: '比赛地图' },
-  { key: 'operators', label: '干员介绍' },
+const guideTabs: SegmentedTabItem[] = [
+  { key: 'rules', label: '规则细则', testId: 'contest-guide-tab-rules' },
+  { key: 'map', label: '比赛地图', testId: 'contest-guide-tab-map' },
+  { key: 'operators', label: '干员介绍', testId: 'contest-guide-tab-operators' },
 ];
 
-const teamsTabs: Array<{ key: TeamsSubTab; label: string }> = [
-  { key: 'publication', label: '队伍公示' },
-  { key: 'mine', label: '我的队伍' },
-  { key: 'signup', label: '比赛报名' },
+const teamsTabs: SegmentedTabItem[] = [
+  { key: 'publication', label: '队伍公示', testId: 'contest-teams-tab-publication' },
+  { key: 'mine', label: '我的队伍', testId: 'contest-teams-tab-mine' },
+  { key: 'signup', label: '比赛报名', testId: 'contest-teams-tab-signup' },
 ];
+
+function handleGuideTabSelect(key: string): void {
+  guideSubTab.value = key as GuideSubTab;
+}
+
+function handleTeamsTabSelect(key: string): void {
+  teamsSubTab.value = key as TeamsSubTab;
+}
 
 function navigateSection(target: ContestNavTarget): void {
   if (target === 'overview' || target === 'announcements' || target === 'people') {
@@ -133,25 +141,14 @@ function navigateSection(target: ContestNavTarget): void {
 
         <!-- 3. 玩法指南（规则细则 / 比赛地图 / 干员介绍） -->
         <div v-else-if="section === 'guide'" class="space-y-[var(--space-2)]">
-          <div
-            class="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface p-1"
-            role="tablist"
-            aria-label="玩法指南切换"
-            data-testid="contest-guide-tabs"
-          >
-            <button
-              v-for="tab in guideTabs"
-              :key="tab.key"
-              type="button"
-              role="tab"
-              :aria-selected="guideSubTab === tab.key"
-              :data-testid="`contest-guide-tab-${tab.key}`"
-              class="rounded-[var(--radius-sm)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
-              :class="guideSubTab === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
-              @click="guideSubTab = tab.key"
-            >
-              {{ tab.label }}
-            </button>
+          <div data-testid="contest-guide-tabs">
+            <SlidingSegmentedTabs
+              :model-value="guideSubTab"
+              :items="guideTabs"
+              size="sm"
+              aria-label="玩法指南切换"
+              @update:model-value="handleGuideTabSelect"
+            />
           </div>
 
           <ContestRulesPanel v-if="guideSubTab === 'rules'" />
@@ -161,25 +158,14 @@ function navigateSection(target: ContestNavTarget): void {
 
         <!-- 4. 报名与队伍（队伍公示 / 我的队伍 / 比赛报名） -->
         <div v-else-if="section === 'teams'" class="space-y-[var(--space-2)]">
-          <div
-            class="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface p-1"
-            role="tablist"
-            aria-label="报名与队伍切换"
-            data-testid="contest-teams-tabs"
-          >
-            <button
-              v-for="tab in teamsTabs"
-              :key="tab.key"
-              type="button"
-              role="tab"
-              :aria-selected="teamsSubTab === tab.key"
-              :data-testid="`contest-teams-tab-${tab.key}`"
-              class="rounded-[var(--radius-sm)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors cursor-pointer"
-              :class="teamsSubTab === tab.key ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-2 hover:bg-subtle'"
-              @click="teamsSubTab = tab.key"
-            >
-              {{ tab.label }}
-            </button>
+          <div data-testid="contest-teams-tabs">
+            <SlidingSegmentedTabs
+              :model-value="teamsSubTab"
+              :items="teamsTabs"
+              size="sm"
+              aria-label="报名与队伍切换"
+              @update:model-value="handleTeamsTabSelect"
+            />
           </div>
 
           <ContestTeamPublicationPanel

@@ -137,17 +137,19 @@ onMounted(() => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 顶部栏 -->
-    <div :class="store.selectedProfile ? 'flex' : 'hidden md:flex'" class="h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
-      <div class="flex items-center gap-[var(--space-1)]">
+    <!-- 顶部栏（移动端好友主页统一采用 h-13 与「< 联系人」返回范式） -->
+    <div :class="store.selectedProfile ? 'flex h-13 md:h-14' : 'hidden md:flex h-14'" class="shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+      <div class="flex items-center gap-1.5">
         <AppButton
           v-if="store.selectedProfile"
           variant="ghost"
           size="sm"
-          aria-label="返回通讯录"
+          class="-ml-1 px-2"
+          aria-label="返回联系人"
           @click="store.closeProfile()"
         >
           <ArrowLeft class="size-4" />
+          <span class="md:hidden">联系人</span>
         </AppButton>
         <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
           <template v-if="store.selectedProfile">TA 的主页</template>

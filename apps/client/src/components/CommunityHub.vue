@@ -248,7 +248,11 @@ summary,button{cursor:pointer}
 fieldset{min-width:0}
 @media(max-width:767px){
   dialog.hub[open]{width:100%;height:100%;max-height:none;max-width:none;border:0;border-radius:0;padding-block:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom))}
-  .hub-inline nav button{padding:6px 4px;border:0;font-size:var(--text-xs)}
+  .hub-inline{border-radius:var(--radius-md);padding:12px;border-color:var(--hairline)}
+  .hub-inline nav{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:4px;border-bottom:0;border-radius:var(--radius-md);background:var(--well);scrollbar-width:none}
+  .hub-inline nav::-webkit-scrollbar{display:none}
+  .hub-inline nav button{flex-shrink:0;padding:6px 10px;border:0;border-radius:var(--radius-sm);background:transparent;font-size:var(--text-xs);font-weight:500;color:var(--ink-2)}
+  .hub-inline nav button.chosen{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:var(--shadow-sm)}
   dialog.hub header{position:sticky;top:0;background:var(--surface);z-index:1}
 }
 </style>

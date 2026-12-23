@@ -43,7 +43,12 @@ for(const [id,key] of [['style','ink-blades-ui-style'],['theme','ink-blades-colo
 }
 function seed(c){
  const v=Object.fromEntries(c.fields.map(f=>[f.key,f.value]))
- return {values:{体力数字:'4',...v},skills:['技能一','技能二'].map(s=>({name:v[s+'技能名'],body:v[s+'正文']})),layers:{},extras:[],font:fonts[0],size:0,gap:1.26,spacing:0,columns:'自动'}
+ return {values:{体力数字:'4',势力:'群',...v},skills:['技能一','技能二'].map(s=>({name:v[s+'技能名'],body:v[s+'正文']})),layers:{},extras:[],font:fonts[0],size:0,gap:1.26,spacing:0,columns:'自动'}
+}
+function skillBox(c=card()){
+ if(c.layout==='paper')return {x:135,y:1355,w:1376,h:682}
+ if(c.layout==='hanafuda')return {x:60,y:1305,w:1313,h:660}
+ return {x:78,y:1350,w:1304,h:568}
 }
 function picture(src){return new Promise((ok,fail)=>{let i=new Image();i.onload=()=>ok(i);i.onerror=fail;i.src=src})}
 function el(parent,tag,text,cls){
@@ -207,8 +212,8 @@ function props(){
  l.sx??=100;l.sy??=100
  field(g,'宽度 %',l,'sx','number',[5,600]);field(g,'高度 %',l,'sy','number',[5,600])
  if(k==='技能区'){
- const paper=card().layout==='paper'
- d.boxW??=paper?1376:1304;d.boxH??=paper?682:568
+ const box=skillBox()
+ d.boxW??=box.w;d.boxH??=box.h
  field(g,'描述框宽',d,'boxW','number',[200,card().w])
  field(g,'描述框高',d,'boxH','number',[80,card().h])
  button(g,'自动排版',()=>change(()=>{d.size=0;d.columns='自动';d.gap=1.26;d.spacing=0}))
@@ -268,21 +273,22 @@ function parse(body){
  return parts
 }
 function skills(){
- const c=card(),d=doc(),paper=c.layout==='paper',count=d.skills.length
+ const c=card(),d=doc(),paper=c.layout==='paper',hanafuda=c.layout==='hanafuda',count=d.skills.length
  if(layer('技能区').hidden)return
- const x=paper?135:78,y=paper?1355:1350,w=d.boxW||(paper?1376:1304),h=d.boxH||(paper?682:568)
+ const box=skillBox(c),x=box.x,y=box.y,w=d.boxW||box.w,h=d.boxH||box.h
  const cols=d.columns==='双栏'||(d.columns==='自动'&&count>=4)?2:1
  const width=(w-36*(cols-1))/cols,rows=Math.ceil(count/cols)
+ const indent=hanafuda?(cols===1?86:24):18,padRight=hanafuda?40:20
  const parsed=d.skills.map(s=>parse(s.body))
  const font=(t,n)=>(t.i?'italic ':'')+(t.b?'bold ':'')+n+'px "'+d.font+'",serif'
  let n=d.size?Math.max(12,d.size):(paper?48:44),blocks,heights,total,head
  for(;n>=12;n--){
- head=Math.min(c.band.height*width/w,n*2)
+ head=Math.min(c.band.height*width/w,n*(hanafuda?3:2))
  blocks=parsed.map(chars=>{
  const lines=[[]];let pos=0
  for(const t of chars){
  ctx.font=font(t,n);const advance=ctx.measureText(t.ch).width+d.spacing
- if(t.ch==='\n'||pos+advance>width-38){lines.push([]);pos=0}
+ if(t.ch==='\n'||pos+advance>width-indent-padRight){lines.push([]);pos=0}
  if(t.ch!=='\n'){lines.at(-1).push({...t,pos,advance});pos+=advance}
  }
  return lines
@@ -299,19 +305,29 @@ function skills(){
  const col=i%cols,r=Math.floor(i/cols),left=x+col*(width+36),name=d.skills[i].name
  let lineY=top
  if(name){
-
+ if(hanafuda){
+ // 左侧圆章与花签保持原比例，右侧金线按栏宽延伸，避免圆章变形。
+ const sealSrc=540,sealW=Math.min(width,sealSrc*head/c.band.height)
+ ctx.drawImage(c.band,0,0,sealSrc,c.band.height,left,top,sealW,head)
+ if(width>sealW)ctx.drawImage(c.band,sealSrc,0,c.band.width-sealSrc,c.band.height,left+sealW,top,width-sealW,head)
+ ctx.textBaseline='middle';ctx.textAlign='center'
+ ctx.font='bold '+Math.round(head*.42)+'px "'+d.font+'",serif'
+ ctx.fillStyle='color(srgb 1 .945 .8)'
+ lettering(name,left+sealW*(262.5/sealSrc),top+head*.5,sealW*(245/sealSrc))
+ }else{
  ctx.drawImage(c.band,left,top,width,head)
  ctx.textBaseline='middle';ctx.textAlign='center'
  if(paper){ctx.fillStyle='firebrick';ctx.font='bold '+head*.68+'px Georgia';lettering(String(i+1).padStart(2,'0'),left+width*.034,top+head/2,width*.07)}
  ctx.font='bold '+Math.round(head*(paper ? .88:.55))+'px "'+d.font+'",serif'
  ctx.fillStyle=paper?'black':'ivory'
  lettering(name,left+width*(paper ? .155:.124),top+head*.51,width*(paper ? .109:.14))
+ }
  lineY+=head+9
  }
  ctx.textAlign='left';ctx.textBaseline='middle'
  lines.forEach((line,j)=>{for(const t of line){
- ctx.font=font(t,n);ctx.fillStyle=t.r||'♥♦'.includes(t.ch)?'firebrick':t.a?'royalblue':paper?'black':'midnightblue'
- const tx=left+18+t.pos,ty=lineY+(j+.5)*n*d.gap
+ ctx.font=font(t,n);ctx.fillStyle=t.r||'♥♦'.includes(t.ch)?'firebrick':t.a?'royalblue':paper?'black':hanafuda?'color(srgb .086 .18 .2)':'midnightblue'
+ const tx=left+indent+t.pos,ty=lineY+(j+.5)*n*d.gap
  lettering(t.ch,tx,ty)
  if(t.s)ctx.fillRect(tx,ty,t.advance,Math.max(1,n/20))
  if(t.u)ctx.fillRect(tx,ty+n*.48,t.advance,Math.max(1,n/20))
@@ -320,13 +336,58 @@ function skills(){
  })
  })
 }
+// 竖排中文绘制（潮生花札的式神名、称号、竖引文）。
+function drawVerticalField(k,f,t,l){
+ const spec={
+  武将名称:{top:260,maxH:470,maxSize:86,minSize:22,bold:true,multi:false,color:'color(srgb 1 .96 .84)'},
+  武将称号:{top:256,maxH:252,maxSize:44,minSize:18,bold:false,multi:false,color:'color(srgb 1 .95 .79)'},
+  引文:{top:296,maxH:584,maxSize:46,minSize:18,bold:false,multi:true,color:'color(srgb 1 .97 .86)'},
+ }[k]
+ const cx=f.x+f.width/2,fontName=l.font&&l.font!=='原字'?l.font:'宋体',extraSpace=l.space||0
+ ctx.fillStyle=inks[tones.indexOf(l.tone)]||spec.color
+ let size=spec.maxSize,cols=[]
+ for(;size>=spec.minSize;size--){
+  const step=size*1.08+extraSpace,cap=Math.max(1,Math.floor(spec.maxH/step))
+  cols=[]
+  for(const part of t.split('\n')){
+   const chars=[...part]
+   if(!spec.multi||size>=30){cols.push(chars);continue}
+   if(!chars.length){cols.push([]);continue}
+   for(let i=0;i<chars.length;i+=cap)cols.push(chars.slice(i,i+cap))
+  }
+  const longest=Math.max(1,...cols.map(a=>a.length))
+  if((!spec.multi&&longest*step<=spec.maxH)||(spec.multi&&cols.length<=3&&longest*step<=spec.maxH))break
+ }
+ const step=size*1.08+extraSpace
+ if(!spec.multi&&cols[0]?.length*step>spec.maxH)$('hint').textContent=k+' 内容较长，建议精简后导出'
+ ctx.font=(spec.bold?'bold ':'')+size+'px "'+fontName+'",serif'
+ ctx.textAlign='center';ctx.textBaseline='middle'
+ const colGap=size*1.32,totalCols=cols.length
+ const maxColH=Math.max(1,...cols.map(a=>a.length))*step
+ const baseTop=spec.top+(spec.maxH-maxColH)/2+step/2
+ cols.forEach((chars,ci)=>{
+  const colX=cx+((totalCols-1)/2-ci)*colGap
+  const startY=totalCols>1?baseTop:spec.top+(spec.maxH-chars.length*step)/2+step/2
+  chars.forEach((ch,ri)=>{
+   const cy=startY+ri*step
+   if('—…（）()「」『』【】《》'.includes(ch)){
+    ctx.save();ctx.translate(colX,cy);ctx.rotate(Math.PI/2);lettering(ch,0,0);ctx.restore()
+   }else if('，。、'.includes(ch)){
+    lettering(ch,colX+size*.22,cy-size*.22)
+   }else{
+    lettering(ch,colX,cy)
+   }
+  })
+ })
+}
 function draw(guides=true){
  if(!card().bg)return
- const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper'
+ const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper',hanafuda=c.layout==='hanafuda'
  hits=[];$('hint').textContent='';$('save').disabled=false
  ctx.clearRect(0,0,c.w,c.h);ctx.drawImage(c.bg,0,0);queue=new Map()
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
- ctx.fillStyle=index?'ivory':'midnightblue';ctx.fillRect(x,y,w,h)
+ // 潮生花札立绘含透明区域，保留底图蜃气楼夜景透出。
+ if(!hanafuda){ctx.fillStyle=index?'ivory':'midnightblue';ctx.fillRect(x,y,w,h)}
  const a=d.art?assets.get(d.art):c.art.img,r=d.art?Math.max(w/a.width,h/a.height):1
  paint('立绘',x,y,w,h,()=>ctx.drawImage(a,d.art?x+(w-a.width*r)/2:c.art.x,d.art?y+(h-a.height*r)/2:c.art.y,a.width*r,a.height*r))
  ctx.restore()
@@ -336,22 +397,32 @@ function draw(guides=true){
  })
  if(c.sign&&!d.art&&v.武将名称==='海明威'){ctx.save();ctx.globalCompositeOperation='multiply';ctx.drawImage(c.sign.img,c.sign.x,c.sign.y);ctx.restore()}
  const hp=+v.体力数字
- if(c.orb)paint('体力数字',1079,41,352,88,()=>{for(let j=0;j<hp;j++){let r=Math.min(1,4/hp);ctx.drawImage(c.orb.img,1431-(j+1)*88*r,41+44*(1-r),c.orb.img.width*r,c.orb.img.height*r)}})
+ if(c.orb){
+  if(hanafuda){
+   paint('体力数字',102,88,552,92,()=>{
+    const r=Math.min(1,6/hp)
+    for(let j=0;j<hp;j++)ctx.drawImage(c.orb.img,102+j*92*r,88+46*(1-r),c.orb.img.width*r,c.orb.img.height*r)
+   })
+  }else{
+   paint('体力数字',1079,41,352,88,()=>{for(let j=0;j<hp;j++){let r=Math.min(1,4/hp);ctx.drawImage(c.orb.img,1431-(j+1)*88*r,41+44*(1-r),c.orb.img.width*r,c.orb.img.height*r)}})
+  }
+ }
  for(const f of c.fields){
  const k=f.key,t=String(v[k]??'')
  if(k.startsWith('技能')||!t)continue
  paint(k,f.x,f.y,f.width,f.height,l=>{
  if(!l.outline&&!l.shadow&&t===f.value&&(!l.font||l.font==='原字')&&!l.space&&(!l.tone||l.tone==='原色')){ctx.drawImage(f.img,f.x,f.y);return}
+ if(hanafuda&&['武将名称','武将称号','引文'].includes(k)){drawVerticalField(k,f,t,l);return}
  ctx.letterSpacing=(l.space||0)+'px'
 
  const quote=k==='引文',multi=quote
- let width=({武将名称:index?620:625,英文名:index?610:560,武将称号:index?340:258,势力:index?110:193,评价者:490,设计师:450,画师:450,说明:450,体力数字:55,扩展名:index?295:285})[k]|| (quote?540:f.width)
+ let width=({武将名称:index?620:625,英文名:index?610:560,武将称号:index?340:258,势力:index?110:193,评价者:490,设计师:hanafuda?360:450,画师:hanafuda?360:450,说明:450,体力数字:55,扩展名:hanafuda?360:index?295:285})[k]|| (quote?540:f.width)
  let height=quote?165:f.height
  let left=f.x+(f.width-width)/2
- if(quote||k==='设计师'||k==='说明'||(!index&&['武将名称','英文名'].includes(k)))left=f.x
+ if(quote||k==='设计师'||k==='说明'||(!index&&!hanafuda&&['武将名称','英文名'].includes(k)))left=f.x
  if(k==='画师'||k==='评价者')left=f.x+f.width-width
  const dark=index?'saddlebrown':'midnightblue'
- ctx.fillStyle=index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
+ ctx.fillStyle=hanafuda?(k==='扩展名'?'color(srgb 1 .886 .63)':'color(srgb 1 .93 .77)'):index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
  ctx.fillStyle=inks[tones.indexOf(l.tone)]||ctx.fillStyle
  let size=quote?38:f.height,lines=[]
  for(;size>=16;size--){
@@ -466,9 +537,9 @@ function drawGuides(){
    ctx.strokeStyle=isRot?'white':accent;ctx.lineWidth=1.8*px;ctx.stroke()
   }
   if(drag&&drag.mode!=='move'){
-   const l=layer(selected),d=doc(),paper=card().layout==='paper'
+   const l=layer(selected),d=doc(),sb=skillBox()
    const label=drag.mode==='rot'?(l.angle||0)+'°':
-    selected==='技能区'&&['n','s','e','w'].includes(drag.mode)?(d.boxW||(paper?1376:1304))+' × '+(d.boxH||(paper?682:568)):
+    selected==='技能区'&&['n','s','e','w'].includes(drag.mode)?(d.boxW||sb.w)+' × '+(d.boxH||sb.h):
     ['n','s','e','w'].includes(drag.mode)?(l.sx||100)+'% × '+(l.sy||100)+'%':(l.scale||100)+'%'
    ctx.font='600 '+Math.round(12*px)+'px sans-serif'
    const tw=ctx.measureText(label).width,padX=8*px,bh=22*px,bw=tw+padX*2
@@ -495,12 +566,12 @@ canvas.onpointerdown=e=>{
  if(canvas.classList.contains('large')){canvas.classList.remove('large');draw();return}
  const p=point(e),handle=hitHandle(p)
  if(handle){
-  const l=layer(selected),d=doc(),paper=card().layout==='paper'
+  const l=layer(selected),d=doc(),sb=skillBox()
   drag={
    mode:handle.item.mode,id:e.pointerId,p,c:handle.box.c,
    anchor:handle.item.anchor,h0:handle.item.p,
    x:l.x||0,y:l.y||0,scale:l.scale||100,sx:l.sx||100,sy:l.sy||100,angle:l.angle||0,
-   boxW:d.boxW||(paper?1376:1304),boxH:d.boxH||(paper?682:568),
+   boxW:d.boxW||sb.w,boxH:d.boxH||sb.h,
   }
   canvas.setPointerCapture(e.pointerId)
   return
@@ -932,7 +1003,7 @@ function transfer(from,to){
 }
 async function compare(){
  show('多模板预览')
- note('按需加载两套分层素材，预览沿用当前武将、技能与立绘。选择后会替换目标模板的对应内容，可撤销。')
+ note('按需加载各套分层素材，预览沿用当前武将、技能与立绘。选择后会替换目标模板的对应内容，可撤销。')
  const grid=el(body,'div',null,'pair'),original=state,from=doc()
  for(let i=0;i<cards.length;i++){
   const cell=el(grid,'div')

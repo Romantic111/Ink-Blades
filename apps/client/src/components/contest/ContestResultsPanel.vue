@@ -290,171 +290,312 @@ onUnmounted(() => {
       </p>
 
       <!-- 1. 天骄榜（所有已结算轮次的单个设计最高分 Top 20） -->
-      <div v-if="activeLiveTab === 'prodigy'" class="overflow-x-auto" data-testid="live-panel-prodigy">
-        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
-          <thead>
-            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
-              <th class="py-2 pr-3 font-medium">排名</th>
-              <th class="py-2 pr-3 font-medium">轮次</th>
-              <th class="py-2 pr-3 font-medium">设计作品</th>
-              <th class="py-2 pr-3 font-medium">设计师</th>
-              <th class="py-2 font-medium text-right">基础总分</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="!filteredProdigy.length">
-              <td colspan="5" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
-                暂无已结算合格设计上榜。
-              </td>
-            </tr>
-            <tr
-              v-for="item in filteredProdigy"
-              :key="item.code"
-              class="border-b border-line/60 last:border-b-0"
-            >
-              <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+      <div v-if="activeLiveTab === 'prodigy'" data-testid="live-panel-prodigy">
+        <!-- 移动端卡片列表：避免窄屏横向挤压与队名撑高行高 -->
+        <div class="sm:hidden divide-y divide-line/60">
+          <div
+            v-if="!filteredProdigy.length"
+            class="py-6 text-center text-[length:var(--text-xs)] text-ink-3"
+          >
+            暂无已结算合格设计上榜。
+          </div>
+          <article
+            v-for="item in filteredProdigy"
+            :key="`m-${item.code}`"
+            class="space-y-2 py-3 first:pt-1 last:pb-1"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                 <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
-              </td>
-              <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
-                第 {{ item.round }} 轮
-              </td>
-              <td class="py-2 pr-3 min-w-[200px]">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="font-semibold text-ink-1">
-                    {{ item.generalName || item.prompt }}
-                  </span>
-                  <AppBadge variant="neutral" :label="item.topicType" />
-                </div>
-                <div v-if="item.title || (item.generalName && item.prompt)" class="mt-0.5 truncate max-w-xs text-[length:var(--text-xs)] text-ink-3">
-                  {{ [item.title, item.generalName ? item.prompt : ''].filter(Boolean).join(' · ') }}
-                </div>
-              </td>
-              <td class="py-2 pr-3">
-                <div class="font-medium text-ink-1">
-                  <button
-                    v-if="item.uid"
-                    type="button"
-                    class="cursor-pointer font-medium text-ink-1 hover:text-accent hover:underline"
-                    @click.stop="profileModal.open(item.uid)"
-                  >
-                    {{ item.nickname }}
-                  </button>
-                  <template v-else>{{ item.nickname }}</template>
-                  <span v-if="item.playerId" class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
-                    #{{ item.playerId }}
-                  </span>
-                </div>
-                <div v-if="item.team" class="text-[length:var(--text-xs)] text-ink-3">{{ item.team }}</div>
-              </td>
-              <td class="py-2 text-right whitespace-nowrap">
-                <span class="font-bold font-[family-name:var(--font-mono)] text-accent">
+                <span class="text-[length:var(--text-xs)] text-ink-2 whitespace-nowrap">第 {{ item.round }} 轮</span>
+                <AppBadge variant="neutral" :label="item.topicType" />
+              </div>
+              <div class="shrink-0 text-right">
+                <span class="font-bold font-[family-name:var(--font-mono)] text-[length:var(--text-sm)] text-accent">
                   {{ scoreText(item.totalScore) }} 分
                 </span>
-                <div class="text-[11px] text-ink-3">{{ item.judgeCount }} 位评委</div>
-                <button v-if="item.design" type="button" class="mt-1 text-sm text-accent hover:underline"
-                  @click="openDesign(item)">查看设计与评语</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                <span class="ml-1 text-[11px] text-ink-3">({{ item.judgeCount }}评)</span>
+              </div>
+            </div>
+            <div class="min-w-0">
+              <div class="font-semibold text-[length:var(--text-sm)] text-ink-1 [overflow-wrap:anywhere]">
+                {{ item.generalName || item.prompt }}
+              </div>
+              <div
+                v-if="item.title || (item.generalName && item.prompt)"
+                class="mt-0.5 line-clamp-2 text-[length:var(--text-xs)] text-ink-3"
+              >
+                {{ [item.title, item.generalName ? item.prompt : ''].filter(Boolean).join(' · ') }}
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5 text-[length:var(--text-xs)]">
+              <div class="min-w-0 truncate text-ink-2">
+                <button
+                  v-if="item.uid"
+                  type="button"
+                  class="cursor-pointer font-medium text-ink-1 hover:text-accent hover:underline"
+                  @click.stop="profileModal.open(item.uid)"
+                >
+                  {{ item.nickname }}
+                </button>
+                <span v-else class="font-medium text-ink-1">{{ item.nickname }}</span>
+                <span v-if="item.playerId" class="ml-1 text-ink-3 font-[family-name:var(--font-mono)]">
+                  #{{ item.playerId }}
+                </span>
+              </div>
+              <button
+                v-if="item.design"
+                type="button"
+                class="shrink-0 cursor-pointer font-medium text-accent hover:underline"
+                @click="openDesign(item)"
+              >
+                查看设计与评语
+              </button>
+            </div>
+          </article>
+        </div>
+
+        <!-- 桌面端表格：不显示队名，避免超长队名干扰版面 -->
+        <div class="hidden sm:block overflow-x-auto">
+          <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+            <thead>
+              <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+                <th class="py-2 pr-3 font-medium">排名</th>
+                <th class="py-2 pr-3 font-medium">轮次</th>
+                <th class="py-2 pr-3 font-medium">设计作品</th>
+                <th class="py-2 pr-3 font-medium">设计师</th>
+                <th class="py-2 font-medium text-right">基础总分</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!filteredProdigy.length">
+                <td colspan="5" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+                  暂无已结算合格设计上榜。
+                </td>
+              </tr>
+              <tr
+                v-for="item in filteredProdigy"
+                :key="item.code"
+                class="border-b border-line/60 last:border-b-0"
+              >
+                <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+                  <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
+                </td>
+                <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
+                  第 {{ item.round }} 轮
+                </td>
+                <td class="py-2 pr-3 min-w-[200px]">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-semibold text-ink-1">
+                      {{ item.generalName || item.prompt }}
+                    </span>
+                    <AppBadge variant="neutral" :label="item.topicType" />
+                  </div>
+                  <div v-if="item.title || (item.generalName && item.prompt)" class="mt-0.5 truncate max-w-xs text-[length:var(--text-xs)] text-ink-3">
+                    {{ [item.title, item.generalName ? item.prompt : ''].filter(Boolean).join(' · ') }}
+                  </div>
+                </td>
+                <td class="py-2 pr-3 whitespace-nowrap">
+                  <div class="font-medium text-ink-1">
+                    <button
+                      v-if="item.uid"
+                      type="button"
+                      class="cursor-pointer font-medium text-ink-1 hover:text-accent hover:underline"
+                      @click.stop="profileModal.open(item.uid)"
+                    >
+                      {{ item.nickname }}
+                    </button>
+                    <template v-else>{{ item.nickname }}</template>
+                    <span v-if="item.playerId" class="ml-1 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                      #{{ item.playerId }}
+                    </span>
+                  </div>
+                </td>
+                <td class="py-2 text-right whitespace-nowrap">
+                  <span class="font-bold font-[family-name:var(--font-mono)] text-accent">
+                    {{ scoreText(item.totalScore) }} 分
+                  </span>
+                  <div class="text-[11px] text-ink-3">{{ item.judgeCount }} 位评委</div>
+                  <button v-if="item.design" type="button" class="mt-1 cursor-pointer text-sm text-accent hover:underline"
+                    @click="openDesign(item)">查看设计与评语</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <!-- 2. 小队物资榜（小队局内收获 Top 20） -->
-      <div v-else-if="activeLiveTab === 'teamSupplies'" class="overflow-x-auto" data-testid="live-panel-teamSupplies">
-        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
-          <thead>
-            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
-              <th class="py-2 pr-3 font-medium">排名</th>
-              <th class="py-2 pr-3 font-medium">小队与成员</th>
-              <th class="py-2 pr-3 font-medium">队伍状态</th>
-              <th class="py-2 font-medium text-right">小队局内收获</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="!filteredTeamSupplies.length">
-              <td colspan="4" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
-                暂无小队物资数据。
-              </td>
-            </tr>
-            <tr
-              v-for="item in filteredTeamSupplies"
-              :key="`${item.match}:${item.teamId}`"
-              class="border-b border-line/60 last:border-b-0"
-            >
-              <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+      <div v-else-if="activeLiveTab === 'teamSupplies'" data-testid="live-panel-teamSupplies">
+        <div class="sm:hidden divide-y divide-line/60">
+          <div
+            v-if="!filteredTeamSupplies.length"
+            class="py-6 text-center text-[length:var(--text-xs)] text-ink-3"
+          >
+            暂无小队物资数据。
+          </div>
+          <article
+            v-for="item in filteredTeamSupplies"
+            :key="`m-${item.match}:${item.teamId}`"
+            class="space-y-1.5 py-3 first:pt-1 last:pb-1"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex min-w-0 items-start gap-2">
                 <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
-              </td>
-              <td class="py-2 pr-3">
-                <div class="font-semibold text-ink-1">{{ item.team }}</div>
-                <div v-if="item.members" class="text-[length:var(--text-xs)] text-ink-3">{{ item.members }}</div>
-              </td>
-              <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
-                <span>{{ item.memberCount }} 人</span>
-                <span class="text-ink-3">
-                  （行动 {{ item.activeCount }} / 撤离 {{ item.withdrawnCount }} / 淘汰 {{ item.eliminatedCount }}）
-                </span>
-              </td>
-              <td class="py-2 text-right whitespace-nowrap font-bold font-[family-name:var(--font-mono)] text-accent">
+                <div class="min-w-0 font-semibold text-[length:var(--text-sm)] text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">
+                  {{ item.team }}
+                </div>
+              </div>
+              <span class="shrink-0 font-bold font-[family-name:var(--font-mono)] text-[length:var(--text-sm)] text-accent">
                 {{ money(item.harvest) }}w
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </span>
+            </div>
+            <div v-if="item.members" class="text-[length:var(--text-xs)] text-ink-3 [overflow-wrap:anywhere]">
+              {{ item.members }}
+            </div>
+            <div class="text-[length:var(--text-xs)] text-ink-2">
+              {{ item.memberCount }} 人（行动 {{ item.activeCount }} / 撤离 {{ item.withdrawnCount }} / 淘汰 {{ item.eliminatedCount }}）
+            </div>
+          </article>
+        </div>
+
+        <div class="hidden sm:block overflow-x-auto">
+          <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+            <thead>
+              <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+                <th class="py-2 pr-3 font-medium">排名</th>
+                <th class="py-2 pr-3 font-medium">小队与成员</th>
+                <th class="py-2 pr-3 font-medium">队伍状态</th>
+                <th class="py-2 font-medium text-right">小队局内收获</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!filteredTeamSupplies.length">
+                <td colspan="4" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+                  暂无小队物资数据。
+                </td>
+              </tr>
+              <tr
+                v-for="item in filteredTeamSupplies"
+                :key="`${item.match}:${item.teamId}`"
+                class="border-b border-line/60 last:border-b-0"
+              >
+                <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+                  <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
+                </td>
+                <td class="py-2 pr-3 max-w-sm">
+                  <div class="font-semibold text-ink-1 line-clamp-2 [overflow-wrap:anywhere]" :title="item.team">{{ item.team }}</div>
+                  <div v-if="item.members" class="text-[length:var(--text-xs)] text-ink-3">{{ item.members }}</div>
+                </td>
+                <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
+                  <span>{{ item.memberCount }} 人</span>
+                  <span class="text-ink-3">
+                    （行动 {{ item.activeCount }} / 撤离 {{ item.withdrawnCount }} / 淘汰 {{ item.eliminatedCount }}）
+                  </span>
+                </td>
+                <td class="py-2 text-right whitespace-nowrap font-bold font-[family-name:var(--font-mono)] text-accent">
+                  {{ money(item.harvest) }}w
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <!-- 3. 富豪榜（个人局内收获 Top 20） -->
-      <div v-else class="overflow-x-auto" data-testid="live-panel-wealth">
-        <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
-          <thead>
-            <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
-              <th class="py-2 pr-3 font-medium">排名</th>
-              <th class="py-2 pr-3 font-medium">选手</th>
-              <th class="py-2 pr-3 font-medium">小队</th>
-              <th class="py-2 pr-3 font-medium">状态</th>
-              <th class="py-2 font-medium text-right">局内收获</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="!filteredWealth.length">
-              <td colspan="5" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
-                暂无个人局内收获数据。
-              </td>
-            </tr>
-            <tr
-              v-for="(item, idx) in filteredWealth"
-              :key="`${item.match}:${item.nickname}:${idx}`"
-              class="border-b border-line/60 last:border-b-0"
-            >
-              <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
-                <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
-              </td>
-              <td class="py-2 pr-3">
+      <div v-else data-testid="live-panel-wealth">
+        <div class="sm:hidden divide-y divide-line/60">
+          <div
+            v-if="!filteredWealth.length"
+            class="py-6 text-center text-[length:var(--text-xs)] text-ink-3"
+          >
+            暂无个人局内收获数据。
+          </div>
+          <article
+            v-for="(item, idx) in filteredWealth"
+            :key="`m-${item.match}:${item.nickname}:${idx}`"
+            class="flex items-center justify-between gap-2 py-3 first:pt-1 last:pb-1"
+          >
+            <div class="flex min-w-0 items-center gap-2">
+              <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
+              <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <button
                     v-if="item.uid"
                     type="button"
-                    class="cursor-pointer font-semibold text-ink-1 hover:text-accent hover:underline"
+                    class="cursor-pointer font-semibold text-[length:var(--text-sm)] text-ink-1 hover:text-accent hover:underline"
                     @click.stop="profileModal.open(item.uid)"
                   >
                     {{ item.nickname }}
                   </button>
-                  <span v-else class="font-semibold text-ink-1">{{ item.nickname }}</span>
+                  <span v-else class="font-semibold text-[length:var(--text-sm)] text-ink-1">{{ item.nickname }}</span>
                   <span v-if="item.playerId" class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
                     #{{ item.playerId }}
                   </span>
-                  <AppBadge v-if="item.operator" variant="neutral" :label="item.operator" />
                 </div>
-              </td>
-              <td class="py-2 pr-3 text-[length:var(--text-xs)] text-ink-2">{{ item.team || '—' }}</td>
-              <td class="py-2 pr-3">
-                <AppBadge :variant="wealthStatusVariant(item.status)" :label="wealthStatusLabel(item.status)" />
-              </td>
-              <td class="py-2 text-right whitespace-nowrap font-bold font-[family-name:var(--font-mono)] text-accent">
-                {{ money(item.harvest) }}w
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                  <AppBadge v-if="item.operator" variant="neutral" :label="item.operator" />
+                  <AppBadge :variant="wealthStatusVariant(item.status)" :label="wealthStatusLabel(item.status)" />
+                </div>
+              </div>
+            </div>
+            <span class="shrink-0 font-bold font-[family-name:var(--font-mono)] text-[length:var(--text-sm)] text-accent">
+              {{ money(item.harvest) }}w
+            </span>
+          </article>
+        </div>
+
+        <div class="hidden sm:block overflow-x-auto">
+          <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
+            <thead>
+              <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+                <th class="py-2 pr-3 font-medium">排名</th>
+                <th class="py-2 pr-3 font-medium">选手</th>
+                <th class="py-2 pr-3 font-medium">状态</th>
+                <th class="py-2 font-medium text-right">局内收获</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!filteredWealth.length">
+                <td colspan="4" class="py-6 text-center text-[length:var(--text-xs)] text-ink-3">
+                  暂无个人局内收获数据。
+                </td>
+              </tr>
+              <tr
+                v-for="(item, idx) in filteredWealth"
+                :key="`${item.match}:${item.nickname}:${idx}`"
+                class="border-b border-line/60 last:border-b-0"
+              >
+                <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+                  <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
+                </td>
+                <td class="py-2 pr-3">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button
+                      v-if="item.uid"
+                      type="button"
+                      class="cursor-pointer font-semibold text-ink-1 hover:text-accent hover:underline"
+                      @click.stop="profileModal.open(item.uid)"
+                    >
+                      {{ item.nickname }}
+                    </button>
+                    <span v-else class="font-semibold text-ink-1">{{ item.nickname }}</span>
+                    <span v-if="item.playerId" class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                      #{{ item.playerId }}
+                    </span>
+                    <AppBadge v-if="item.operator" variant="neutral" :label="item.operator" />
+                  </div>
+                </td>
+                <td class="py-2 pr-3">
+                  <AppBadge :variant="wealthStatusVariant(item.status)" :label="wealthStatusLabel(item.status)" />
+                </td>
+                <td class="py-2 text-right whitespace-nowrap font-bold font-[family-name:var(--font-mono)] text-accent">
+                  {{ money(item.harvest) }}w
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -513,34 +654,32 @@ onUnmounted(() => {
 
         <div class="overflow-x-auto">
           <table class="w-full border-collapse text-left text-[length:var(--text-sm)]">
-            <thead>
-              <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
-                <th class="py-2 pr-3 font-medium">排名</th>
-                <th class="py-2 pr-3 font-medium">编号</th>
-                <th class="py-2 pr-3 font-medium">昵称</th>
-                <th class="py-2 pr-3 font-medium">队伍</th>
-                <th class="py-2 pr-3 font-medium">带出金额</th>
-                <th class="py-2 font-medium">折算奖金</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="!filteredPeople.length">
-                <td colspan="6" class="py-4 text-center text-ink-3">没有匹配的选手记录。</td>
-              </tr>
-              <tr v-for="person in filteredPeople" :key="person.id" class="border-b border-line/60 last:border-b-0">
-                <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
-                  <AppBadge
-                    :variant="person.rank <= 3 ? 'accent' : 'neutral'"
-                    :label="`#${person.rank}`"
-                  />
-                </td>
-                <td class="py-2 pr-3 text-ink-3 font-[family-name:var(--font-mono)]">#{{ person.id }}</td>
-                <td class="py-2 pr-3 font-semibold text-ink-1">{{ person.nickname }}</td>
-                <td class="py-2 pr-3 text-ink-2">{{ person.team }}</td>
-                <td class="py-2 pr-3 font-[family-name:var(--font-mono)] text-ink-1">{{ money(person.carried) }}w</td>
-                <td class="py-2 font-semibold font-[family-name:var(--font-mono)] text-accent">¥{{ money(person.prize) }}</td>
-              </tr>
-            </tbody>
+              <thead>
+                <tr class="border-b border-line text-[length:var(--text-xs)] text-ink-3">
+                  <th class="py-2 pr-3 font-medium">排名</th>
+                  <th class="py-2 pr-3 font-medium">编号</th>
+                  <th class="py-2 pr-3 font-medium">昵称</th>
+                  <th class="py-2 pr-3 font-medium">带出金额</th>
+                  <th class="py-2 font-medium text-right">折算奖金</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="!filteredPeople.length">
+                  <td colspan="5" class="py-4 text-center text-ink-3">没有匹配的选手记录。</td>
+                </tr>
+                <tr v-for="person in filteredPeople" :key="person.id" class="border-b border-line/60 last:border-b-0">
+                  <td class="py-2 pr-3 font-[family-name:var(--font-mono)]">
+                    <AppBadge
+                      :variant="person.rank <= 3 ? 'accent' : 'neutral'"
+                      :label="`#${person.rank}`"
+                    />
+                  </td>
+                  <td class="py-2 pr-3 text-ink-3 font-[family-name:var(--font-mono)] whitespace-nowrap">#{{ person.id }}</td>
+                  <td class="py-2 pr-3 font-semibold text-ink-1 whitespace-nowrap">{{ person.nickname }}</td>
+                  <td class="py-2 pr-3 font-[family-name:var(--font-mono)] text-ink-1 whitespace-nowrap">{{ money(person.carried) }}w</td>
+                  <td class="py-2 text-right font-semibold font-[family-name:var(--font-mono)] text-accent whitespace-nowrap">¥{{ money(person.prize) }}</td>
+                </tr>
+              </tbody>
           </table>
         </div>
       </section>

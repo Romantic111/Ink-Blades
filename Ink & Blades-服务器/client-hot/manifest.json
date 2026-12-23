@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.87",
+  "uiVersion": "1.0.88",
   "nativeVersion": "1.0.7",
-  "sourceHash": "99e94396eb6f1b92",
+  "sourceHash": "7ce8a26e43896004",
   "minNativeVersion": "1.0.0",
-  "hash": "e90f12a894bfa0ee",
-  "notes": "统一全端各子页面交互与返回栈：移动端设计工坊改为统一子页顶栏，赛事/专栏/话题/联系人/聊天详情与安卓返回键全部逐级返回并统一滑块分段切换",
-  "publishedAt": 1798036319421
+  "hash": "adb5cbfd915391d6",
+  "notes": "内置百闻牌·潮生花札模板并优化赛事榜单移动端显示",
+  "publishedAt": 1798037273533
 }

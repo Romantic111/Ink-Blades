@@ -18,6 +18,32 @@ pub async fn install_native_update(app: tauri::AppHandle, version: String) -> Re
     result
 }
 
+// 官方安装包和清单都优先直连，仅连接建立失败时再使用默认代理。
+async fn official_get(url: String) -> Result<reqwest::Response, String> {
+    let builder = || {
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(300))
+    };
+    let direct = builder().no_proxy().build().map_err(|e| e.to_string())?;
+    let result = direct.get(&url).send().await;
+    let result = match result {
+        Err(e) if e.is_connect() || e.is_timeout() => {
+            builder()
+                .build()
+                .map_err(|e| e.to_string())?
+                .get(url)
+                .send()
+                .await
+        }
+        other => other,
+    };
+    result
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())
+}
+
 async fn download(app: tauri::AppHandle, version: String) -> Result<(), String> {
     let semver = |s: &str| -> Option<[u32; 3]> {
         s.split('.')
@@ -44,17 +70,8 @@ async fn download(app: tauri::AppHandle, version: String) -> Result<(), String> 
     let (key, suffix) = ("androidApk", "android.apk");
     // 原生安装包只信任固定的官方 HTTPS 源，不接受网页传入的链接或哈希。
     let origin = "https://sjd-action.top";
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(300))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let meta = client
-        .get(format!("{origin}/api/client/update"))
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| e.to_string())?
+    let meta = official_get(format!("{origin}/api/client/update"))
+        .await?
         .bytes()
         .await
         .map_err(|e| e.to_string())?;
@@ -75,12 +92,7 @@ async fn download(app: tauri::AppHandle, version: String) -> Result<(), String> 
         .join("updates");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
-    let mut response = client
-        .get(format!("{origin}{path}"))
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| e.to_string())?;
+    let mut response = official_get(format!("{origin}{path}")).await?;
     let mut sum = Sha256::new();
     let mut n = 0;
     while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {

@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.90",
+  "uiVersion": "1.0.91",
   "nativeVersion": "1.0.7",
-  "sourceHash": "2f487b11137b6bc9",
+  "sourceHash": "bd92234713a0b467",
   "minNativeVersion": "1.0.0",
-  "hash": "656cbad24266d964",
-  "notes": "比赛工作台新增跨局大比，每三天一道金题或红题，自愿投稿。",
-  "publishedAt": 1798117873675
+  "hash": "7004e5df9f5296e8",
+  "notes": "Windows 官网请求优先直连，读取失败自动切换系统网络，兼容代理关闭场景。",
+  "publishedAt": 1798118501769
 }

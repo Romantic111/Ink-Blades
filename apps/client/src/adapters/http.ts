@@ -1,3 +1,4 @@
+import { officialTransport } from './officialTransport';
 import { z, type ZodType } from 'zod';
 import { isDesktop, isTauri } from './runtime';
 
@@ -33,7 +34,10 @@ let tauriFetchPromise: Promise<FetchLike> | null = null;
 export async function getPlatformFetch(): Promise<FetchLike> {
   if (isTauri()) {
     if (!tauriFetchPromise) {
-      tauriFetchPromise = import('@tauri-apps/plugin-http').then(mod => mod.fetch as unknown as FetchLike);
+      tauriFetchPromise = import('@tauri-apps/plugin-http').then(mod => {
+        const native = mod.fetch as unknown as FetchLike;
+        return isDesktop() ? officialTransport(native, window.fetch.bind(window), DEFAULT_SERVER_URL) : native;
+      });
     }
     try {
       return await tauriFetchPromise;

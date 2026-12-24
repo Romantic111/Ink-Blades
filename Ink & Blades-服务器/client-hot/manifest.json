@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.91",
+  "uiVersion": "1.0.92",
   "nativeVersion": "1.0.7",
-  "sourceHash": "bd92234713a0b467",
+  "sourceHash": "5efb0d3a8a65f7e9",
   "minNativeVersion": "1.0.0",
-  "hash": "7004e5df9f5296e8",
-  "notes": "Windows 官网请求优先直连，读取失败自动切换系统网络，兼容代理关闭场景。",
-  "publishedAt": 1798118501769
+  "hash": "95908c3cf09ae6d2",
+  "notes": "修复切换页面清空赛事工作台草稿问题",
+  "publishedAt": 1798119143949
 }

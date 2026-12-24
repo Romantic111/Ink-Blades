@@ -5,8 +5,16 @@ import { platformApi } from '@/api/client';
 import type { JudgeEntry } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import { useAuthStore } from '@/stores/auth';
+import { clearWorkbenchDraft, loadWorkbenchDraft, saveWorkbenchDraft } from '@/utils/workbenchDrafts';
 
 type ReviewFilter = 'all' | 'pending' | 'done';
+type JudgeScoreDraft = { base: string; spirit: string; comment: string };
+
+const authStore = useAuthStore();
+const judgeDraftUid = () => authStore.user?.uid ?? null;
+const JUDGE_ACTIVE_KEY = 'ib-judge-active-code';
+let syncingForm = false;
 
 const loading = ref(false);
 const saving = ref(false);
@@ -53,15 +61,47 @@ const canGradeActive = computed(() => {
 
 function applyEntryToScoreForm(entry: JudgeEntry | null): void {
   if (!entry) return;
-  scoreForm.base = entry.base !== null && entry.base !== undefined ? String(entry.base) : '';
-  scoreForm.spirit = entry.spirit !== null && entry.spirit !== undefined ? String(entry.spirit) : '0';
-  scoreForm.comment = entry.comment ?? '';
+  syncingForm = true;
+  const saved = loadWorkbenchDraft<JudgeScoreDraft>('judge', judgeDraftUid(), entry.code);
+  scoreForm.base = saved?.base ?? (entry.base !== null && entry.base !== undefined ? String(entry.base) : '');
+  scoreForm.spirit = saved?.spirit ?? (entry.spirit !== null && entry.spirit !== undefined ? String(entry.spirit) : '0');
+  scoreForm.comment = saved?.comment ?? (entry.comment ?? '');
+  syncingForm = false;
 }
+
+watch(
+  () => [scoreForm.base, scoreForm.spirit, scoreForm.comment] as const,
+  ([base, spirit, comment]) => {
+    if (syncingForm || !activeEntry.value || !canGradeActive.value) return;
+    const entry = activeEntry.value;
+    const next: JudgeScoreDraft = {
+      base: String(base ?? ''),
+      spirit: String(spirit ?? ''),
+      comment: String(comment ?? ''),
+    };
+    const origBase = entry.base !== null && entry.base !== undefined ? String(entry.base) : '';
+    const origSpirit = entry.spirit !== null && entry.spirit !== undefined ? String(entry.spirit) : '0';
+    const origComment = entry.comment ?? '';
+    if (next.base === origBase && next.spirit === origSpirit && next.comment === origComment) {
+      clearWorkbenchDraft('judge', judgeDraftUid(), entry.code);
+    } else {
+      saveWorkbenchDraft('judge', judgeDraftUid(), entry.code, next);
+    }
+  },
+  { flush: 'sync' }
+);
 
 function syncSelection(): void {
   const pool = filteredEntries.value.length ? filteredEntries.value : entries.value;
   if (!pool.some((e) => e.code === activeCode.value)) {
-    activeCode.value = (pool.find(isPending) ?? pool[0])?.code ?? null;
+    let remembered: string | null = null;
+    try {
+      remembered = sessionStorage.getItem(JUDGE_ACTIVE_KEY);
+    } catch {
+      remembered = null;
+    }
+    const matched = remembered ? pool.find((e) => e.code === remembered) : null;
+    activeCode.value = (matched ?? pool.find(isPending) ?? pool[0])?.code ?? null;
   }
 }
 
@@ -69,6 +109,13 @@ function syncSelection(): void {
 watch(
   () => activeEntry.value?.code ?? null,
   (nextCode, prevCode) => {
+    if (nextCode) {
+      try {
+        sessionStorage.setItem(JUDGE_ACTIVE_KEY, nextCode);
+      } catch {
+        // 忽略存储不可用
+      }
+    }
     if (nextCode && nextCode !== prevCode) {
       applyEntryToScoreForm(activeEntry.value);
     }
@@ -151,6 +198,7 @@ async function saveScore(advance: boolean): Promise<void> {
       spirit: spiritNum,
       comment,
     });
+    clearWorkbenchDraft('judge', judgeDraftUid(), code);
     entries.value = entries.value.map((entry) => entry.code === code
       ? { ...entry, decision: 'qualified', base: baseNum, spirit: spiritNum, comment }
       : entry);

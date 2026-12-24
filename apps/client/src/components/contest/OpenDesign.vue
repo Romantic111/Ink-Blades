@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { z } from 'zod';
 import { apiRequest } from '@/adapters/http';
 import AppButton from '@/components/ui/AppButton.vue';
+import { useAuthStore } from '@/stores/auth';
+import { clearWorkbenchDraft, loadWorkbenchDraft, saveWorkbenchDraft } from '@/utils/workbenchDrafts';
 
 defineProps<{ admin: boolean }>();
+const authStore = useAuthStore();
+const draftUid = () => authStore.user?.uid ?? null;
+const draftKey = (round: number) => `round:${round}`;
 const topic = z.object({ rarity: z.string(), prompt: z.string() });
 const work = z.object({ prompt: z.string(), body: z.string() });
 const schema = z.object({
@@ -16,6 +21,7 @@ const archive = z.object({ entries: z.array(work.extend({ nickname: z.string(), 
 const state = ref<z.infer<typeof schema>>();
 const entries = ref<z.infer<typeof archive>['entries']>();
 const draft = ref('');
+const hasLocalDraft = ref(false);
 const choice = ref('');
 const busy = ref(false);
 const message = ref('');
@@ -23,6 +29,19 @@ const selected = ref(1);
 const page = ref(0);
 const time = (ms: number) => new Date(ms).toLocaleString('zh-CN', {
   timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+});
+
+watch(draft, (value) => {
+  const s = state.value;
+  if (!s || !s.began || !s.question) return;
+  const savedBody = s.mine?.body ?? '';
+  if (value === savedBody) {
+    clearWorkbenchDraft('open-design', draftUid(), draftKey(s.round));
+    hasLocalDraft.value = false;
+  } else {
+    saveWorkbenchDraft('open-design', draftUid(), draftKey(s.round), value);
+    hasLocalDraft.value = true;
+  }
 });
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,14 +75,28 @@ async function run(action: 'load' | 'set' | 'submit' | 'list', index = 0) {
         ...(action === 'set' ? { prompt: choice.value } : { body: draft.value }),
       },
     });
-    if (action === 'submit' || !old || draft.value === (old.mine?.body ?? '')) {
+    const savedDraft = loadWorkbenchDraft<string>('open-design', draftUid(), draftKey(next.round));
+    if (action === 'submit') {
+      clearWorkbenchDraft('open-design', draftUid(), draftKey(next.round));
+      hasLocalDraft.value = false;
       draft.value = next.mine?.body ?? '';
+    } else if (!old) {
+      if (savedDraft !== undefined && savedDraft !== (next.mine?.body ?? '')) {
+        draft.value = savedDraft;
+        hasLocalDraft.value = true;
+      } else {
+        draft.value = next.mine?.body ?? '';
+        hasLocalDraft.value = false;
+      }
+    } else if (draft.value === (old.mine?.body ?? '')) {
+      draft.value = savedDraft !== undefined ? savedDraft : (next.mine?.body ?? '');
+      hasLocalDraft.value = savedDraft !== undefined && savedDraft !== (next.mine?.body ?? '');
     } else if (old.round !== next.round || old.question?.revision !== next.question?.revision) {
       message.value = '题目已更新，已保留输入内容，请核对后再提交。';
     }
     if (!active) return;
     clearTimeout(timer);
-    timer = setTimeout(refreshAtBoundary, (next.began ? next.closes : next.opens) - next.now + 300);
+    timer = setTimeout(refreshAtBoundary, Math.max(1000, (next.began ? next.closes : next.opens) - next.now + 300));
     state.value = next;
     choice.value = next.question?.prompt ?? '';
     selected.value = next.round;
@@ -91,8 +124,8 @@ onMounted(() => run('load'));
       <p>北京时间 {{ time(state.opens) }} 至 {{ time(state.closes) }} · {{ state.began ? '投稿中' : '尚未开始' }}</p>
       <p v-if="state.question" class="whitespace-pre-wrap font-semibold">{{ state.question.rarity }}题 · {{ state.question.prompt }}</p>
       <p v-else>{{ state.began ? '暂无可用题目，请主办补充题库。' : '开赛后公布题目。' }}</p>
-      <details v-if="state.began && state.question">
-        <summary class="cursor-pointer py-2 font-semibold text-accent">{{ state.mine ? '查看或修改我的投稿' : '我要投稿' }}</summary>
+      <details v-if="state.began && state.question" :open="hasLocalDraft">
+        <summary class="cursor-pointer py-2 font-semibold text-accent">{{ state.mine ? '查看或修改我的投稿' : hasLocalDraft ? '继续编辑已暂存草稿' : '我要投稿' }}</summary>
         <p v-if="state.mine && state.mine.prompt !== state.question.prompt">你的稿件仍对应原题「{{ state.mine.prompt }}」。重新提交将覆盖原稿并改投当前题目。</p>
         <textarea v-model="draft" :disabled="busy" rows="7" maxlength="12000" aria-label="跨局大比作品" placeholder="填写作品名称、技能和设计说明" class="my-2 w-full rounded-md border border-line bg-surface p-3 text-base" />
         <div class="flex items-center justify-between">

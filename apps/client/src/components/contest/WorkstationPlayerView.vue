@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth';
-const entryKey = 'workshop-entry-' + useAuthStore().user?.uid;
+import { clearWorkbenchDraft, loadWorkbenchDraft, saveWorkbenchDraft } from '@/utils/workbenchDrafts';
+
+const authStore = useAuthStore();
+const playerDraftUid = () => authStore.user?.uid ?? null;
+const entryKey = 'workshop-entry-' + authStore.user?.uid;
 const workshopEntry = ref(localStorage.getItem(entryKey));
 function refreshWorkshopEntry(){ workshopEntry.value=localStorage.getItem(entryKey) }
 onMounted(()=>window.addEventListener('workshop-entry',refreshWorkshopEntry))
@@ -9,6 +13,7 @@ function fillWorkshopEntry() {
   if (!workshopEntry.value || !canEditCurrent.value) return;
   const { generalName, hp, title, skill } = JSON.parse(workshopEntry.value);
   Object.assign(workForm, { generalName, hp, title, skill });
+  handleDraftInput();
 }
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { AlertTriangle, Clock, RefreshCw } from 'lucide-vue-next';
@@ -51,12 +56,18 @@ const statusMessage = ref('');
 const errorText = ref('');
 const loadingSubmission = ref(false);
 
+type PlayerWorkDraft = {
+  generalName: string;
+  hp: string;
+  title: string;
+  skill: string;
+  faq: string;
+  designIdea: string;
+};
+
 const selectedTaskKind = ref<string>('normal');
-const drafts = new Map<
-  string,
-  { generalName: string; hp: string; title: string; skill: string; faq: string; designIdea: string }
->();
-const workForm = reactive({
+const hasLocalDraft = ref(false);
+const workForm = reactive<PlayerWorkDraft>({
   generalName: '',
   hp: '',
   title: '',
@@ -264,7 +275,9 @@ async function syncSubmissionForm(force = false): Promise<void> {
   if (loadId !== submissionLoadId || state.value?.round !== s.round || currentQuestion.value?.kind !== q.kind || currentQuestion.value?.prompt !== q.prompt) return;
   const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
   const editable = canEditCurrent.value;
-  const draft = editable ? drafts.get(`${s.round}:${q.kind}:${q.prompt}`) : undefined;
+  const draftKey = `${s.round}:${q.kind}:${q.prompt}`;
+  const draft = editable ? loadWorkbenchDraft<PlayerWorkDraft>('player', playerDraftUid(), draftKey) : undefined;
+  hasLocalDraft.value = Boolean(draft);
   workForm.generalName = draft?.generalName ?? existing?.generalName ?? '';
   workForm.hp = draft?.hp ?? existing?.hp ?? '';
   workForm.title = draft?.title ?? existing?.title ?? '';
@@ -277,14 +290,30 @@ function handleDraftInput(): void {
   const s = state.value;
   const q = currentQuestion.value;
   if (!s || !q || !canEditCurrent.value) return;
-  drafts.set(`${s.round}:${q.kind}:${q.prompt}`, {
+  const draftKey = `${s.round}:${q.kind}:${q.prompt}`;
+  const existing = assignments.value.find((a) => a.round === s.round && a.kind === q.kind);
+  const next: PlayerWorkDraft = {
     generalName: workForm.generalName,
     hp: workForm.hp,
     title: workForm.title,
     skill: workForm.skill,
     faq: workForm.faq,
     designIdea: workForm.designIdea,
-  });
+  };
+  const sameAsServer =
+    next.generalName === (existing?.generalName ?? '') &&
+    next.hp === (existing?.hp ?? '') &&
+    next.title === (existing?.title ?? '') &&
+    next.skill === (existing?.skill ?? '') &&
+    next.faq === (existing?.faq ?? '') &&
+    next.designIdea === (existing?.designIdea ?? '');
+  if (sameAsServer) {
+    clearWorkbenchDraft('player', playerDraftUid(), draftKey);
+    hasLocalDraft.value = false;
+  } else {
+    saveWorkbenchDraft('player', playerDraftUid(), draftKey, next);
+    hasLocalDraft.value = true;
+  }
 }
 
 async function loadGame(reloadForm = false): Promise<void> {
@@ -380,7 +409,8 @@ async function executeSubmitDesign(): Promise<void> {
         : {}),
     });
     confirmSubmitOpen.value = false;
-    drafts.delete(`${s.round}:${q.kind}:${q.prompt}`);
+    clearWorkbenchDraft('player', playerDraftUid(), `${s.round}:${q.kind}:${q.prompt}`);
+    hasLocalDraft.value = false;
     await loadGame(true);
     statusMessage.value = '作品已确认提交并上传至评委后台。';
   } catch (err) {
@@ -1008,7 +1038,9 @@ onUnmounted(() => {
                     ? `还剩 ${extraEdits} 次额外修改机会，重新确认后将覆盖原稿并清理旧评分。`
                     : '已提交，不可修改，可直接等待评委打分。'
                   : canSubmit
-                    ? '未提交前可随时编辑草稿；确认提交后无法修改并直接进入评委后台。'
+                    ? hasLocalDraft
+                      ? '草稿已自动保存在本机，切换界面或刷新不会丢失；确认提交后无法修改。'
+                      : '未提交前可随时编辑草稿（切换界面自动保留）；确认提交后无法修改并直接进入评委后台。'
                     : '当前轮已锁稿，仅供查看。'
               }}
             </span>

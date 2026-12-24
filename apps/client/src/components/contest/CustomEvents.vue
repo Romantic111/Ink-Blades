@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import {computed,onMounted,ref,reactive} from 'vue';
+import {computed,onMounted,ref,reactive,watch} from 'vue';
 import JudgePicker from './JudgePicker.vue';
 import ArchiveImport from './ArchiveImport.vue';
 import SgsLintPanel from '@/components/diy/SgsLintPanel.vue';
 import { applySafeSgsFixes } from '@/utils/sgsLinter';
+import { useAuthStore } from '@/stores/auth';
+import { clearWorkbenchDraft, loadWorkbenchDraft, saveWorkbenchDraft } from '@/utils/workbenchDrafts';
+const authStore=useAuthStore();
+const customDraftUid=()=>authStore.user?.uid??null;
+type CustomDraft={design:{name:string;hp:string;title:string;skills:string[];idea:string;faq:string};body:string};
+let syncingDraft=false;
 const props=defineProps<{expanded?:boolean}>();
 const importer=ref<InstanceType<typeof ArchiveImport>>();
 const editing=ref(false);
@@ -44,8 +50,17 @@ async function run(op='events',args:Record<string,unknown>={}){
       if(draft&&entry.id!==args.entry){entry.marks=draft.marks;entry.points=draft.points;entry.comment=draft.comment}
     }
   }
+  if(op==='enter'&&result.event?.id){
+    clearWorkbenchDraft('custom-event',customDraftUid(),`event:${result.event.id}`);
+  }
   if(data.value?.event?.id!==result.event?.id||op==='enter'){
-    design.value=result.design||blank();body.value=result.mine||'';
+    syncingDraft=true;
+    const saved=op!=='enter'&&result.event?.id
+      ? loadWorkbenchDraft<CustomDraft>('custom-event',customDraftUid(),`event:${result.event.id}`)
+      : undefined;
+    design.value=saved?.design?{...blank(),...saved.design,skills:saved.design.skills?.length?[...saved.design.skills]:['']}:(result.design||blank());
+    body.value=saved?.body??(result.mine||'');
+    syncingDraft=false;
   }
   panel.value=(result.panel||[]).map(p=>p.uid);
   data.value=result;publish.value=false;
@@ -70,6 +85,15 @@ function create(){
   void run('create',{...form,event:null,deadline});
 }
 onMounted(()=>{if(props.expanded&&!data.value)void run()});
+watch([design,body],()=>{
+  const ev=data.value?.event;
+  if(syncingDraft||!ev?.id||!data.value?.open||data.value?.canEnter===false)return;
+  const serverDesign=data.value?.design||blank();
+  const serverBody=data.value?.mine||'';
+  const same=body.value===serverBody&&JSON.stringify(design.value)===JSON.stringify(serverDesign);
+  if(same)clearWorkbenchDraft('custom-event',customDraftUid(),`event:${ev.id}`);
+  else saveWorkbenchDraft<CustomDraft>('custom-event',customDraftUid(),`event:${ev.id}`,{design:{...design.value,skills:[...design.value.skills]},body:body.value});
+},{deep:true,flush:'sync'});
 </script>
 <template>
 <component :is="expanded ? 'section' : 'details'" class="tools" @toggle="!expanded && ($event.target as HTMLDetailsElement).open && !data && run()">

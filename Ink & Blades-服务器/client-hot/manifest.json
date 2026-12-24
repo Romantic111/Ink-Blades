@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.89",
+  "uiVersion": "1.0.90",
   "nativeVersion": "1.0.7",
-  "sourceHash": "c900d297e8c15f13",
+  "sourceHash": "2f487b11137b6bc9",
   "minNativeVersion": "1.0.0",
-  "hash": "60f81ef7ea8e46dd",
-  "notes": "统一手机端返回操作，修复消息通知、私聊、搜索和侧栏跳转，返回时恢复列表位置和筛选。",
-  "publishedAt": 1798116010454
+  "hash": "656cbad24266d964",
+  "notes": "比赛工作台新增跨局大比，每三天一道金题或红题，自愿投稿。",
+  "publishedAt": 1798117873675
 }

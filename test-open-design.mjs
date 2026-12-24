@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import site from './Ink & Blades-服务器/site.mjs';
+import { openDesign, designEntries } from './Ink & Blades-服务器/open-design.mjs';
+
+const db = new DatabaseSync(':memory:');
+db.exec(`CREATE TABLE platform_user(id TEXT PRIMARY KEY,qq TEXT,nickname TEXT,uid INTEGER,xp INTEGER,avatar TEXT,legacy_token TEXT,organizer INTEGER);
+CREATE TABLE account(token TEXT,name TEXT,role TEXT);
+CREATE TABLE platform_session(digest TEXT,user_id TEXT,expires INTEGER);
+CREATE TABLE platform_moderator(user_id TEXT);
+CREATE TABLE question_bank(id INTEGER PRIMARY KEY,rarity TEXT,prompt TEXT UNIQUE);
+INSERT INTO question_bank VALUES(1,'紫','紫题');
+INSERT INTO platform_user(id,nickname,organizer) VALUES('a','主办',1),('b','观众',0);`);
+db.exec(readFileSync(new URL('./Ink & Blades-服务器/0052_open_design.sql',import.meta.url),'utf8'));
+const session = { prepare(query) {
+  const stmt = db.prepare(query);
+  return {bind: (...args) => ({
+    first: () => stmt.get(...args), run: () => stmt.run(...args), all: () => ({results:stmt.all(...args)}),
+  })};
+}};
+const admin = { id:'a', role:'admin' }, member = { id:'b', role:'member' };
+const start = Date.parse('2026-12-25T08:00:00+08:00');
+const next = start + 72 * 3600000;
+const call = (actor,input,now=start) => openDesign(session,actor,input,now);
+const set = {action:'set', round:1, revision:0, prompt:'金题'};
+assert.equal(call(member).question,null);
+db.exec("INSERT INTO question_bank VALUES(2,'金','金题'),(3,'红','红题')");
+assert.throws(()=>call(admin,{...set,prompt:'紫题'},start-1),{status:400});
+assert.throws(()=>call(member,set,start-1),{status:403});
+assert.equal(call(admin,set,start-1).question.prompt,'金题');
+assert.equal(call(member,null,start-1).question,null);
+const post = {action:'submit',round:1,revision:1,body:'作品'};
+assert.throws(()=>call(member,post,start-1),{status:409});
+assert.equal(call(member,post).mine.body,'作品');
+assert.equal(call(member,{...post,body:'修改'}).count,1);
+assert.equal(call(admin).mine,null);
+assert.throws(()=>designEntries(session,member,1,0),{status:403});
+call(admin,{...set,revision:1,prompt:'红题'});
+assert.throws(()=>call(member,post),{status:409});
+assert.equal(call(member,null,next-1).mine.prompt,'金题');
+assert.throws(()=>call(member,post,next),{status:409});
+const r = call(member,null,next);
+assert.equal(r.round,2);
+assert.equal(r.count,0);
+assert.ok(['金','红'].includes(r.question.rarity));
+assert.equal(call(member,null,next+1).question.prompt,r.question.prompt);
+assert.equal(designEntries(session,admin,1,0).entries[0].body,'修改');
+const token='b'.repeat(64);
+db.prepare('INSERT INTO platform_session VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),'b',Date.now()+60000);
+const get = route => site.fetch(new Request('https://sjd-action.top/review/api/'+route,{headers:{authorization:'Bearer '+token}}),{DB:{withSession:()=>session}});
+const res = await get('openDesign');
+const data = await res.json();
+assert.equal(res.status,200,JSON.stringify(data));
+assert.deepEqual(data.bank,[]);
+assert.equal((await get('designEntries?round=1&page=0')).status,403);
+console.log('跨局大比轮次、抽题、权限、投稿、改题及登录接口测试通过');

@@ -5,6 +5,7 @@ import { platformApi } from '@/api/client';
 import type { ReviewMe } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import OpenDesign from './OpenDesign.vue';
 import WorkstationAdminView from './WorkstationAdminView.vue';
 import WorkstationJudgeView from './WorkstationJudgeView.vue';
 import WorkstationPlayerView from './WorkstationPlayerView.vue';
@@ -70,6 +71,7 @@ onMounted(() => {
       </AppButton>
     </section>
 
+    <OpenDesign v-if="me" :admin="me.role === 'admin'" />
     <div
       v-if="errorText"
       class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-3)] text-[length:var(--text-sm)] text-accent"

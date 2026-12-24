@@ -9,7 +9,6 @@ import {
   BookOpen,
   Camera,
   Compass,
-  PenSquare,
   Search,
   Users,
 } from 'lucide-vue-next';
@@ -25,7 +24,6 @@ const emit = defineEmits<{
   openSearch: [];
   openPlaza: [channel: PlazaChannel];
   openMoments: [];
-  openComposer: [];
 }>();
 
 const primaryRows = computed<MobileListRow[]>(() => [
@@ -86,21 +84,8 @@ const collectionRows: MobileListRow[] = [
   },
 ];
 
-const composeRows: MobileListRow[] = [
-  {
-    key: 'compose',
-    label: '发布广场动态',
-    desc: '分享武将设计、配图或发起讨论',
-    icon: PenSquare,
-    tone: 'solid',
-    accentLabel: true,
-    testId: 'mobile-dynamics-compose',
-  },
-];
-
 function handleSelect(key: string): void {
   if (key === 'moments') emit('openMoments');
-  else if (key === 'compose') emit('openComposer');
   else emit('openPlaza', key as PlazaChannel);
 }
 </script>
@@ -135,10 +120,5 @@ function handleSelect(key: string): void {
       @select="handleSelect"
     />
 
-    <MobileGroupList
-      aria-label="快捷发布"
-      :items="composeRows"
-      @select="handleSelect"
-    />
   </div>
 </template>

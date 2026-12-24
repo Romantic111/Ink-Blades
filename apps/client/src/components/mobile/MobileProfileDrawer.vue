@@ -42,6 +42,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:open': [value: boolean];
+  openFriends: [];
+  openNotifications: [];
   openMe: [section: MeSection];
   openSettings: [];
   openAdmin: [];
@@ -106,6 +108,7 @@ function openDrawer(): void {
   });
 }
 
+let pendingAction: (() => void) | null = null;
 function closeDrawer(): void {
   const dialog = dialogRef.value;
   clearCloseTimer();
@@ -120,6 +123,9 @@ function closeDrawer(): void {
     closeTimer = null;
     if (dialog.open) dialog.close();
     if (props.open) emit('update:open', false);
+    const action = pendingAction;
+    pendingAction = null;
+    action?.();
   }, 240);
 }
 
@@ -175,8 +181,9 @@ function handleTouchEnd(): void {
 }
 
 function runAndClose(action: () => void): void {
+  if (pendingAction || !props.open) return;
+  pendingAction = action;
   closeDrawer();
-  window.setTimeout(action, 110);
 }
 
 watch(
@@ -184,7 +191,10 @@ watch(
   async (next) => {
     await nextTick();
     if (next) openDrawer();
-    else if (dialogRef.value?.open) closeDrawer();
+    else if (dialogRef.value?.open) {
+      pendingAction = null;
+      closeDrawer();
+    }
   },
   { immediate: true },
 );
@@ -285,7 +295,7 @@ defineExpose({ closeDrawer });
             <button
               type="button"
               class="flex cursor-pointer items-center justify-between rounded-[var(--radius-sm)] border border-hairline bg-canvas/80 px-2.5 py-1.5 text-left"
-              @click="runAndClose(() => emit('openMe', 'profile'))"
+              @click="runAndClose(() => emit('openFriends'))"
             >
               <span class="text-[11px] text-ink-3">好友</span>
               <span class="text-[length:var(--text-sm)] font-bold text-ink-1 font-[family-name:var(--font-mono)] tabular-nums">
@@ -295,7 +305,7 @@ defineExpose({ closeDrawer });
             <button
               type="button"
               class="flex cursor-pointer items-center justify-between rounded-[var(--radius-sm)] border border-hairline bg-canvas/80 px-2.5 py-1.5 text-left"
-              @click="runAndClose(() => emit('openMe', 'my-posts'))"
+              @click="runAndClose(() => emit('openNotifications'))"
             >
               <span class="text-[11px] text-ink-3">未读通知</span>
               <span

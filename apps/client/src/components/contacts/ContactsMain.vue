@@ -20,6 +20,7 @@ import { useNotificationsStore } from '@/stores/notifications';
 import { CONTACT_INDEX_LETTERS, groupFriendsAlphabetically } from '@/utils/contactSort';
 
 const emit = defineEmits<{
+  back: [];
   openDm: [uid: number];
   openGroup: [groupId: number];
   openMoments: [uid: number];
@@ -146,7 +147,7 @@ onMounted(() => {
           size="sm"
           class="-ml-1 px-2"
           aria-label="返回联系人"
-          @click="store.closeProfile()"
+          @click="emit('back')"
         >
           <ArrowLeft class="size-4" />
           <span class="md:hidden">联系人</span>

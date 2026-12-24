@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, reactive, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
@@ -120,7 +120,7 @@ watch(contestSection, (next) => {
 });
 
 void hydratePref(LAST_NAV_TAB_KEY, RESTORABLE_NAV_TABS, (saved) => {
-  if (activeTab.value !== 'admin') activeTab.value = saved;
+  if (!isMobileViewport.value && activeTab.value !== 'admin') activeTab.value = saved;
 });
 void hydratePref(CONTEST_SECTION_KEY, CONTEST_SECTIONS, (saved) => {
   contestSection.value = saved;
@@ -177,14 +177,98 @@ const mobileRootTab = ref<MobileRootTab>(
         ? 'discover'
         : 'messages',
 );
-const mobileSubPage = ref<MobileSubPage>(null);
-const mobileSubParentLabel = ref('返回');
+const mobileSubPage = ref<MobileSubPage>(
+  isMobileViewport.value && (activeTab.value === 'settings' || activeTab.value === 'me') ? activeTab.value : null,
+);
+let desktopEntry: NavTab = activeTab.value;
+const historyStack = reactive<ReturnType<typeof capturePage>[]>([]);
+const rootScroll = new Map<MobileRootTab, number>();
+let restoreTick = 0;
+let navigationId = 0;
+
+function pageScroller() {
+  const list = mobileRootTab.value === 'messages' && !mobileSubPage.value && !mobileDetailOpen.value;
+  return document.querySelector<HTMLElement>(list
+    ? '.ib-workspace-sidebar .mobile-dock-scroll'
+    : '.ib-workspace-main .mobile-dock-scroll, .ib-workspace-main [data-reka-scroll-area-viewport]');
+}
+
+function restoreScroll(top: number) {
+  const id = ++restoreTick;
+  void nextTick(() => {
+    const el = pageScroller();
+    if (!el) return;
+    if (!top) { el.scrollTop = 0; return; }
+    // 异步加载列表时等待内容撑开，用户主动滚动后立即停止。
+    let attempts = 0;
+    let previous = el.scrollTop;
+    function retry() {
+      if (!el?.isConnected || id !== restoreTick || el.scrollTop !== previous) return;
+      el.scrollTop = top;
+      previous = el.scrollTop;
+      if (previous < top - 1 && ++attempts < 30) window.setTimeout(retry, 50);
+    }
+    retry();
+  });
+}
+
+function capturePage() {
+  const root = mobileRootTab.value;
+  const page = mobileSubPage.value;
+  const chat = root === 'messages' && !page && mobileDetailOpen.value;
+  const profile = root === 'contacts' && !page && Boolean(contactsStore.selectedProfile);
+  return {
+    root, page, chat, tab: activeTab.value, key: store.activeKey,
+    title: page ? mobileSubTitle.value : chat ? '聊天' : profile ? '好友主页' : mobileRootTitle.value,
+    top: pageScroller()?.scrollTop ?? 0,
+    me: meSection.value, settings: settingsSection.value, contest: contestSection.value,
+    admin: adminSection.value, channel: plazaStore.channel, topic: plazaStore.activeTopic,
+    query: plazaStore.searchQuery, featured: plazaStore.featuredSectionId,
+    column: plazaStore.activeColumnDetail, articles: plazaStore.activeColumnArticles, filter: momentsStore.filterMode,
+    friend: momentsStore.selectedFriendUid, search: momentsStore.searchQuery,
+  };
+}
+
+function rememberPage() {
+  ++navigationId;
+  ++restoreTick;
+  if (!isMobileViewport.value) return;
+  historyStack.push(capturePage());
+  if (historyStack.length > 32) historyStack.shift();
+}
+
+function enterPage(page: NonNullable<MobileSubPage>) {
+  if (!isMobileViewport.value) return;
+  if (mobileSubPage.value !== page) rememberPage();
+  else ++navigationId;
+  mobileSubPage.value = page;
+  mobileDetailOpen.value = false;
+}
 
 let mobileMediaQuery: MediaQueryList | null = null;
 function handleMobileMediaChange(event: MediaQueryListEvent): void {
-  isMobileViewport.value = event.matches;
   if (!event.matches) {
+    if (!mobileSubPage.value && !mobileDetailOpen.value) {
+      rootScroll.set(mobileRootTab.value, pageScroller()?.scrollTop ?? 0);
+    }
     mobileProfileDrawerOpen.value = false;
+    if (mobileSubPage.value === 'studio') {
+      popMobileSubPage(true);
+      studioOpen.value = true;
+    }
+    desktopEntry = activeTab.value;
+  } else if (activeTab.value !== desktopEntry) {
+    // 桌面切换了栏目时，不再沿用旧的手机页面栈。
+    historyStack.length = 0;
+    const tab = activeTab.value;
+    mobileRootTab.value = tab === 'contacts' ? 'contacts' : tab === 'contest' ? 'discover'
+      : tab === 'moments' || tab === 'plaza' ? 'dynamics' : 'messages';
+    mobileSubPage.value = tab === 'contacts' || tab === 'messages' ? null : tab;
+    mobileDetailOpen.value = tab === 'messages' && Boolean(store.activeConversation);
+  }
+  isMobileViewport.value = event.matches;
+  if (event.matches && !mobileSubPage.value && !mobileDetailOpen.value) {
+    restoreScroll(rootScroll.get(mobileRootTab.value) ?? 0);
   }
 }
 
@@ -242,7 +326,7 @@ const mobileSubTitle = computed(() => {
 const effectiveMobileBackLabel = computed(() => {
   if (mobileSubPage.value === 'plaza' && plazaStore.activeColumnDetail) return '专栏';
   if (mobileSubPage.value === 'plaza' && plazaStore.activeTopic) return '广场';
-  return mobileSubParentLabel.value;
+  return historyStack.at(-1)?.title ?? mobileRootTitle.value;
 });
 
 const showMobileBottomNav = computed(() => {
@@ -253,6 +337,9 @@ const showMobileBottomNav = computed(() => {
 });
 
 function selectMobileRootTab(tab: MobileRootTab): void {
+  if (!mobileSubPage.value && !mobileDetailOpen.value) rootScroll.set(mobileRootTab.value, pageScroller()?.scrollTop ?? 0);
+  historyStack.length = 0;
+  ++navigationId;
   mobileRootTab.value = tab;
   mobileSubPage.value = null;
   mobileDetailOpen.value = false;
@@ -261,12 +348,14 @@ function selectMobileRootTab(tab: MobileRootTab): void {
   } else if (tab === 'contacts') {
     activeTab.value = 'contacts';
     void contactsStore.loadContacts();
+  } else {
+    activeTab.value = tab === 'dynamics' ? 'plaza' : 'contest';
   }
+  restoreScroll(rootScroll.get(tab) ?? 0);
 }
 
-async function openMobilePlaza(channel: PlazaChannel, from: '动态' | '发现' = '动态', openCompose = false): Promise<void> {
-  mobileSubParentLabel.value = from;
-  mobileSubPage.value = 'plaza';
+async function openMobilePlaza(channel: PlazaChannel, openCompose = false): Promise<void> {
+  enterPage('plaza');
   activeTab.value = 'plaza';
   mobileDetailOpen.value = false;
   await plazaStore.selectChannel(channel);
@@ -280,8 +369,7 @@ async function openMobilePlaza(channel: PlazaChannel, from: '动态' | '发现' 
 }
 
 function openMobileMoments(): void {
-  mobileSubParentLabel.value = '动态';
-  mobileSubPage.value = 'moments';
+  enterPage('moments');
   activeTab.value = 'moments';
   mobileDetailOpen.value = false;
   void momentsStore.loadSummary().then(() => {
@@ -292,49 +380,47 @@ function openMobileMoments(): void {
 }
 
 function openMobileContestHub(): void {
-  mobileSubParentLabel.value = '发现';
-  mobileSubPage.value = 'contest-hub';
+  enterPage('contest-hub');
   mobileDetailOpen.value = false;
 }
 
 function openMobileContestSection(sec: ContestSection): void {
   contestSection.value = sec;
-  mobileSubParentLabel.value = '赛事';
-  mobileSubPage.value = 'contest';
+  enterPage('contest');
   activeTab.value = 'contest';
   mobileDetailOpen.value = false;
 }
 
+function openFriendList() {
+  contactsStore.closeProfile();
+  contactsStore.activeSection = 'friends';
+  selectMobileRootTab('contacts');
+}
+
 function openMobileMe(sec: MeSection = 'profile'): void {
   meSection.value = sec;
-  mobileSubParentLabel.value = mobileRootTitle.value;
-  mobileSubPage.value = 'me';
+  enterPage('me');
   activeTab.value = 'me';
   mobileDetailOpen.value = false;
 }
 
 function openMobileSettings(sec: SettingsSection = 'general'): void {
   settingsSection.value = sec;
-  mobileSubParentLabel.value = mobileRootTitle.value;
-  mobileSubPage.value = 'settings';
+  enterPage('settings');
   activeTab.value = 'settings';
   mobileDetailOpen.value = false;
 }
 
 function openMobileAdmin(): void {
-  mobileSubParentLabel.value = mobileRootTitle.value;
-  mobileSubPage.value = 'admin';
+  enterPage('admin');
   activeTab.value = 'admin';
   mobileDetailOpen.value = false;
 }
 
-function popMobileSubPage(): void {
-  if (mobileSubPage.value === 'studio') {
-    if (mobileStudioRef.value?.closeInnerDialog?.()) return;
-    mobileSubPage.value = null;
-    return;
-  }
+function popMobileSubPage(force = false): void {
+  if (!force && mobileSubPage.value === 'studio' && mobileStudioRef.value?.closeInnerDialog?.()) return;
   if (mobileSubPage.value === 'plaza') {
+    if (plazaStore.loadingColumnDetail) plazaStore.closeColumnDetail();
     if (plazaStore.activeColumnDetail) {
       plazaStore.closeColumnDetail();
       return;
@@ -344,15 +430,35 @@ function popMobileSubPage(): void {
       return;
     }
   }
-  if (mobileSubPage.value === 'contest') {
-    mobileSubPage.value = 'contest-hub';
-    mobileSubParentLabel.value = '发现';
+  ++navigationId;
+  const prior = historyStack.pop();
+  if (!prior) {
+    selectMobileRootTab(mobileRootTab.value);
     return;
   }
-  mobileSubPage.value = null;
-  if (mobileRootTab.value === 'messages' || mobileRootTab.value === 'contacts') {
-    activeTab.value = mobileRootTab.value;
+  mobileRootTab.value = prior.root;
+  mobileSubPage.value = prior.page;
+  activeTab.value = prior.tab;
+  mobileDetailOpen.value = prior.chat;
+  if (prior.chat && prior.key && store.activeKey !== prior.key) void store.selectConversation(prior.key);
+  if (prior.page === 'me') meSection.value = prior.me;
+  if (prior.page === 'settings') settingsSection.value = prior.settings;
+  if (prior.page === 'contest') contestSection.value = prior.contest;
+  if (prior.page === 'admin') adminSection.value = prior.admin;
+  if (prior.page === 'plaza') {
+    plazaStore.channel = prior.channel;
+    plazaStore.searchQuery = prior.query;
+    plazaStore.activeTopic = prior.topic;
+    plazaStore.featuredSectionId = prior.featured;
+    plazaStore.activeColumnDetail = prior.column;
+    plazaStore.activeColumnArticles = prior.articles;
   }
+  if (prior.page === 'moments') {
+    momentsStore.searchQuery = prior.search;
+    momentsStore.filterMode = prior.filter;
+    momentsStore.selectedFriendUid = prior.friend;
+  }
+  restoreScroll(prior.top);
 }
 
 // 移动端边缘滑动呼出 QQ 主人主页抽屉（支持左缘右滑与右缘左滑两种顺手手势）
@@ -402,8 +508,7 @@ const studioOpen = ref(false);
 function openStudio() {
   if (!auth.user) return;
   if (isMobileViewport.value || window.innerWidth < 768) {
-    mobileSubParentLabel.value = '发现';
-    mobileSubPage.value = 'studio';
+    enterPage('studio');
     mobileDetailOpen.value = false;
     return;
   }
@@ -516,40 +621,34 @@ async function openConversation(key: string): Promise<void> {
   groupDrawerOpen.value = false;
   chatSearchOpen.value = false;
   replyTarget.value = null;
-  await store.selectConversation(key);
+  if (isMobileViewport.value) {
+    if (!mobileDetailOpen.value || store.activeKey !== key) rememberPage();
+    mobileRootTab.value = 'messages';
+    mobileSubPage.value = null;
+  }
+  activeTab.value = 'messages';
   mobileDetailOpen.value = true;
+  const id = ++navigationId;
+  if (!store.conversations.some(c => c.key === key)) await store.loadConversations({ silent: true });
+  if (id !== navigationId) return;
+  if (!store.conversations.some(c => c.key === key)) {
+    if (isMobileViewport.value) popMobileSubPage();
+    store.messageError = '会话不可用，请刷新后重试。';
+    return;
+  }
+  await store.selectConversation(key);
 }
 
 function switchTab(tab: NavTab): void {
+  if (isMobileViewport.value) {
+    if (tab === 'messages' || tab === 'contacts') {
+      selectMobileRootTab(tab);
+      return;
+    }
+    enterPage(tab);
+  } else ++navigationId;
   activeTab.value = tab;
   mobileDetailOpen.value = false;
-  if (isMobileViewport.value) {
-    if (tab === 'messages') {
-      mobileRootTab.value = 'messages';
-      mobileSubPage.value = null;
-    } else if (tab === 'contacts') {
-      mobileRootTab.value = 'contacts';
-      mobileSubPage.value = null;
-    } else if (tab === 'plaza') {
-      mobileSubParentLabel.value = mobileRootTitle.value;
-      mobileSubPage.value = 'plaza';
-    } else if (tab === 'moments') {
-      mobileSubParentLabel.value = mobileRootTitle.value;
-      mobileSubPage.value = 'moments';
-    } else if (tab === 'contest') {
-      mobileSubParentLabel.value = '赛事';
-      mobileSubPage.value = 'contest';
-    } else if (tab === 'me') {
-      mobileSubParentLabel.value = mobileRootTitle.value;
-      mobileSubPage.value = 'me';
-    } else if (tab === 'settings') {
-      mobileSubParentLabel.value = mobileRootTitle.value;
-      mobileSubPage.value = 'settings';
-    } else if (tab === 'admin') {
-      mobileSubParentLabel.value = mobileRootTitle.value;
-      mobileSubPage.value = 'admin';
-    }
-  }
   if (tab === 'contacts') {
     void contactsStore.loadContacts();
   } else if (tab === 'moments') {
@@ -680,43 +779,27 @@ async function openBotChat() {
 }
 
 async function openDmConversation(uid: number): Promise<void> {
-  activeTab.value = 'messages';
-  if (isMobileViewport.value) {
-    mobileRootTab.value = 'messages';
-    mobileSubPage.value = null;
-  }
-  await store.loadConversations({ silent: true });
-  await openConversation(`dm:${uid}`);
+  await openConversation('dm:' + uid);
 }
 
 async function openGroupConversation(groupId: number): Promise<void> {
-  activeTab.value = 'messages';
-  if (isMobileViewport.value) {
-    mobileRootTab.value = 'messages';
-    mobileSubPage.value = null;
-  }
-  await store.loadConversations({ silent: true });
-  await openConversation(`group:${groupId}`);
+  await openConversation('group:' + groupId);
 }
 
 async function openFriendMoments(uid: number): Promise<void> {
+  enterPage('moments');
   activeTab.value = 'moments';
-  mobileDetailOpen.value = false;
-  if (isMobileViewport.value) {
-    mobileSubParentLabel.value = mobileRootTitle.value;
-    mobileSubPage.value = 'moments';
+  if (momentsMainRef.value) await momentsStore.selectFilter('friend', uid);
+  else {
+    momentsStore.filterMode = 'friend';
+    momentsStore.selectedFriendUid = uid;
   }
-  await momentsStore.selectFilter('friend', uid);
   await notificationsStore.markMomentsSeen();
 }
 
 async function openPlazaScope(scope: 'blog' | 'bookmarks'): Promise<void> {
+  enterPage('plaza');
   activeTab.value = 'plaza';
-  mobileDetailOpen.value = false;
-  if (isMobileViewport.value) {
-    mobileSubParentLabel.value = '动态';
-    mobileSubPage.value = 'plaza';
-  }
   await plazaStore.selectChannel(scope);
 }
 
@@ -758,8 +841,7 @@ async function handleNotificationNavigate(payload: { tab: string; target: string
   if (payload.tab === 'messages') {
     if (payload.target) {
       await openConversation(payload.target);
-    }
-    switchTab('messages');
+    } else switchTab('messages');
   } else if (payload.tab === 'contest') {
     if (payload.target === 'teams') contestSection.value = 'teams';
     switchTab('contest');
@@ -776,13 +858,17 @@ async function handleNotificationNavigate(payload: { tab: string; target: string
 async function handleGlobalSearchPost(postId: number): Promise<void> {
   switchTab('plaza');
   plazaStore.closeColumnDetail();
-  const res = await platformApi.getFeedPost(postId);
-  plazaStore.posts = [res.post];
-  plazaStore.hasMore = false;
+  plazaStore.channel = 'blog';
+  plazaStore.activeTopic = null;
+  const id = navigationId;
+  await nextTick();
+  if (id === navigationId) await plazaStore.showSearchPost(postId);
 }
 
 async function handleGlobalSearchColumn(columnId: number): Promise<void> {
   switchTab('plaza');
+  plazaStore.closeColumnDetail();
+  plazaStore.activeTopic = null;
   plazaStore.channel = 'columns';
   await plazaStore.loadColumnDetail(columnId);
 }
@@ -793,7 +879,6 @@ async function handleGlobalSearchChat(payload: {
   msgId: number;
 }): Promise<void> {
   const key = payload.scope === 'public' ? 'public:0' : `${payload.scope}:${payload.targetId}`;
-  switchTab('messages');
   await openConversation(key);
   await nextTick();
   if (store.activeKey !== key) return;
@@ -847,21 +932,12 @@ function handleChatDrop(event: DragEvent): void {
 
 async function handleDesktopNavigate(routeTarget: string): Promise<void> {
   if (routeTarget.startsWith('chat:')) {
-    const key = routeTarget.slice(5);
-    activeTab.value = 'messages';
-    mobileDetailOpen.value = true;
-    await store.selectConversation(key);
-  } else if (routeTarget === 'contest') {
-    activeTab.value = 'contest';
+    await openConversation(routeTarget.slice(5));
   } else if (routeTarget === 'workstation') {
-    activeTab.value = 'contest';
+    switchTab('contest');
     contestSection.value = 'workstation';
-  } else if (routeTarget === 'plaza') {
-    activeTab.value = 'plaza';
-  } else if (routeTarget === 'moments') {
-    activeTab.value = 'moments';
-  } else if (routeTarget === 'contacts') {
-    activeTab.value = 'contacts';
+  } else if (['contest', 'plaza', 'moments', 'contacts'].includes(routeTarget)) {
+    switchTab(routeTarget as NavTab);
   }
 }
 
@@ -933,6 +1009,84 @@ watch(
 
 let unregisterAndroidBack: (() => void) | null = null;
 
+let contactsListTop = 0;
+watch(() => contactsStore.selectedProfile?.uid, (uid, previous) => {
+  if (!isMobileViewport.value || mobileSubPage.value || mobileRootTab.value !== 'contacts') return;
+  if (uid && !previous) contactsListTop = pageScroller()?.scrollTop ?? 0;
+  restoreScroll(uid ? 0 : contactsListTop);
+}, { flush: 'pre' });
+
+function handleBack(): boolean {
+  if (lightboxStore.isOpen) {
+    lightboxStore.close();
+    return true;
+  }
+  if (mobileProfileDrawerOpen.value) {
+    mobileProfileDrawerRef.value?.closeDrawer();
+    return true;
+  }
+  if (dismissDialog()) return true;
+  if (studioOpen.value) return true;
+  if (profileModal.uid) {
+    profileModal.close();
+    return true;
+  }
+  if (globalSearchOpen.value) {
+    globalSearchOpen.value = false;
+    return true;
+  }
+  if (notificationDrawerOpen.value) {
+    notificationDrawerOpen.value = false;
+    return true;
+  }
+  if (chatSearchOpen.value) {
+    chatSearchOpen.value = false;
+    return true;
+  }
+
+  if (downloadModalOpen.value) {
+    downloadModalOpen.value = false;
+    return true;
+  }
+  if (groupDrawerOpen.value) {
+    groupDrawerOpen.value = false;
+    return true;
+  }
+  if (createGroupOpen.value) {
+    createGroupOpen.value = false;
+    return true;
+  }
+  if (isMobileViewport.value && (mobileSubPage.value !== null || mobileDetailOpen.value)) {
+    popMobileSubPage();
+    return true;
+  }
+  if (activeTab.value === 'contacts' && contactsStore.selectedProfile) {
+    contactsStore.closeProfile();
+    return true;
+  }
+  if (isMobileViewport.value && mobileRootTab.value !== 'messages') {
+    selectMobileRootTab('messages');
+    return true;
+  }
+  if (activeTab.value === 'me' && meSection.value !== 'profile') {
+    meSection.value = 'profile';
+    return true;
+  }
+  if (activeTab.value === 'settings' || activeTab.value === 'admin') {
+    switchTab('me');
+    return true;
+  }
+  if (activeTab.value === 'moments') {
+    switchTab('plaza');
+    return true;
+  }
+  if (activeTab.value !== 'messages') {
+    switchTab('messages');
+    return true;
+  }
+  return false;
+}
+
 let workspaceMounted = false;
 
 onMounted(async () => {
@@ -942,80 +1096,7 @@ onMounted(async () => {
     isMobileViewport.value = mobileMediaQuery.matches;
     mobileMediaQuery.addEventListener('change', handleMobileMediaChange);
   }
-  unregisterAndroidBack = registerAndroidBackHandler(() => {
-    if (mobileProfileDrawerOpen.value) {
-      mobileProfileDrawerRef.value?.closeDrawer();
-      return true;
-    }
-    if (dismissDialog()) return true;
-    if (studioOpen.value) return true;
-    if (lightboxStore.isOpen) {
-      lightboxStore.close();
-      return true;
-    }
-    if (profileModal.uid) {
-      profileModal.close();
-      return true;
-    }
-    if (globalSearchOpen.value) {
-      globalSearchOpen.value = false;
-      return true;
-    }
-    if (notificationDrawerOpen.value) {
-      notificationDrawerOpen.value = false;
-      return true;
-    }
-    if (chatSearchOpen.value) {
-      chatSearchOpen.value = false;
-      return true;
-    }
-
-    if (downloadModalOpen.value) {
-      downloadModalOpen.value = false;
-      return true;
-    }
-    if (groupDrawerOpen.value) {
-      groupDrawerOpen.value = false;
-      return true;
-    }
-    if (createGroupOpen.value) {
-      createGroupOpen.value = false;
-      return true;
-    }
-    if (activeTab.value === 'messages' && mobileDetailOpen.value) {
-      mobileDetailOpen.value = false;
-      return true;
-    }
-    if ((activeTab.value === 'contacts' || mobileRootTab.value === 'contacts') && contactsStore.selectedProfile) {
-      contactsStore.closeProfile();
-      return true;
-    }
-    if (isMobileViewport.value && mobileSubPage.value !== null) {
-      popMobileSubPage();
-      return true;
-    }
-    if (isMobileViewport.value && mobileRootTab.value !== 'messages') {
-      selectMobileRootTab('messages');
-      return true;
-    }
-    if (activeTab.value === 'me' && meSection.value !== 'profile') {
-      meSection.value = 'profile';
-      return true;
-    }
-    if (activeTab.value === 'settings' || activeTab.value === 'admin') {
-      switchTab('me');
-      return true;
-    }
-    if (activeTab.value === 'moments') {
-      switchTab('plaza');
-      return true;
-    }
-    if (activeTab.value !== 'messages') {
-      switchTab('messages');
-      return true;
-    }
-    return false;
-  });
+  unregisterAndroidBack = registerAndroidBackHandler(handleBack);
 
   window.addEventListener('keydown', handleGlobalShortcut);
   void setDesktopWindowMode('workspace');
@@ -1085,7 +1166,7 @@ onUnmounted(() => {
               size="sm"
               class="px-2 -ml-1"
               data-testid="mobile-subpage-back-btn"
-              @click="popMobileSubPage"
+              @click="handleBack"
             >
               <ArrowLeft class="size-4" aria-hidden="true" />
               <span>{{ effectiveMobileBackLabel }}</span>
@@ -1140,7 +1221,7 @@ onUnmounted(() => {
             aria-label="发布广场动态"
             title="发布广场动态"
             data-testid="mobile-dynamics-top-compose-btn"
-            @click="openMobilePlaza('blog', '动态', true)"
+            @click="openMobilePlaza('blog', true)"
           >
             <PenSquare class="size-4.5" aria-hidden="true" />
           </AppButton>
@@ -1509,9 +1590,8 @@ onUnmounted(() => {
           :space-unread="notificationsStore.spaceUnread"
           :has-unread-moments="notificationsStore.hasUnreadMoments"
           @open-search="globalSearchOpen = true"
-          @open-plaza="openMobilePlaza($event, '动态')"
+          @open-plaza="openMobilePlaza($event)"
           @open-moments="openMobileMoments"
-          @open-composer="openMobilePlaza('blog', '动态', true)"
         />
 
         <!-- 移动端「发现」聚合分栏页（微信发现风格，收纳赛事与创作工具） -->
@@ -1520,7 +1600,7 @@ onUnmounted(() => {
           :unread-notifications="notificationsStore.centerCounts.totalUnread"
           @open-contest-hub="openMobileContestHub"
           @open-studio="openStudio"
-          @open-plaza="openMobilePlaza($event, '发现')"
+          @open-plaza="openMobilePlaza($event)"
           @open-search="globalSearchOpen = true"
           @open-notifications="notificationDrawerOpen = true"
         />
@@ -1549,11 +1629,11 @@ onUnmounted(() => {
                 variant="ghost"
                 size="sm"
                 class="md:hidden -ml-1 shrink-0 px-2"
-                aria-label="返回会话列表"
-                @click="mobileDetailOpen = false"
+                :aria-label="'返回' + effectiveMobileBackLabel"
+                @click="handleBack"
               >
                 <ArrowLeft class="size-4" aria-hidden="true" />
-                <span>消息</span>
+                <span>{{ effectiveMobileBackLabel }}</span>
               </AppButton>
               <AppAvatar
                 size="sm"
@@ -1841,6 +1921,7 @@ onUnmounted(() => {
         <!-- 通讯录主体（好友分组、新朋友与群邀请、群聊目录、找人、用户档案） -->
         <ContactsMain
           v-else-if="activeTab === 'contacts'"
+          @back="handleBack"
           @open-dm="openDmConversation"
           @open-group="openGroupConversation"
           @open-moments="openFriendMoments"
@@ -1912,6 +1993,8 @@ onUnmounted(() => {
       :has-update="updaterStore.available !== 'none'"
       :friend-count="store.acceptedFriends.length"
       :unread-notifications="notificationsStore.centerCounts.totalUnread"
+      @open-friends="openFriendList"
+      @open-notifications="notificationDrawerOpen = true"
       @open-me="openMobileMe"
       @open-settings="openMobileSettings(updaterStore.available !== 'none' ? 'about' : 'general')"
       @open-admin="openMobileAdmin"

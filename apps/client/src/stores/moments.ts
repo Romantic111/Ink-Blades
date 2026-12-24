@@ -55,7 +55,10 @@ export const useMomentsStore = defineStore('moments', () => {
     return undefined;
   }
 
+  let timelineRequest = 0;
+
   async function loadTimeline(): Promise<{ ok: boolean; updatedCount: number }> {
+    const request = ++timelineRequest;
     const prevSignatures = new Map(
       posts.value.map((p) => [p.id, `${p.likes}:${p.comments}:${p.body.length}`])
     );
@@ -66,6 +69,7 @@ export const useMomentsStore = defineStore('moments', () => {
         author: resolveAuthorFilter(),
         q: searchQuery.value.trim() || undefined,
       });
+      if (request !== timelineRequest) return { ok: false, updatedCount: 0 };
       posts.value = res.posts;
       hasMore.value = res.hasMore;
       hasLoadedTimeline.value = true;
@@ -75,16 +79,18 @@ export const useMomentsStore = defineStore('moments', () => {
           : res.posts.filter((p) => prevSignatures.get(p.id) !== `${p.likes}:${p.comments}:${p.body.length}`).length;
       return { ok: true, updatedCount };
     } catch (err) {
+      if (request !== timelineRequest) return { ok: false, updatedCount: 0 };
       hasLoadedTimeline.value = true;
       error.value = err instanceof Error ? err.message : '加载朋友圈失败。';
       return { ok: false, updatedCount: 0 };
     } finally {
-      loading.value = false;
+      if (request === timelineRequest) loading.value = false;
     }
   }
 
   async function loadMore(): Promise<void> {
     if (!hasMore.value || loadingMore.value || !posts.value.length) return;
+    const request = timelineRequest;
     loadingMore.value = true;
     try {
       const before = posts.value.at(-1)?.id;
@@ -93,6 +99,7 @@ export const useMomentsStore = defineStore('moments', () => {
         q: searchQuery.value.trim() || undefined,
         before,
       });
+      if (request !== timelineRequest) return;
       const seen = new Set(posts.value.map((p) => p.id));
       posts.value = [...posts.value, ...res.posts.filter((p) => !seen.has(p.id))];
       hasMore.value = res.hasMore;
@@ -185,6 +192,8 @@ export const useMomentsStore = defineStore('moments', () => {
   }
 
   function reset(): void {
+    ++timelineRequest;
+    loading.value = false;
     posts.value = [];
     hasMore.value = false;
     filterMode.value = 'all';

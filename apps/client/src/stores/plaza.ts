@@ -47,6 +47,7 @@ export const usePlazaStore = defineStore('plaza', () => {
   const featuredSections = ref<FeaturedSection[]>([]);
   const featuredSectionId = ref<number | null>(null);
   let feedRequest = 0;
+  let columnRequest = 0;
 
   const posts = ref<FeedPost[]>([]);
   const hasMore = ref(false);
@@ -230,22 +231,48 @@ export const usePlazaStore = defineStore('plaza', () => {
   }
 
   async function loadColumnDetail(columnId: number): Promise<void> {
+    const request = ++columnRequest;
     loadingColumnDetail.value = true;
     feedError.value = '';
     try {
       const res = await platformApi.getColumnDetail(columnId);
+      if (request !== columnRequest) return;
       activeColumnDetail.value = res.column;
       activeColumnArticles.value = res.articles;
     } catch (error) {
-      feedError.value = error instanceof Error ? error.message : '加载专栏详情失败。';
+      if (request === columnRequest) feedError.value = error instanceof Error ? error.message : '加载专栏详情失败。';
     } finally {
-      loadingColumnDetail.value = false;
+      if (request === columnRequest) loadingColumnDetail.value = false;
     }
   }
 
   function closeColumnDetail(): void {
+    ++columnRequest;
+    loadingColumnDetail.value = false;
     activeColumnDetail.value = null;
     activeColumnArticles.value = [];
+  }
+
+  // 搜索定位与普通列表共用请求序号，避免旧响应覆盖搜索结果。
+  async function showSearchPost(id: number): Promise<void> {
+    const request = ++feedRequest;
+    loadingFeed.value = true;
+    feedError.value = '';
+    posts.value = [];
+    hasMore.value = false;
+    try {
+      const { post } = await platformApi.getFeedPost(id);
+      if (request !== feedRequest) return;
+      posts.value = [post];
+      await enrichPostsMeta([post]);
+    } catch (error) {
+      if (request === feedRequest) feedError.value = error instanceof Error ? error.message : '加载动态失败。';
+    } finally {
+      if (request === feedRequest) {
+        loadingFeed.value = false;
+        hasLoadedFeed.value = true;
+      }
+    }
   }
 
   async function loadFeed(): Promise<{ ok: boolean; updatedCount: number }> {
@@ -542,6 +569,10 @@ export const usePlazaStore = defineStore('plaza', () => {
   }
 
   function reset(): void {
+    ++feedRequest;
+    ++columnRequest;
+    loadingFeed.value = false;
+    loadingColumnDetail.value = false;
     channel.value = 'blog';
     sort.value = 'latest';
     searchQuery.value = '';
@@ -604,6 +635,7 @@ export const usePlazaStore = defineStore('plaza', () => {
     loadColumnDetail,
     closeColumnDetail,
     loadFeed,
+    showSearchPost,
     loadMoreFeed,
     selectChannel,
     selectTopic,

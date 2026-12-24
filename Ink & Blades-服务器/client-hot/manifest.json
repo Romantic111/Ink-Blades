@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.88",
+  "uiVersion": "1.0.89",
   "nativeVersion": "1.0.7",
-  "sourceHash": "7ce8a26e43896004",
+  "sourceHash": "c900d297e8c15f13",
   "minNativeVersion": "1.0.0",
-  "hash": "adb5cbfd915391d6",
-  "notes": "内置百闻牌·潮生花札模板并优化赛事榜单移动端显示",
-  "publishedAt": 1798037273533
+  "hash": "60f81ef7ea8e46dd",
+  "notes": "统一手机端返回操作，修复消息通知、私聊、搜索和侧栏跳转，返回时恢复列表位置和筛选。",
+  "publishedAt": 1798116010454
 }

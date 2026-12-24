@@ -122,7 +122,7 @@ defineExpose({ openComposer });
       ref="ptrRef"
       :threshold="70"
       :on-refresh="handlePullRefresh"
-      content-class="p-[var(--space-2)]"
+      content-class="mobile-dock-scroll p-[var(--space-2)]"
     >
       <div class="mx-auto max-w-2xl space-y-[var(--space-2)]">
         <div

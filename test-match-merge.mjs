@@ -47,7 +47,10 @@ db.exec("CREATE TRIGGER interrupt BEFORE INSERT ON game_round WHEN NEW.id=184 BE
 await assert.rejects(api('merge',plan.merge.groups),/测试回滚/);
 assert.equal(one("SELECT count(*) n FROM game_round WHERE phase='settled'").n,5);
 db.exec('DROP TRIGGER interrupt');
-const result=await api('merge',plan.merge.groups);
+// 管理页按前端结构序列化，队伍数字段在人数之前。
+const preview=plan.merge.groups.map(({name,sources,teams,players,down,collisions})=>({name,sources,teams,players,down,collisions}));
+await assert.rejects(api('merge',preview.map(g=>({...g,players:g.players+1}))),/人数或同格情况变化/);
+const result=await api('merge',preview);
 assert.equal(result.round,154);
 assert.deepEqual(result.reminderOverview.map(x=>x.match),[6,7]);
 assert.equal(one("SELECT count(*) n FROM game_player WHERE cell='H2' AND cash=21.5").n,40);

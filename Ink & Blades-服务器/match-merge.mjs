@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {awardHeart,pickDrop,cashContext,clearCashContext} from './complete-rules.mjs';
 import {captureRecon,expireDowned} from './field-actions.mjs';
 
@@ -133,7 +134,7 @@ export function changeMerge(db,op,expected){
     return '已预约五合二';
   }
   requireState(op==='merge'&&info.state==='held'&&!info.waiting.length,'请先预约并等待第三轮全部结算');
-  requireState(JSON.stringify(info.groups)===JSON.stringify(expected),'人数或同格情况变化，请刷新预览');
+  requireState(isDeepStrictEqual(info.groups,expected),'人数或同格情况变化，请刷新预览');
   requireState(!get(db,'SELECT 1 FROM game_player WHERE match_id>5 UNION ALL SELECT 1 FROM review_round WHERE id>150'),'目标局已有数据');
   for(const table of ['material_award','game_bounty','game_drop_winner','switch_pull','switch_question','match_question']){
     requireState(!get(db,'SELECT 1 FROM '+table+' WHERE match_id IN (6,7)'),'目标局已有地图数据');

@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.92",
+  "uiVersion": "1.0.93",
   "nativeVersion": "1.0.7",
-  "sourceHash": "5efb0d3a8a65f7e9",
+  "sourceHash": "212ba8313f41c880",
   "minNativeVersion": "1.0.0",
-  "hash": "95908c3cf09ae6d2",
-  "notes": "修复切换页面清空赛事工作台草稿问题",
-  "publishedAt": 1798119143949
+  "hash": "addbe54506c9b5f8",
+  "notes": "跨局大比三评委匿名评分，每轮存活最高分平分 500w，同步更新三角D比赛细则。",
+  "publishedAt": 1798166501561
 }

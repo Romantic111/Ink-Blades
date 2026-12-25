@@ -21,17 +21,22 @@ export function operatorMoves(cell,board,near,operator,dropUsed) {
   }
   return [...moves];
 }
+// 消除评委小数分累加的浮点误差，保留威龙的豪意值。
+export const combatPoints = p => Number((p.base+(p.operator==='威龙'?p.spirit:0)).toFixed(9));
 export function rankCombat(group,priority) {
   const position=new Map(priority.map((player,index)=>[player,index]));
   const scored=group.filter(p=>p.qualified).sort((a,b)=>
-    (b.base+(b.operator==='威龙'?b.spirit:0))-(a.base+(a.operator==='威龙'?a.spirit:0))
+    combatPoints(b)-combatPoints(a)
     ||b.base-a.base||position.get(a.token)-position.get(b.token));
   if(!scored.length)return {losers:[],order:[],eligible:[]};
   const forfeits=group.filter(p=>!p.qualified);
   const lost=Math.max(0,Math.floor(group.length/2)-forfeits.length);
-  const survivors=scored.slice(0,scored.length-lost);
+  // 只扩展分界线上的同分组，不向上补淘汰名额。
+  let cut=scored.length-lost;
+  while(cut>0 && cut<scored.length && combatPoints(scored[cut])===combatPoints(scored[cut-1]))cut++;
+  const survivors=scored.slice(0,cut);
   return {
-    losers:[...forfeits,...scored.slice(scored.length-lost)],order:scored,
+    losers:[...forfeits,...scored.slice(cut)],order:scored,
     eligible:new Set(survivors.map(p=>p.team_id)).size===1?survivors:[],
   };
 }

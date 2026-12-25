@@ -5,6 +5,7 @@ usage() {
   cat <<'EOF'
 用法
   sudo ink-admin update                       同步网页、服务端和 Windows、安卓安装包
+  sudo ink-admin audit-combat 昵称            只读核查选手的倒地、同分判定和资金流水
   sudo ink-admin restore-tianren-h2           恢复报名 25 号天任或补选第三局第三轮 H2
   sudo ink-admin users [UID]                  显示注册人数及 UID、昵称、QQ 号，或查询指定 UID
   sudo ink-admin reset-password UID           交互式设置新密码，退出该账号的现有会话
@@ -18,7 +19,7 @@ EOF
 
 case "${1:-help}" in
   help|-h|--help) usage; exit 0 ;;
-  backup|backups|restore|rollback|update|restore-tianren-h2|users|groups|chat|reset-password) ;;
+  backup|backups|restore|rollback|update|audit-combat|restore-tianren-h2|users|groups|chat|reset-password) ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -50,6 +51,10 @@ fi
 
 node_bin=/opt/sjd-action/runtime/bin/node
 if [[ ! -x "$node_bin" ]]; then node_bin="$(command -v node)"; fi
+if [[ "$1" == audit-combat ]]; then
+  [[ $# == 2 ]] || exit 2
+  exec "$node_bin" /opt/sjd-action/audit-combat.mjs "$2"
+fi
 if [[ "$1" == restore-tianren-h2 ]]; then
   [[ $# == 1 ]] || exit 2
   exec "$node_bin" /opt/sjd-action/restore-tianren.mjs

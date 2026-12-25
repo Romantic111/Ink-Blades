@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.93",
+  "uiVersion": "1.0.94",
   "nativeVersion": "1.0.7",
-  "sourceHash": "212ba8313f41c880",
+  "sourceHash": "2a1b79b9738ee0b3",
   "minNativeVersion": "1.0.0",
-  "hash": "addbe54506c9b5f8",
-  "notes": "跨局大比三评委匿名评分，每轮存活最高分平分 500w，同步更新三角D比赛细则。",
-  "publishedAt": 1798166501561
+  "hash": "fad9f6640a31b3fc",
+  "notes": "正赛对决新增分界线同分保护，更新比赛指南及 Word 细则。",
+  "publishedAt": 1798189392183
 }

@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.95",
+  "uiVersion": "1.0.96",
   "nativeVersion": "1.0.11",
-  "sourceHash": "4978cf2d8099e37d",
+  "sourceHash": "1daa199c384f52b9",
   "minNativeVersion": "1.0.0",
-  "hash": "490f1b708a67ce54",
-  "notes": "设计工坊内置【幻】秘轨之牌模板（含六势力换色与配套字体）",
-  "publishedAt": 1798285468650
+  "hash": "cf7f3be39e87d040",
+  "notes": "修复秘轨之牌背景黑线接缝并新增自定义势力 RGB 调色盘",
+  "publishedAt": 1798309264228
 }

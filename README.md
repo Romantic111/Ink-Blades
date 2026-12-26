@@ -4,6 +4,21 @@
 
 ---
 
+## 发布前检查
+
+在仓库根目录运行 `node check-release.mjs`。脚本串行执行根目录所有 `test-*.mjs`，包括 SQLite 空库迁移、服务端回归、移动导航和原生安装资源清单检查，再独立构建客户端并校验已有热更新包。任一阶段失败时返回非零退出码，跳过可选打包。脚本不会刷新热更新包、上传文件或部署服务器。
+
+先安装 `apps/client` 依赖。移动导航测试默认使用 Edge，也可通过 `INK_BROWSER` 指定浏览器通道。若缺少 Playwright，在根目录运行 `npm install --prefix desktop/dist/test-tools --no-save --ignore-scripts playwright-core@1.66.1`。
+
+| 命令 | 范围 |
+| --- | --- |
+| `node check-release.mjs --tests-only` | 仅运行回归测试 |
+| `node check-release.mjs --native` | 默认检查并构建 C# 原生 MSI 和 EXE |
+| `node check-release.mjs --windows` | 默认检查并构建 Tauri Windows MSI 和 EXE |
+| `node check-release.mjs --android` | 默认检查并构建、验签 Android 正式 APK |
+
+打包参数可以组合使用，例如 `node check-release.mjs --windows --android`。请在 Windows 上配置对应工具链。原生打包默认使用本机 Tauri 缓存中的 WiX 3.14.1 和 NSIS 3.13，可设置 `INK_WIX_DIR` 和 `INK_MAKENSIS` 指定 WiX 目录和 makensis.exe 路径。Android 使用已有发布签名配置，不自动切换测试证书。
+
 ## 目录结构
 
 ```text

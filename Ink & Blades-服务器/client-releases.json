@@ -1,21 +1,21 @@
 {
-  "nativeVersion": "1.0.8",
+  "nativeVersion": "1.0.11",
   "minNativeVersion": "1.0.0",
-  "notes": "Windows 1.0.10 与 Android 1.0.8 内置网页 1.0.94，更新正赛同分保护规则说明和比赛文档。Android 沿用 1.0.7 的调试签名。",
+  "notes": "Windows 和 Android 统一至 1.0.11，内置网页 1.0.94。本次统一客户端版本编号，Android 沿用上一版调试签名。",
   "platformVersions": {
+    "windows": "1.0.11",
+    "android": "1.0.11"
+  },
+  "previousPlatformVersions": {
     "windows": "1.0.10",
     "android": "1.0.8"
   },
-  "previousPlatformVersions": {
-    "windows": "1.0.9",
-    "android": "1.0.7"
-  },
   "installers": {
-    "tag": "client-win-1.0.10-android-1.0.8",
+    "tag": "client-win-1.0.11-android-1.0.11",
     "sha256": {
-      "InkBlades_1.0.10_x64-setup.exe": "6126d42536cf784e4c5fb8c9e6a61112a5b24b4e1b062ba36df3d443e4b70dc0",
-      "InkBlades_1.0.10_x64_zh-CN.msi": "3beb521132217ce9c8ad352fd8068e00250373a3086738e7d65dc567e6d284af",
-      "InkBlades_1.0.8_android.apk": "effc1738bc9becaca09082d58305a46216bdf0224b3e386b5037b1ed22f0a758"
+      "InkBlades_1.0.11_x64-setup.exe": "837a3959743ef7f077e937f2a8be37f9f32a3f1c64dab27f0a5e82f70f835273",
+      "InkBlades_1.0.11_x64_zh-CN.msi": "62e2d981d7c8e7859b77ca116e4c87f33c808245db71b82fc14ea4704baeef4c",
+      "InkBlades_1.0.11_android.apk": "f086f20a6f0986e34fe515bcf891e3bc7ed75ecec038ce61f487cd793bb5d7e0"
     }
   }
 }

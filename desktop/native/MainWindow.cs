@@ -10,9 +10,9 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Ink & Blades")]
-[assembly: System.Reflection.AssemblyVersion("0.2.5.0")]
+[assembly: System.Reflection.AssemblyVersion("0.3.0.0")]
 
-internal sealed class MainWindow : Form
+internal sealed partial class MainWindow : Form
 {
     private readonly JavaScriptSerializer json = new JavaScriptSerializer();
     private readonly CookieContainer cookies = new CookieContainer();
@@ -109,6 +109,10 @@ internal sealed class MainWindow : Form
             status.Text = Value(user, "nickname") + " · UID " + Value(user, "uid");
             Actions(Button("公共聊天", () => Chat(0, "公共聊天")), Button("我的群聊", Groups), Button("设置", Settings));
         }
+        Actions(Button("赛事资料", Guides), Button("社区动态", Feed), Button("专栏", Columns), Button("赛事成绩", Rankings));
+        if (user != null) Actions(Button("好友与私聊", Friends), Button("消息通知", Notifications));
+        if (user != null) Actions(Button("个人主页",()=>Profile(Value(user,"uid"))),Button("赛事报名",Registration),Button("我的队伍",Teams),Button("招募大厅",Recruitment));
+        if (user != null) Actions(Button("赛事工作台", Workspace));
     }
 
     private void Settings()
@@ -144,6 +148,7 @@ internal sealed class MainWindow : Form
     private void Groups()
     {
         Page("我的群聊");
+        Actions(Button("创建群聊",NewGroup),Button("入群邀请",GroupInvites));
         Actions(Button("刷新", Groups), Button("返回首页", Home));
         var list = new ListBox { IntegralHeight = false, AccessibleName = "我的群聊", DisplayMember = "Label" };
         Row(list, true);
@@ -164,6 +169,7 @@ internal sealed class MainWindow : Form
     private void Chat(long id, string name)
     {
         Page(name);
+        if (id != 0) Actions(Button("群资料",()=>GroupInfo(id)));
         string path = id == 0 ? "/api/platform/chat" : "/api/groups/messages";
         var messages = new RichTextBox { ReadOnly = true, DetectUrls = false, AccessibleName = "聊天记录", BackColor = SystemColors.Window };
         Func<Task> refresh = async () => {

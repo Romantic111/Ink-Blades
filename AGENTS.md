@@ -3,7 +3,7 @@
 - **网站名称**：`Ink & Blades`（三国杀 DIY 社区）。
 - **GitHub 仓库**：`https://github.com/Romantic111/Ink-Blades`（默认分支 `main`）。
 - **架构与设计 Token 规范**：
-  - 服务端位于 `Ink & Blades-服务器/`，基于 Node + `node:sqlite` 与 `0000~0021_*.sql` 迁移。
+  - 服务端位于 `Ink & Blades-服务器/`，基于 Node + `node:sqlite` 与 `0000~0053_*.sql` 迁移。
   - 双端客户端位于 `apps/client`（Tauri 2 + Vue 3 + TypeScript），禁止在 `apps/client/src/styles/design-tokens.css` 以外硬编码色值。
   - 注释统一中文、命名统一英文。
 - **构建与旧版下线**：

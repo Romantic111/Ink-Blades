@@ -5,24 +5,43 @@
     <MajorUpgrade DowngradeErrorMessage="已经安装了更新版本。" />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="DESKTOPSHORTCUT" Secure="yes" />
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="LocalAppDataFolder"><Directory Id="ProgramsDir" Name="Programs"><Directory Id="INSTALLFOLDER" Name="Ink &amp; Blades Native">
-        <Component Id="Client" Guid="{226756CF-78A8-487A-B528-20D9211B8799}" Win64="yes">
-          <File Id="ClientExe" Source="$(var.Client)" KeyPath="yes" />
+        <Component Id="Client" Guid="{d937e5cf-6ba9-4567-ae33-6d51082dfd4e}" Win64="yes">
+          <File Id="ClientExe" Source="$(var.Client)" />
+          <RegistryValue Root="HKCU" Key="Software\InkBlades\NativeMSI" Name="Client" Value="1" Type="integer" KeyPath="yes" />
+          <RemoveFolder Id="RemoveClient" On="uninstall" />
+          <RemoveFolder Id="RemovePrograms" Directory="ProgramsDir" On="uninstall" />
         </Component>
       </Directory></Directory></Directory>
+      <Directory Id="DesktopFolder">
+        <Component Id="DesktopLink" Guid="{83DFD871-E999-453E-BBDB-B30BC1DDFB0E}">
+          <Condition>DESKTOPSHORTCUT = "1"</Condition>
+          <Shortcut Id="DesktopStart" Name="Ink &amp; Blades" Target="[INSTALLFOLDER]Ink-Blades.exe" WorkingDirectory="INSTALLFOLDER" />
+          <RegistryValue Root="HKCU" Key="Software\InkBlades\NativeMSI" Name="DesktopLink" Value="1" Type="integer" KeyPath="yes" />
+        </Component>
+      </Directory>
       <Directory Id="ProgramMenuFolder">
         <Component Id="Menu" Guid="{C6451639-CE06-4039-B292-DA5AAC0ABB8B}">
-          <Shortcut Id="Start" Name="Ink &amp; Blades" Target="[#ClientExe]" WorkingDirectory="INSTALLFOLDER" />
+          <Shortcut Id="Start" Name="Ink &amp; Blades" Target="[INSTALLFOLDER]Ink-Blades.exe" WorkingDirectory="INSTALLFOLDER" />
           <RegistryValue Root="HKCU" Key="Software\InkBlades\NativeMSI" Name="Menu" Value="1" Type="integer" KeyPath="yes" />
         </Component>
       </Directory>
     </Directory>
-    <Feature Id="Application" Title="Ink &amp; Blades" Level="1"><ComponentRef Id="Client" /><ComponentRef Id="Menu" /></Feature>
+    <Feature Id="Application" Title="Ink &amp; Blades" Level="1"><ComponentRef Id="Client" /><ComponentRef Id="Menu" /><ComponentRef Id="DesktopLink" /><ComponentGroupRef Id="ContentFiles" /></Feature>
     <UI>
       <UIRef Id="WixUI_InstallDir" />
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2">NOT Installed</Publish>
-      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2">1</Publish>
+      <Dialog Id="ShortcutDlg" Width="370" Height="270" Title="[ProductName] 安装">
+        <Control Id="Title" Type="Text" X="20" Y="18" Width="300" Height="20" Text="{\WixUI_Font_Title}安装选项" />
+        <Control Id="Desktop" Type="CheckBox" X="20" Y="65" Width="260" Height="18" Property="DESKTOPSHORTCUT" CheckBoxValue="1" Text="添加快捷方式到桌面" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="上一步"><Publish Event="NewDialog" Value="WelcomeDlg">1</Publish></Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Text="下一步" Default="yes"><Publish Event="NewDialog" Value="InstallDirDlg">1</Publish></Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Text="取消" Cancel="yes"><Publish Event="SpawnDialog" Value="CancelDlg">1</Publish></Control>
+      </Dialog>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="ShortcutDlg" Order="2">NOT Installed</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="ShortcutDlg" Order="2">1</Publish>
     </UI>
   </Product>
 </Wix>

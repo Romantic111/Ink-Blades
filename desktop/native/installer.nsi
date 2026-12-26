@@ -25,6 +25,7 @@ existing_file_error:
 checked:
 FunctionEnd
 
+!include "${CONTENT}.nsh"
 Section
   ClearErrors
   SetOutPath "$INSTDIR"
@@ -32,6 +33,11 @@ Section
   SetOverwrite try
   File "${CLIENT}"
   IfErrors copy_error
+  SetOutPath "$INSTDIR\Content"
+  IfErrors create_error
+  !insertmacro InstallContent
+  IfErrors copy_error
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Ink & Blades Native.lnk" "$INSTDIR\Ink-Blades.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\InkBladesNative" "DisplayName" "Ink & Blades"
@@ -43,7 +49,7 @@ create_error:
   MessageBox MB_OK|MB_ICONSTOP "无法创建安装目录：$\r$\n$INSTDIR" /SD IDOK
   Abort
 copy_error:
-  MessageBox MB_OK|MB_ICONSTOP "已打开安装目录，但无法写入程序文件：$\r$\n$INSTDIR\Ink-Blades.exe$\r$\n请关闭正在运行的 Ink & Blades 后重试。" /SD IDOK
+  MessageBox MB_OK|MB_ICONSTOP "已打开安装目录，但无法写入程序或资源文件：$\r$\n$INSTDIR$\r$\n请关闭正在运行的 Ink & Blades 后重试。" /SD IDOK
   Abort
 installed:
 SectionEnd
@@ -51,6 +57,8 @@ SectionEnd
 Section "Uninstall"
   Delete "$SMPROGRAMS\Ink & Blades Native.lnk"
   Delete "$INSTDIR\Ink-Blades.exe"
+  !insertmacro RemoveContent
+  RMDir "$INSTDIR\Content"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\InkBladesNative"

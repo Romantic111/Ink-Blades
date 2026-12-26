@@ -35,6 +35,7 @@ try {
   const metaRes = await fetch(`${base}/api/client/update`);
   assert.equal(metaRes.status, 200);
   const meta = await metaRes.json();
+  assert.equal(meta.nativeVersion, meta.platformVersions.android);
   assert.equal(meta.hotUpdate.enabled, true);
   assert.equal(meta.hotUpdate.entryUrl, '/client-hot/index.html');
   assert.ok(meta.hotUpdate.hash && meta.hotUpdate.hash.length >= 8);

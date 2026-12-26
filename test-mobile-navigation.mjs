@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -46,10 +46,38 @@ try {
   const visible=id=>page.getByTestId(id).waitFor({state:'visible'});
   const back=()=>page.evaluate(()=>window.__inkHandleAndroidBack());
   try{
+    const upgrade=process.argv.includes('--upgrade');
+    if(upgrade){
+      // 使用上次发布的真实网页代码，接口仍指向隔离的测试数据库。
+      const previous=process.env.INK_PREVIOUS_COMMIT || '7dc8e22';
+      if(!/^[a-f0-9]{7,40}$/.test(previous)) throw Error('旧版本需要 Git 提交哈希');
+      await page.route(base+'/**',async route=>{
+        const path=new URL(route.request().url()).pathname;
+        if(path!=='/' && !path.startsWith('/assets/') && !path.startsWith('/client-hot/')) return route.continue();
+        const file=path.replace(/^\/(client-hot\/)?/,'') || 'index.html';
+        if(!/^[\w./-]+$/.test(file)||file.includes('..')) return route.abort();
+        const body=execFileSync('git',['show',previous+':Ink & Blades-服务器/client-hot/'+file],{maxBuffer:16000000});
+        const type={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json'}[file.split('.').pop()];
+        return route.fulfill({body,contentType:type || 'application/octet-stream'});
+      });
+    }
     await page.goto(base);
     await page.locator('input[name=qq]').fill('71000001');
     await page.locator('input[name=password]').fill(password);
     await page.locator('button[type=submit]').first().click();
+    if(upgrade){
+      await page.waitForFunction(()=>localStorage.getItem('ink-blades-auth-token'));
+      const token=await page.evaluate(()=>localStorage.getItem('ink-blades-auth-token'));
+      assert.ok(token);
+      await page.evaluate(()=>localStorage.setItem('ink-upgrade-probe','本地数据'));
+      await page.unrouteAll({behavior:'wait'});
+      await page.goto(base);
+      await visible('mobile-glass-tab-discover');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('ink-blades-auth-token')),token);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('ink-upgrade-probe')),'本地数据');
+      assert.equal((await api('platform/session',undefined,token)).user.uid,a.uid);
+      console.log('旧版登录、升级后会话和本地存储保留验证通过');
+    }
     await click('mobile-glass-tab-discover');
     await click('mobile-discover-contest');
     await click('mobile-contest-hub-results');

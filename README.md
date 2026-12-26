@@ -19,6 +19,37 @@
 
 打包参数可以组合使用，例如 `node check-release.mjs --windows --android`。请在 Windows 上配置对应工具链。原生打包默认使用本机 Tauri 缓存中的 WiX 3.14.1 和 NSIS 3.13，可设置 `INK_WIX_DIR` 和 `INK_MAKENSIS` 指定 WiX 目录和 makensis.exe 路径。Android 使用已有发布签名配置，不自动切换测试证书。
 
+## 双端发布与升级验证
+
+在 Windows 发布机的仓库根目录运行。网页、Windows、Android、Rust 工程和 C# 原生版分别维护版本。双端命令只递增 Tauri Windows 和 Android 的补丁号。旧接口的 `nativeVersion` 跟随 Android，客户端优先读取 `platformVersions`。网页更新先按原流程制作并提交热更新包。
+
+| 命令 | 操作 |
+| --- | --- |
+| `node release.mjs` | 检查清单并预览版本，不改文件 |
+| `node release.mjs --publish` | 串行构建双端、验签、生成清单、运行测试、提交版本、推送标签、发布三个 GitHub 附件并推送 main |
+| `node release.mjs --resume` | 在发布提交上复用原包，重新验证后继续推送和上传 |
+| `node release.mjs --verify-local desktop/dist/release-110-108` | 示例，检查本地目录内当前版本的三份安装包及 APK 证书、包名、架构、版本码 |
+| `node release.mjs --verify-online` | 服务器执行 `sudo ink-admin update` 后，按官网接口返回的路径逐一下载并核对 SHA-256 |
+
+发布前确认 main 已同步，已跟踪文件无改动，GitHub 已登录。可设置 `INK_RELEASE_NOTES`。未配置 Git 身份时发布提交使用自动署名 Ink & Blades Release。安装包保存在 `desktop/dist/<发布标签>/`，请保留到发布成功。构建和检查失败时恢复版本及清单，网络中断后使用续发命令。服务器部署仍由运维执行。
+
+Android 旧版沿用本机 `apps/client/src-tauri/gen/android/debug.keystore`。仅在未配置外部签名且该密钥已存在时，发布脚本才使用它。无论何种来源都需要匹配已上线证书。请单独安全备份密钥，切勿提交。独立的 `check-release.mjs --android` 仍要求显式签名配置。
+
+### 覆盖安装验证
+
+发布流程在临时数据库和无头 Edge 中运行 `test-mobile-navigation.mjs --upgrade`，从 1.0.83 登录并加载当前网页，检查用户、登录令牌与浏览器存储。需要完整 Git 历史，可通过 `INK_PREVIOUS_COMMIT` 指定旧版提交哈希。
+
+原生安装单独验证。仅在干净的一次性 Windows 虚拟机中，以管理员权限从完整仓库运行以下示例。把相邻两版官方原包放入工作目录，文件名保持不变。EXE 和 MSI 分别从干净快照开始。APK 使用全新、兼容 ARM 的 Android 模拟器。
+
+```powershell
+$script = 'apps/client/scripts/test-upgrade.ps1'
+& $script -Isolated -Format exe -Old .\InkBlades_1.0.9_x64-setup.exe -New .\InkBlades_1.0.10_x64-setup.exe
+& $script -Isolated -Format msi -Old .\InkBlades_1.0.9_x64_zh-CN.msi -New .\InkBlades_1.0.10_x64_zh-CN.msi
+& $script -Isolated -Format apk -Emulator emulator-5554 -Old .\InkBlades_1.0.7_android.apk -New .\InkBlades_1.0.8_android.apk
+```
+
+脚本先验证新旧包哈希，再安装旧版。按提示使用测试账号、创建草稿并彻底退出，脚本覆盖安装并检查版本。Windows 还比对安装前后本地存储文件。最后人工确认登录状态、UID 和草稿。测试完成后还原虚拟机快照。
+
 ## 目录结构
 
 ```text

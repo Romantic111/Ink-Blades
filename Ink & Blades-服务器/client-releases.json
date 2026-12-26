@@ -1,5 +1,5 @@
 {
-  "nativeVersion": "1.0.5",
+  "nativeVersion": "1.0.8",
   "minNativeVersion": "1.0.0",
   "notes": "Windows 1.0.10 与 Android 1.0.8 内置网页 1.0.94，更新正赛同分保护规则说明和比赛文档。Android 沿用 1.0.7 的调试签名。",
   "platformVersions": {

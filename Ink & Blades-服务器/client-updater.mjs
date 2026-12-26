@@ -124,7 +124,7 @@ function buildUpdatePayload() {
   const enabled = Boolean(manifest && hotIndexExists && typeof manifest.uiVersion === 'string');
 
   const uiVersion = (manifest?.uiVersion || releases?.uiVersion || '1.0.2').trim();
-  const nativeVersion = (manifest?.nativeVersion || releases?.nativeVersion || '1.0.2').trim();
+  const nativeVersion = (releases?.nativeVersion || manifest?.nativeVersion || '1.0.2').trim();
   const minNativeVersion = (manifest?.minNativeVersion || releases?.minNativeVersion || '1.0.0').trim();
 
   const platformVersions = Object.fromEntries(['windows', 'android'].map(platform => {
@@ -143,7 +143,8 @@ function buildUpdatePayload() {
 
   return {
     uiVersion,
-    nativeVersion,
+    // 单版本兼容字段沿用安卓版本，跟随缺包回退。
+    nativeVersion: platformVersions.android,
     minNativeVersion,
     notes: manifest?.notes || releases?.notes || '',
     publishedAt: manifest?.publishedAt || releases?.publishedAt || 0,

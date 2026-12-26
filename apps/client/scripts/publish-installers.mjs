@@ -30,6 +30,20 @@ for (const {name,hash} of packages) {
   const previous = release.installers?.sha256?.[name];
   if (previous && previous !== hash) throw Error('同版本安装包不可覆盖，请递增版本或沿用原文件 '+name);
 }
+function saveManifest() {
+  release.nativeVersion = android;
+  if (release.platformVersions.windows!==windows || release.platformVersions.android!==android) {
+    release.previousPlatformVersions = release.platformVersions;
+  }
+  release.platformVersions = {windows,android};
+  release.installers = {tag,sha256:Object.fromEntries(packages.map(p=>[p.name,p.hash]))};
+  writeFileSync(config,JSON.stringify(release,null,2)+'\n');
+}
+if (process.argv[3] === '--prepare') {
+  release.notes = process.env.INK_RELEASE_NOTES || ('Windows '+windows+' 与 Android '+android+'，内置网页 '+read(join(root,'apps/client/package.json')).version+'。');
+  saveManifest();
+  process.exit(0);
+}
 const git = (...args) => execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim();
 const commit = git('rev-parse','HEAD');
 const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || execFileSync('git',['credential','fill'],{
@@ -59,10 +73,5 @@ for (const {name,data,hash} of packages) {
 }
 if (item.draft) item = await api('/'+item.id,'PATCH',{draft:false});
 if (item.draft) throw Error('发布仍为草稿');
-if (release.platformVersions.windows!==windows || release.platformVersions.android!==android) {
-  release.previousPlatformVersions = release.platformVersions;
-}
-release.platformVersions = {windows,android};
-release.installers = {tag,sha256:Object.fromEntries(packages.map(p=>[p.name,p.hash]))};
-writeFileSync(config,JSON.stringify(release,null,2)+'\n');
+saveManifest();
 console.log(item.html_url);

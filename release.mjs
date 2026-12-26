@@ -4,22 +4,22 @@ import { readFileSync, writeFileSync, copyFileSync, mkdirSync, existsSync } from
 import { join, resolve, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { inventory, nextVersion, stageVersions, versionFiles } from './release-versions.mjs';
 import assert from 'node:assert/strict';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const {values: args}=parseArgs({options:{
-  publish:{type:'boolean'},resume:{type:'boolean'},'verify-online':{type:'boolean'},
+  versions:{type:'boolean'},publish:{type:'boolean'},resume:{type:'boolean'},'verify-online':{type:'boolean'},
   'verify-local':{type:'string'},'dry-run':{type:'boolean'},help:{type:'boolean'}
 }});
 if(Object.keys(args).length>1) throw Error('请只选择一种操作');
 if(args.help){
-  console.log('node release.mjs [--dry-run | --publish | --resume | --verify-online | --verify-local <目录>]');
+  console.log('node release.mjs [--versions | --dry-run | --publish | --resume | --verify-online | --verify-local <目录>]');
   process.exit(0);
 }
 const native='apps/client/src-tauri', scripts='apps/client/scripts/';
-const win=native+'/tauri.windows.conf.json', android=native+'/tauri.conf.json';
-const server='Ink & Blades-服务器/', config=server+'client-releases.json', hot=server+'client-hot/manifest.json';
-const paths=[win,android,hot,config];
+const server='Ink & Blades-服务器/', config=server+'client-releases.json';
+const paths=[...versionFiles,config];
 const read=p=>JSON.parse(readFileSync(p,'utf8'));
 const git=(...params)=>execFileSync('git',params,{encoding:'utf8'}).trim();
 const run=(program,...params)=>execFileSync(program,params,{stdio:'inherit'});
@@ -33,20 +33,13 @@ const files=v=>({
   windowsMsi:'InkBlades_'+v.windows+'_x64_zh-CN.msi',
   androidApk:'InkBlades_'+v.android+'_android.apk'
 });
-function bump(version){
-  assert.match(version,/^\d+\.\d+\.\d+$/);
-  const parts=version.split('.').map(Number);
-  if(++parts[2]>=1000) throw Error('补丁号超出范围，请规划次版本');
-  return parts.join('.');
-}
 function checkVersions(v){
-  assert.equal(read(win).version,v.windows);
-  assert.equal(read(android).version,v.android);
-  assert.equal(read(hot).nativeVersion,v.android);
+  const rows=inventory();
   const meta=read(config);
-  assert.equal(meta.nativeVersion,v.android);
+  assert.deepEqual(meta.platformVersions,v);
   assert.equal(meta.installers.tag,tagOf(v));
   assert.deepEqual(Object.keys(meta.installers.sha256).sort(),Object.values(files(v)).sort());
+  return rows;
 }
 function verifyLocal(dir,v){
   checkVersions(v);
@@ -75,22 +68,13 @@ async function verifyOnline(){
     console.log('官网下载校验通过',name);
   }
 }
-function setVersion(path,key,value){
-  const source=readFileSync(path,'utf8');
-  const pattern=new RegExp('("'+key+'"\\s*:\\s*")[\\d.]+(")');
-  const changed=source.replace(pattern,(_,start,end)=>start+value+end);
-  assert.notEqual(source,changed,path);
-  writeFileSync(path,changed);
-}
 function build(dir,v){
   const names=files(v);
   const historical=!process.env.INK_ANDROID_KEYSTORE;
   if(historical && !existsSync(native+'/gen/android/debug.keystore')) throw Error('缺少历史签名密钥，禁止重新生成');
   if(!historical && !process.env.INK_ANDROID_KEY_ALIAS) throw Error('缺少签名别名');
   mkdirSync(dir,{recursive:true});
-  setVersion(win,'version',v.windows);
-  setVersion(android,'version',v.android);
-  setVersion(hot,'nativeVersion',v.android);
+  stageVersions(v.windows);
   ps('build-win.ps1','-Bundles','all');
   const bundle=native+'/target/release/bundle/';
   copyFileSync(bundle+'nsis/'+names.windowsExe,join(dir,names.windowsExe));
@@ -153,8 +137,10 @@ function publish(){
   }
   console.log('服务器执行 sudo ink-admin update 后，在本地运行 node release.mjs --verify-online');
 }
-checkVersions(current);
-const next=args.resume ? current : {windows:bump(current.windows),android:bump(current.android)};
+const rows=checkVersions(current);
+if(args.versions){ console.table(rows); process.exit(0); }
+const number=args.resume || args['verify-online'] || args['verify-local']!==undefined ? null : nextVersion(rows);
+const next={windows:number,android:number};
 if(args['verify-online']) await verifyOnline();
 else if(args['verify-local']!==undefined) verifyLocal(resolve(args['verify-local']),current);
 else if(args.publish || args.resume) publish();

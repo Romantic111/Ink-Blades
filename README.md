@@ -21,10 +21,11 @@
 
 ## 双端发布与升级验证
 
-在 Windows 发布机的仓库根目录运行。网页、Windows、Android、Rust 工程和 C# 原生版分别维护版本。双端命令只递增 Tauri Windows 和 Android 的补丁号。旧接口的 `nativeVersion` 跟随 Android，客户端优先读取 `platformVersions`。网页更新先按原流程制作并提交热更新包。
+在 Windows 发布机的仓库根目录运行。网页、Windows、Android、Rust 工程和 C# 原生版分别维护版本。双端发布取 Windows、Android 和 Rust 三者最高版本，递增一次补丁号并同步两端、Cargo.toml、Cargo.lock 和兼容字段。已发布的不同版本保留原编号。旧接口的 `nativeVersion` 跟随 Android，客户端优先读取 `platformVersions`。网页更新先按原流程制作并提交热更新包。
 
 | 命令 | 操作 |
 | --- | --- |
+| `node release.mjs --versions` | 汇总七处版本并检查清单与锁文件 |
 | `node release.mjs` | 检查清单并预览版本，不改文件 |
 | `node release.mjs --publish` | 串行构建双端、验签、生成清单、运行测试、提交版本、推送标签、发布三个 GitHub 附件并推送 main |
 | `node release.mjs --resume` | 在发布提交上复用原包，重新验证后继续推送和上传 |

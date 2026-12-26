@@ -48,6 +48,7 @@ function seed(c){
 function skillBox(c=card()){
  if(c.layout==='paper')return {x:135,y:1355,w:1376,h:682}
  if(c.layout==='hanafuda')return {x:60,y:1305,w:1313,h:660}
+ if(c.layout==='mystic')return {x:135,y:1270,w:1130,h:520}
  return {x:78,y:1350,w:1304,h:568}
 }
 function picture(src){return new Promise((ok,fail)=>{let i=new Image();i.onload=()=>ok(i);i.onerror=fail;i.src=src})}
@@ -273,17 +274,17 @@ function parse(body){
  return parts
 }
 function skills(){
- const c=card(),d=doc(),paper=c.layout==='paper',hanafuda=c.layout==='hanafuda',count=d.skills.length
+ const c=card(),d=doc(),paper=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',count=d.skills.length
  if(layer('技能区').hidden)return
  const box=skillBox(c),x=box.x,y=box.y,w=d.boxW||box.w,h=d.boxH||box.h
  const cols=d.columns==='双栏'||(d.columns==='自动'&&count>=4)?2:1
  const width=(w-36*(cols-1))/cols,rows=Math.ceil(count/cols)
- const indent=hanafuda?(cols===1?86:24):18,padRight=hanafuda?40:20
+ const indent=hanafuda?(cols===1?86:24):mystic?8:18,padRight=hanafuda?40:mystic?8:20
  const parsed=d.skills.map(s=>parse(s.body))
  const font=(t,n)=>(t.i?'italic ':'')+(t.b?'bold ':'')+n+'px "'+d.font+'",serif'
- let n=d.size?Math.max(12,d.size):(paper?48:44),blocks,heights,total,head
+ let n=d.size?Math.max(12,d.size):(paper?48:mystic?34:44),blocks,heights,total,head
  for(;n>=12;n--){
- head=Math.min(c.band.height*width/w,n*(hanafuda?3:2))
+ head=Math.min(c.band.height*width/w,n*(hanafuda?3:mystic?1.9:2))
  blocks=parsed.map(chars=>{
  const lines=[[]];let pos=0
  for(const t of chars){
@@ -293,7 +294,7 @@ function skills(){
  }
  return lines
  })
- heights=Array.from({length:rows},(_,r)=>Math.max(...blocks.slice(r*cols,(r+1)*cols).map((lines,j)=>lines.length*n*d.gap+(d.skills[r*cols+j].name?head+9:0))))
+ heights=Array.from({length:rows},(_,r)=>Math.max(...blocks.slice(r*cols,(r+1)*cols).map((lines,j)=>lines.length*n*d.gap+(d.skills[r*cols+j].name?head+(mystic?14:9):0))))
  total=heights.reduce((a,b)=>a+b)+12*(rows-1)
  if(total<=h||d.size||n===12)break
  }
@@ -314,6 +315,17 @@ function skills(){
  ctx.font='bold '+Math.round(head*.42)+'px "'+d.font+'",serif'
  ctx.fillStyle='color(srgb 1 .945 .8)'
  lettering(name,left+sealW*(262.5/sealSrc),top+head*.5,sealW*(245/sealSrc))
+ }else if(mystic){
+ // 秘轨对称星晶光带：技能名居中展示并自动补齐花括饰符。
+ ctx.drawImage(c.band,left,top,width,head)
+ ctx.textBaseline='middle';ctx.textAlign='center'
+ const label=/^\{.*\}$/.test(name.trim())?name.trim():'{  '+name.trim()+'  }'
+ ctx.save()
+ if(!effect?.shadow){ctx.shadowColor='color(srgb .84 .83 .98 / .48)';ctx.shadowBlur=10}
+ ctx.font='bold '+Math.round(head*.59)+'px "'+d.font+'",serif'
+ ctx.fillStyle='white'
+ lettering(label,left+width*.5,top+head*.5,width*.44)
+ ctx.restore()
  }else{
  ctx.drawImage(c.band,left,top,width,head)
  ctx.textBaseline='middle';ctx.textAlign='center'
@@ -322,11 +334,12 @@ function skills(){
  ctx.fillStyle=paper?'black':'ivory'
  lettering(name,left+width*(paper ? .155:.124),top+head*.51,width*(paper ? .109:.14))
  }
- lineY+=head+9
+ lineY+=head+(mystic?14:9)
  }
  ctx.textAlign='left';ctx.textBaseline='middle'
  lines.forEach((line,j)=>{for(const t of line){
- ctx.font=font(t,n);ctx.fillStyle=t.r||'♥♦'.includes(t.ch)?'firebrick':t.a?'royalblue':paper?'black':hanafuda?'color(srgb .086 .18 .2)':'midnightblue'
+ ctx.font=font(t,n)
+ ctx.fillStyle=t.r||'♥♦'.includes(t.ch)?(mystic?'color(srgb 1 .48 .48)':'firebrick'):t.a?(mystic?'color(srgb .55 .78 1)':'royalblue'):paper?'black':hanafuda?'color(srgb .086 .18 .2)':mystic?'color(srgb .94 .93 .98)':'midnightblue'
  const tx=left+indent+t.pos,ty=lineY+(j+.5)*n*d.gap
  lettering(t.ch,tx,ty)
  if(t.s)ctx.fillRect(tx,ty,t.advance,Math.max(1,n/20))
@@ -336,13 +349,17 @@ function skills(){
  })
  })
 }
-// 竖排中文绘制（潮生花札的式神名、称号、竖引文）。
-function drawVerticalField(k,f,t,l){
- const spec={
-  武将名称:{top:260,maxH:470,maxSize:86,minSize:22,bold:true,multi:false,color:'color(srgb 1 .96 .84)'},
-  武将称号:{top:256,maxH:252,maxSize:44,minSize:18,bold:false,multi:false,color:'color(srgb 1 .95 .79)'},
-  引文:{top:296,maxH:584,maxSize:46,minSize:18,bold:false,multi:true,color:'color(srgb 1 .97 .86)'},
- }[k]
+// 竖排中文绘制（潮生花札与秘轨之牌的纵排武将名、称号、竖引文）。
+function drawVerticalField(k,f,t,l,layout){
+ const mystic=layout==='mystic'
+ const spec=(mystic?{
+  武将名称:{top:290,maxH:368,maxSize:98,minSize:26,bold:true,multi:false,alignTop:true,glow:true,color:'white'},
+  武将称号:{top:300,maxH:264,maxSize:30,minSize:16,bold:false,multi:false,alignTop:true,glow:true,color:'color(srgb .933 .918 .996)'},
+ }:{
+  武将名称:{top:260,maxH:470,maxSize:86,minSize:22,bold:true,multi:false,alignTop:false,glow:false,color:'color(srgb 1 .96 .84)'},
+  武将称号:{top:256,maxH:252,maxSize:44,minSize:18,bold:false,multi:false,alignTop:false,glow:false,color:'color(srgb 1 .95 .79)'},
+  引文:{top:296,maxH:584,maxSize:46,minSize:18,bold:false,multi:true,alignTop:false,glow:false,color:'color(srgb 1 .97 .86)'},
+ })[k]
  const cx=f.x+f.width/2,fontName=l.font&&l.font!=='原字'?l.font:'宋体',extraSpace=l.space||0
  ctx.fillStyle=inks[tones.indexOf(l.tone)]||spec.color
  let size=spec.maxSize,cols=[]
@@ -360,14 +377,16 @@ function drawVerticalField(k,f,t,l){
  }
  const step=size*1.08+extraSpace
  if(!spec.multi&&cols[0]?.length*step>spec.maxH)$('hint').textContent=k+' 内容较长，建议精简后导出'
+ ctx.save()
+ if(spec.glow&&!l.shadow){ctx.shadowColor='color(srgb 0 0 .04 / .85)';ctx.shadowBlur=12;ctx.shadowOffsetY=3}
  ctx.font=(spec.bold?'bold ':'')+size+'px "'+fontName+'",serif'
  ctx.textAlign='center';ctx.textBaseline='middle'
  const colGap=size*1.32,totalCols=cols.length
  const maxColH=Math.max(1,...cols.map(a=>a.length))*step
- const baseTop=spec.top+(spec.maxH-maxColH)/2+step/2
+ const baseTop=spec.alignTop?spec.top+step/2:spec.top+(spec.maxH-maxColH)/2+step/2
  cols.forEach((chars,ci)=>{
   const colX=cx+((totalCols-1)/2-ci)*colGap
-  const startY=totalCols>1?baseTop:spec.top+(spec.maxH-chars.length*step)/2+step/2
+  const startY=totalCols>1||spec.alignTop?baseTop:spec.top+(spec.maxH-chars.length*step)/2+step/2
   chars.forEach((ch,ri)=>{
    const cy=startY+ri*step
    if('—…（）()「」『』【】《》'.includes(ch)){
@@ -379,21 +398,26 @@ function drawVerticalField(k,f,t,l){
    }
   })
  })
+ ctx.restore()
 }
 function draw(guides=true){
  if(!card().bg)return
- const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper',hanafuda=c.layout==='hanafuda'
+ const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic'
+ const facKey=mystic?String(v.势力||'晋').trim():''
+ const fac=mystic&&c.factions?(c.factions[facKey]||c.factions['晋']):null
  hits=[];$('hint').textContent='';$('save').disabled=false
- ctx.clearRect(0,0,c.w,c.h);ctx.drawImage(c.bg,0,0);queue=new Map()
+ ctx.clearRect(0,0,c.w,c.h);ctx.drawImage(fac?.bg||c.bg,0,0);queue=new Map()
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
- // 潮生花札立绘含透明区域，保留底图蜃气楼夜景透出。
- if(!hanafuda){ctx.fillStyle=index?'ivory':'midnightblue';ctx.fillRect(x,y,w,h)}
+ // 潮生花札与秘轨之牌立绘含透明区域，保留底图夜景/星海法阵透出。
+ if(!hanafuda&&!mystic){ctx.fillStyle=index?'ivory':'midnightblue';ctx.fillRect(x,y,w,h)}
  const a=d.art?assets.get(d.art):c.art.img,r=d.art?Math.max(w/a.width,h/a.height):1
  paint('立绘',x,y,w,h,()=>ctx.drawImage(a,d.art?x+(w-a.width*r)/2:c.art.x,d.art?y+(h-a.height*r)/2:c.art.y,a.width*r,a.height*r))
  ctx.restore()
- paint('边框',x,y,w,h,()=>{
+ const fullOv=c.overlay.width===c.w&&c.overlay.height===c.h
+ paint('边框',fullOv?0:x,fullOv?0:y,fullOv?c.w:w,fullOv?c.h:h,()=>{
  if(index)ctx.globalCompositeOperation='multiply'
- ctx.drawImage(c.overlay,x,y)
+ ctx.drawImage(c.overlay,fullOv?0:x,fullOv?0:y)
+ if(fac?.archGlow){ctx.save();ctx.globalCompositeOperation='screen';ctx.drawImage(fac.archGlow,608,58);ctx.restore()}
  })
  if(c.sign&&!d.art&&v.武将名称==='海明威'){ctx.save();ctx.globalCompositeOperation='multiply';ctx.drawImage(c.sign.img,c.sign.x,c.sign.y);ctx.restore()}
  const hp=+v.体力数字
@@ -402,6 +426,14 @@ function draw(guides=true){
    paint('体力数字',102,88,552,92,()=>{
     const r=Math.min(1,6/hp)
     for(let j=0;j<hp;j++)ctx.drawImage(c.orb.img,102+j*92*r,88+46*(1-r),c.orb.img.width*r,c.orb.img.height*r)
+   })
+  }else if(mystic){
+   paint('体力数字',1201,211,70,524,()=>{
+    const r=Math.min(1,6/hp)
+    const lastBottom=228+(Math.max(1,hp)-1)*86*r+c.orb.img.height*r
+    ctx.save();ctx.strokeStyle='color(srgb .92 .91 .98 / .36)';ctx.lineWidth=2
+    ctx.beginPath();ctx.moveTo(1236,211);ctx.lineTo(1236,Math.max(320,lastBottom+6));ctx.stroke();ctx.restore()
+    for(let j=0;j<hp;j++)ctx.drawImage(c.orb.img,1201+35*(1-r),228+j*86*r,c.orb.img.width*r,c.orb.img.height*r)
    })
   }else{
    paint('体力数字',1079,41,352,88,()=>{for(let j=0;j<hp;j++){let r=Math.min(1,4/hp);ctx.drawImage(c.orb.img,1431-(j+1)*88*r,41+44*(1-r),c.orb.img.width*r,c.orb.img.height*r)}})
@@ -412,21 +444,22 @@ function draw(guides=true){
  if(k.startsWith('技能')||!t)continue
  paint(k,f.x,f.y,f.width,f.height,l=>{
  if(!l.outline&&!l.shadow&&t===f.value&&(!l.font||l.font==='原字')&&!l.space&&(!l.tone||l.tone==='原色')){ctx.drawImage(f.img,f.x,f.y);return}
- if(hanafuda&&['武将名称','武将称号','引文'].includes(k)){drawVerticalField(k,f,t,l);return}
+ if((hanafuda&&['武将名称','武将称号','引文'].includes(k))||(mystic&&['武将名称','武将称号'].includes(k))){drawVerticalField(k,f,t,l,c.layout);return}
  ctx.letterSpacing=(l.space||0)+'px'
 
- const quote=k==='引文',multi=quote
- let width=({武将名称:index?620:625,英文名:index?610:560,武将称号:index?340:258,势力:index?110:193,评价者:490,设计师:hanafuda?360:450,画师:hanafuda?360:450,说明:450,体力数字:55,扩展名:hanafuda?360:index?295:285})[k]|| (quote?540:f.width)
- let height=quote?165:f.height
+ const quote=k==='引文'&&!mystic,multi=quote
+ let width=({武将名称:index?620:625,英文名:mystic?260:index?610:560,武将称号:index?340:258,势力:mystic?120:index?110:193,评价者:490,设计师:mystic?340:hanafuda?360:450,画师:mystic?340:hanafuda?360:450,说明:450,体力数字:55,扩展名:mystic?340:hanafuda?360:index?295:285,引文:mystic?1080:540})[k]||f.width
+ let height=quote?165:mystic&&k==='引文'?38:mystic&&k==='势力'?88:f.height
  let left=f.x+(f.width-width)/2
- if(quote||k==='设计师'||k==='说明'||(!index&&!hanafuda&&['武将名称','英文名'].includes(k)))left=f.x
- if(k==='画师'||k==='评价者')left=f.x+f.width-width
+ if(quote||k==='设计师'||k==='说明'||(!index&&!hanafuda&&!mystic&&['武将名称','英文名'].includes(k)))left=f.x
+ if(k==='画师'||k==='评价者'||(mystic&&k==='引文'))left=f.x+f.width-width
  const dark=index?'saddlebrown':'midnightblue'
- ctx.fillStyle=hanafuda?(k==='扩展名'?'color(srgb 1 .886 .63)':'color(srgb 1 .93 .77)'):index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
+ ctx.fillStyle=mystic?(k==='势力'?'white':k==='扩展名'?'color(srgb .96 .95 1 / .92)':k==='引文'?'color(srgb .93 .92 .97 / .88)':'color(srgb .88 .87 .95 / .78)'):hanafuda?(k==='扩展名'?'color(srgb 1 .886 .63)':'color(srgb 1 .93 .77)'):index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
  ctx.fillStyle=inks[tones.indexOf(l.tone)]||ctx.fillStyle
- let size=quote?38:f.height,lines=[]
- for(;size>=16;size--){
- ctx.font=(k==='武将名称'?'bold ':'')+size+'px "'+(l.font&&l.font!=='原字'?l.font:'宋体')+'",serif'
+ const defaultFont=mystic&&k==='势力'?'马善政楷书':mystic&&k==='英文名'?'Georgia':'宋体'
+ let size=quote?38:mystic&&k==='势力'?82:mystic&&k==='引文'?28:mystic&&k==='英文名'?18:f.height,lines=[]
+ for(;size>=(mystic&&k==='英文名'?12:16);size--){
+ ctx.font=(k==='武将名称'?'bold ':'')+size+'px "'+(l.font&&l.font!=='原字'?l.font:defaultFont)+'",serif'
  lines=[]
  for(const part of t.split('\n')){
  let line=''
@@ -435,11 +468,18 @@ function draw(guides=true){
  }
  if(lines.length===1&&ctx.measureText(t).width<=width||multi&&lines.length*size*1.27<=height)break
  }
- if(size<16){size=16;$('hint').textContent=k+' 内容较长，建议精简后导出'}
- ctx.save();ctx.beginPath();ctx.rect(left,f.y-5,width,height+10);ctx.clip()
- ctx.textAlign=multi||k==='设计师'||k==='说明'?'left':k==='画师'||k==='评价者'?'right':'center'
+ if(size<(mystic&&k==='英文名'?12:16)){size=mystic&&k==='英文名'?12:16;$('hint').textContent=k+' 内容较长，建议精简后导出'}
+ ctx.save()
+ if(mystic&&k==='势力'&&!l.shadow){ctx.shadowColor='color(srgb 0 0 .05 / .85)';ctx.shadowBlur=10;ctx.shadowOffsetY=2}
+ ctx.beginPath();ctx.rect(left-8,f.y-12,width+16,height+24);ctx.clip()
+ ctx.textAlign=multi||k==='设计师'||k==='说明'?'left':k==='画师'||k==='评价者'||(mystic&&k==='引文')?'right':'center'
  ctx.textBaseline='middle'
- lines.forEach((s,j)=>lettering(s,left+(ctx.textAlign==='left'?0:ctx.textAlign==='right'?width:width/2),f.y+(multi?(j+.5)*size*1.27:height/2),width));ctx.restore()
+ lines.forEach((s,j)=>{
+  const tx=left+(ctx.textAlign==='left'?0:ctx.textAlign==='right'?width:width/2),ty=f.y+(multi?(j+.5)*size*1.27:f.height/2)
+  if(mystic&&k==='势力'&&!l.outline){ctx.save();ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='color(srgb .06 .05 .12 / .82)';ctx.strokeText(s,tx,ty,width);ctx.restore()}
+  lettering(s,tx,ty,width)
+ })
+ ctx.restore()
  })
  }
  skills()
@@ -718,7 +758,7 @@ $('download').onclick=()=>{
  out.toBlob(blob=>{if(blob)download(blob,(doc().values.武将名称||'武将')+'-'+names[state.index]+'.'+blob.type.split('/')[1]);$('export').close()},'image/'+type,.96)
 }
 
-const localMode=location.protocol==='file:',installed=new Set(),catalogEntries=cards.slice()
+const localMode=location.protocol==='file:',installed=new Set(),catalogEntries=cards.slice(),loadedPackFonts=new Set()
 const cacheName='ib-studio-packs-v1'
 let installedOnly=false,busy=false,cache
 const mb=n=>(n/1048576).toFixed(2)+' MB'
@@ -734,12 +774,41 @@ async function initPacks(){
  }else{
  cache=await caches.open(cacheName)
  const urls=new Map(cards.map(c=>[packURL(c),c.id]))
+ const fontUrls=new Set(cards.flatMap(c=>(c.fontAssets||[]).map(f=>packURL(f))))
  for(const req of await cache.keys()){
  if(urls.has(req.url))installed.add(urls.get(req.url))
+ else if(fontUrls.has(req.url))continue
  else if(req.url.startsWith(new URL(embedded?'community-packs/':'packs/',embedded?.dataset.base||location.href).href))await cache.delete(req)
  }
  }
  }catch{notice('无法保存安装记录')}
+}
+// 按需加载并缓存模板配套字体，使用 ArrayBuffer 规避桌面端跨源 font-src 限制。
+async function loadPackFonts(c){
+ for(const f of c.fontAssets||[]){
+  if(loadedPackFonts.has(f.name))continue
+  try{
+   if(localMode){
+    const style=document.createElement('style')
+    style.textContent='@font-face{font-family:"'+f.name+'";src:url("'+f.path+'") format("truetype")}'
+    document.head.append(style)
+    await document.fonts.load('48px "'+f.name+'"')
+   }else{
+    const url=packURL(f)
+    let res=await cache?.match(url)
+    if(!res){
+     res=await fetch(url,{cache:'no-store'})
+     if(!res.ok)throw Error('字体下载失败')
+     if(cache)await cache.put(url,res.clone())
+    }
+    const buf=await res.arrayBuffer()
+    const face=await new FontFace(f.name,buf).load()
+    document.fonts.add(face)
+   }
+   loadedPackFonts.add(f.name)
+   if(!fonts.includes(f.name))fonts.push(f.name)
+  }catch(err){console.warn('模板配套字体加载失败:',f.name,err)}
+ }
 }
 // 离线文件不能直接请求相邻的 JSON，只加载构建时生成的固定本地包。
 function localPack(c){
@@ -767,6 +836,13 @@ async function readPack(i){
  }
  for(const k of ['bg','overlay','band'])pack[k]=await picture(pack[k])
  for(const f of [...pack.fields,pack.orb,pack.sign,pack.art].filter(Boolean))f.img=await picture(f.img)
+ if(pack.factions){
+  for(const item of Object.values(pack.factions)){
+   if(item.bg)item.bg=await picture(item.bg)
+   if(item.archGlow)item.archGlow=await picture(item.archGlow)
+  }
+ }
+ await loadPackFonts(c)
  if(response&&cache&&!installed.has(c.id))await cache.put(packURL(c),response)
  cards[i]={...c,...pack}
  installed.add(c.id)
@@ -794,7 +870,13 @@ async function removePack(i){
  if(!confirm('卸载「'+c.name+'」？保留草稿和工程，重新安装后可以继续编辑。'))return
  busy=true
  try{
- if(cache)await cache.delete(packURL(c))
+ if(cache){
+  await cache.delete(packURL(c))
+  for(const f of c.fontAssets||[]){
+   const usedElsewhere=catalogEntries.some(other=>other.id!==c.id&&installed.has(other.id)&&(other.fontAssets||[]).some(of=>of.path===f.path))
+   if(!usedElsewhere)await cache.delete(packURL(f))
+  }
+ }
  installed.delete(c.id);cards[i]=catalogEntries[i]
  if(localMode)rememberLocal()
  if(i===state.index)render()

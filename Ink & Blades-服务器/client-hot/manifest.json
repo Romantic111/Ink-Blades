@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.94",
+  "uiVersion": "1.0.95",
   "nativeVersion": "1.0.11",
-  "sourceHash": "2a1b79b9738ee0b3",
+  "sourceHash": "4978cf2d8099e37d",
   "minNativeVersion": "1.0.0",
-  "hash": "fad9f6640a31b3fc",
-  "notes": "正赛对决新增分界线同分保护，更新比赛指南及 Word 细则。",
-  "publishedAt": 1798189392183
+  "hash": "490f1b708a67ce54",
+  "notes": "设计工坊内置【幻】秘轨之牌模板（含六势力换色与配套字体）",
+  "publishedAt": 1798285468650
 }

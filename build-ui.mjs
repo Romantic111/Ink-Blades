@@ -142,7 +142,10 @@ function sourceHash() {
   const preview = path.join(clientDir, 'preview');
   const catalog = JSON.parse(fs.readFileSync(path.join(preview, 'catalog.json'), 'utf8'));
   files.push(...['studio.js','studio.template.html','catalog.json'].map(name=>path.join(preview,name)),
-    ...catalog.map(card=>path.join(preview,'packs',path.basename(card.path))));
+    ...catalog.flatMap(card=>[
+      path.join(preview,'packs',path.basename(card.path)),
+      ...(card.fontAssets||[]).map(f=>path.join(preview,'packs',path.basename(f.path))),
+    ]));
   return fingerprint(clientDir, [...files, ...walk(path.join(clientDir, 'src')), ...walk(path.join(clientDir, 'public'))]);
 }
 
@@ -177,8 +180,11 @@ function syncHotBundle() {
   // 社区模板仅在服务器分发，不打入原生安装包。
   const packs = path.join(hotOutDir, 'community-packs');
   fs.mkdirSync(packs, { recursive: true });
-  for (const { path: file } of JSON.parse(fs.readFileSync(path.join(clientDir, 'preview', 'catalog.json'), 'utf8'))) {
-    fs.copyFileSync(path.join(clientDir, 'preview', 'packs', path.basename(file)), path.join(packs, path.basename(file)));
+  for (const card of JSON.parse(fs.readFileSync(path.join(clientDir, 'preview', 'catalog.json'), 'utf8'))) {
+    fs.copyFileSync(path.join(clientDir, 'preview', 'packs', path.basename(card.path)), path.join(packs, path.basename(card.path)));
+    for (const font of card.fontAssets || []) {
+      fs.copyFileSync(path.join(clientDir, 'preview', 'packs', path.basename(font.path)), path.join(packs, path.basename(font.path)));
+    }
   }
 
   const hash = fingerprint(hotOutDir, walk(hotOutDir));

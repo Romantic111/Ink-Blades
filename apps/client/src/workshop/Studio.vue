@@ -27,7 +27,11 @@ if (props.inline) {
   config.dataset.inline = '1'
 }
 config.textContent = JSON.stringify(catalog.map(card => ({
-  ...card, path: card.path.replace(/^packs\//, 'community-packs/'),
+  ...card,
+  path: card.path.replace(/^packs\//, 'community-packs/'),
+  ...('fontAssets' in card && Array.isArray(card.fontAssets)
+    ? { fontAssets: card.fontAssets.map(f => ({ ...f, path: f.path.replace(/^packs\//, 'community-packs/') })) }
+    : {}),
 }))).replaceAll('<', '\\u003c')
 const editor = document.createElement('script')
 editor.src = absolute(scriptUrl)

@@ -1,21 +1,21 @@
 {
   "nativeVersion": "1.0.5",
   "minNativeVersion": "1.0.0",
-  "notes": "修复客户端无法联网，自动将旧官方 IP 迁移至 sjd-action.top。旧版无法联网时请覆盖安装新版。",
+  "notes": "Windows 1.0.10 与 Android 1.0.8 内置网页 1.0.94，更新正赛同分保护规则说明和比赛文档。Android 沿用 1.0.7 的调试签名。",
   "platformVersions": {
+    "windows": "1.0.10",
+    "android": "1.0.8"
+  },
+  "previousPlatformVersions": {
     "windows": "1.0.9",
     "android": "1.0.7"
   },
-  "previousPlatformVersions": {
-    "windows": "1.0.8",
-    "android": "1.0.6"
-  },
   "installers": {
-    "tag": "client-win-1.0.9-android-1.0.7",
+    "tag": "client-win-1.0.10-android-1.0.8",
     "sha256": {
-      "InkBlades_1.0.9_x64-setup.exe": "099ac03ede16000013dd32a0990339aa20c0a3baf78cd686fe9de3e75b8c2c0b",
-      "InkBlades_1.0.9_x64_zh-CN.msi": "9e7f1ad16d9e4d390cf846da490fc8a066d8ac4637ba62178e768eb09ca6a079",
-      "InkBlades_1.0.7_android.apk": "e6560d56a6325896473676440a6a5565e0320a1de41606effae4f4897dc260dc"
+      "InkBlades_1.0.10_x64-setup.exe": "6126d42536cf784e4c5fb8c9e6a61112a5b24b4e1b062ba36df3d443e4b70dc0",
+      "InkBlades_1.0.10_x64_zh-CN.msi": "3beb521132217ce9c8ad352fd8068e00250373a3086738e7d65dc567e6d284af",
+      "InkBlades_1.0.8_android.apk": "effc1738bc9becaca09082d58305a46216bdf0224b3e386b5037b1ed22f0a758"
     }
   }
 }

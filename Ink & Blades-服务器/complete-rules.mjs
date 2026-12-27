@@ -107,7 +107,7 @@ export async function rankings(db) {
 
   // 实时三榜（天骄榜 / 小队物资榜 / 富豪榜），每榜仅取前 20 名
   const [prodigyRows, teamSupplyRows, wealthRows] = await Promise.all([
-    // 天骄榜：所有已结算轮次中单个合格设计的基础评审总分最高前 20（严禁包含 review 盲审中轮次）
+    // 天骄榜：所有已结算轮次中单个合格设计的综合总分（基础评审总分 + 威龙豪意值）最高前 20（严禁包含 review 盲审中轮次）
     rows(db,`SELECT a.code,
       ((a.round-1)/30)+1 AS match,
       ((a.round-1)%30)+1 AS round,
@@ -120,7 +120,9 @@ export async function rankings(db) {
       MAX(u.uid) AS uid,
       COALESCE(r.nickname,p.name) AS nickname,
       COALESCE(gp.team_name,gp.team_id,r.team,'') AS team,
-      ROUND(SUM(COALESCE(s.base,0)),2) AS totalScore,
+      ROUND(SUM(COALESCE(s.base,0)),2) AS baseScore,
+      ROUND(SUM(CASE WHEN r.operator='威龙' THEN COALESCE(s.spirit,0) ELSE 0 END),2) AS spiritScore,
+      ROUND(SUM(COALESCE(s.base,0) + CASE WHEN r.operator='威龙' THEN COALESCE(s.spirit,0) ELSE 0 END),2) AS totalScore,
       COUNT(s.judge) AS judgeCount
       FROM assignment a
       JOIN game_round g ON g.id=a.round
@@ -134,7 +136,7 @@ export async function rankings(db) {
         AND NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=a.player)
       GROUP BY a.code
       HAVING COUNT(s.judge)>0 AND SUM(CASE WHEN s.decision='qualified' THEN 0 ELSE 1 END)=0
-      ORDER BY totalScore DESC, a.round ASC, a.code ASC
+      ORDER BY totalScore DESC, baseScore DESC, a.round ASC, a.code ASC
       LIMIT 20`),
     // 小队物资榜：小队局内实时收获前 20（已撤离/终局取 carried，其余取当前 cash）
     rows(db,`SELECT p.match_id AS match,

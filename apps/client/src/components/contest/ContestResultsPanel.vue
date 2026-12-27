@@ -44,6 +44,10 @@ const scoreText = (value?: number | null) => {
   const num = Number(value || 0);
   return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.?0+$/, '');
 };
+const spiritDeltaText = (value?: number | null) => {
+  const num = Number(value || 0);
+  return `${num > 0 ? '+' : ''}${scoreText(num)}`;
+};
 
 function formatUpdatedTime(ts?: number): string {
   if (!ts) return '';
@@ -70,7 +74,7 @@ const liveTabs = computed(() => [
   {
     key: 'prodigy' as const,
     label: '天骄榜',
-    desc: '全部已结算轮次中单个合格设计的基础评审总分最高前 20 名',
+    desc: '全部已结算轮次中单个合格设计的综合总分最高前 20 名（含威龙豪意值）',
     count: liveData.value.prodigy.length,
   },
   {
@@ -195,13 +199,22 @@ onUnmounted(() => {
             <div class="whitespace-pre-wrap leading-relaxed">{{ body }}</div>
           </section>
         </template>
-        <div class="flex justify-between border-t border-line pt-4 font-bold">
-          <span>评审明细</span><span class="text-accent">基础总分 {{ scoreText(selected.totalScore) }}</span>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 font-bold">
+          <span>评审明细</span>
+          <span class="text-accent">
+            总分 {{ scoreText(selected.totalScore) }}
+            <span
+              v-if="selected.spiritScore"
+              class="ml-1 text-xs font-normal text-ink-2"
+            >
+              （基础 {{ scoreText(selected.baseScore) }} · 豪意 {{ spiritDeltaText(selected.spiritScore) }}）
+            </span>
+          </span>
         </div>
         <section v-for="(review, index) in selected.design.reviews" :key="index" class="rounded-lg border border-line p-3">
           <div class="flex flex-wrap gap-3 text-sm font-medium">
             <span>评委 {{ index + 1 }}</span><span>{{ scoreText(review.base) }} 分</span>
-            <span v-if="review.spirit != null">豪意值 {{ review.spirit }}</span>
+            <span v-if="review.spirit != null">豪意值 {{ spiritDeltaText(review.spirit) }}</span>
           </div>
           <div class="mt-2 whitespace-pre-wrap text-ink-2">{{ review.comment || '未填写评语' }}</div>
         </section>
@@ -315,6 +328,9 @@ onUnmounted(() => {
                   {{ scoreText(item.totalScore) }} 分
                 </span>
                 <span class="ml-1 text-[11px] text-ink-3">({{ item.judgeCount }}评)</span>
+                <div v-if="item.spiritScore" class="text-[11px] text-ink-3 font-[family-name:var(--font-mono)]">
+                  基础 {{ scoreText(item.baseScore) }} · 豪意 {{ spiritDeltaText(item.spiritScore) }}
+                </div>
               </div>
             </div>
             <div class="min-w-0">
@@ -364,7 +380,7 @@ onUnmounted(() => {
                 <th class="py-2 pr-3 font-medium">轮次</th>
                 <th class="py-2 pr-3 font-medium">设计作品</th>
                 <th class="py-2 pr-3 font-medium">设计师</th>
-                <th class="py-2 font-medium text-right">基础总分</th>
+                <th class="py-2 font-medium text-right">综合总分</th>
               </tr>
             </thead>
             <tbody>
@@ -415,6 +431,9 @@ onUnmounted(() => {
                   <span class="font-bold font-[family-name:var(--font-mono)] text-accent">
                     {{ scoreText(item.totalScore) }} 分
                   </span>
+                  <div v-if="item.spiritScore" class="text-[11px] text-ink-2 font-[family-name:var(--font-mono)]">
+                    基础 {{ scoreText(item.baseScore) }} · 豪意 {{ spiritDeltaText(item.spiritScore) }}
+                  </div>
                   <div class="text-[11px] text-ink-3">{{ item.judgeCount }} 位评委</div>
                   <button v-if="item.design" type="button" class="mt-1 cursor-pointer text-sm text-accent hover:underline"
                     @click="openDesign(item)">查看设计与评语</button>

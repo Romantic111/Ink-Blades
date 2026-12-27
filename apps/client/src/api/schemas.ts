@@ -753,6 +753,8 @@ export const liveProdigyItemSchema = z.object({
   uid: z.number().nullable().optional(),
   nickname: z.string(),
   team: z.string().default(''),
+  baseScore: z.number().optional(),
+  spiritScore: z.number().optional(),
   totalScore: z.number().default(0),
   judgeCount: z.number().default(0),
 });

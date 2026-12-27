@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.96",
+  "uiVersion": "1.0.97",
   "nativeVersion": "1.0.11",
-  "sourceHash": "1daa199c384f52b9",
+  "sourceHash": "8170ff9d9c899a3f",
   "minNativeVersion": "1.0.0",
-  "hash": "cf7f3be39e87d040",
-  "notes": "修复秘轨之牌背景黑线接缝并新增自定义势力 RGB 调色盘",
-  "publishedAt": 1798309264228
+  "hash": "2be57ef16f0e2fe7",
+  "notes": "天骄榜计分纳入威龙豪意值并展示基础分与豪意明细",
+  "publishedAt": 1798358286901
 }

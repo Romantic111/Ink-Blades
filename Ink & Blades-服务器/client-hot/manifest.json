@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.102",
+  "uiVersion": "1.0.103",
   "nativeVersion": "1.0.11",
-  "sourceHash": "ee5348ae25b5ea00",
+  "sourceHash": "a88b6871fd507e12",
   "minNativeVersion": "1.0.0",
-  "hash": "7331fc0dd331ad4d",
-  "notes": "设计工坊新增内置模板「忘川幻境 · 鎏金丹青卷」及配套字体，支持 RGB 调色盘联动整体与体力勾玉同步变色",
-  "publishedAt": 1798387133449
+  "hash": "05b734f200b775c3",
+  "notes": "修正「忘川幻境 · 鎏金丹青卷」模板来源署名为祭祀",
+  "publishedAt": 1798387562551
 }

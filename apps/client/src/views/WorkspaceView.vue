@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, h, reactive, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   ArrowLeft,
@@ -68,6 +68,7 @@ import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-
 import GlassTabMenuNav, { type MobileRootTab } from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
 import FluidNoticeIsland from '@/components/motion/FluidNoticeIsland.vue';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileModalStore } from '@/stores/profileModal';
 import { useContactsStore, type ContactsSection } from '@/stores/contacts';
@@ -189,7 +190,13 @@ const filteredGroupMembers = computed(() => {
   );
 });
 
-const Studio = defineAsyncComponent(() => import('@/workshop/Studio.vue'));
+const Studio = defineAsyncComponent({
+  loader: () => import('@/workshop/Studio.vue'),
+  loadingComponent: {
+    render: () => h(ShimmerSkeleton, { variant: 'studio', label: '正在加载设计工坊' }),
+  },
+  delay: 80,
+});
 const mobileProfileDrawerRef = ref<InstanceType<typeof MobileProfileDrawer> | null>(null);
 const mobileStudioRef = ref<{ closeInnerDialog?: () => boolean } | null>(null);
 const desktopStudioRef = ref<{ closeInnerDialog?: () => boolean } | null>(null);
@@ -1886,9 +1893,12 @@ onUnmounted(() => {
           >
             {{ store.listError }}
           </p>
-          <p v-else-if="store.loadingList && !store.conversations.length" class="p-[var(--space-3)] text-center text-[length:var(--text-sm)] text-ink-3">
-            正在加载会话...
-          </p>
+          <ShimmerSkeleton
+            v-else-if="store.loadingList && !store.conversations.length"
+            variant="conversations"
+            :count="7"
+            label="正在加载会话列表"
+          />
           <p v-else-if="!filteredConversations.length" class="p-[var(--space-3)] text-center text-[length:var(--text-sm)] text-ink-3">
             暂无匹配会话
           </p>

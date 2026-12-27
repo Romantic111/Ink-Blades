@@ -31,6 +31,7 @@ import { useToastStore } from '@/stores/toast';
 import CommunityHub from '@/components/CommunityHub.vue';
 import HoloPassCard from '@/components/motion/HoloPassCard.vue';
 import InkGlassProgress from '@/components/motion/InkGlassProgress.vue';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -926,12 +927,17 @@ watch(
             <MessageSquareText class="size-3.5 text-accent" />
             <span>留言板（{{ wallItems.length }}）</span>
           </h3>
-          <span v-if="wallLoading" class="text-[length:var(--text-xs)] text-ink-3">加载中...</span>
         </div>
 
         <p v-if="wallError" class="m-0 text-[length:var(--text-xs)] text-accent">{{ wallError }}</p>
 
-        <ul v-if="wallItems.length" class="m-0 list-none divide-y divide-hairline p-0">
+        <ShimmerSkeleton
+          v-if="wallLoading && !wallItems.length"
+          variant="comments"
+          :count="2"
+          label="正在加载留言板"
+        />
+        <ul v-else-if="wallItems.length" class="m-0 list-none divide-y divide-hairline p-0">
           <li
             v-for="item in wallItems"
             :key="item.id"
@@ -1001,9 +1007,9 @@ watch(
               img-class="size-11 shrink-0 rounded-[var(--radius-sm)] border border-hairline object-cover"
             />
           </template>
-          <span v-else-if="loadingMoments" class="text-[length:var(--text-xs)] text-ink-3">
-            加载中...
-          </span>
+          <div v-else-if="loadingMoments" class="flex items-center gap-1.5" aria-busy="true" aria-label="正在加载朋友圈预览">
+            <span v-for="n in 3" :key="n" class="ib-shimmer size-11 shrink-0 rounded-[var(--radius-sm)]" />
+          </div>
           <span v-else class="truncate text-[length:var(--text-xs)] text-ink-3">
             {{ momentsSnippet || '查看 Ta 的朋友圈动态' }}
           </span>

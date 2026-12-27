@@ -10,6 +10,7 @@ import {
   Sparkles,
   Users,
 } from 'lucide-vue-next';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import { usePlazaStore, type PlazaChannel } from '@/stores/plaza';
 
@@ -116,9 +117,12 @@ onMounted(() => {
             清除筛选
           </button>
         </div>
-        <p v-if="store.loadingTopics && !store.topics.length" class="m-0 px-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-          加载话题中...
-        </p>
+        <ShimmerSkeleton
+          v-if="store.loadingTopics && !store.topics.length"
+          variant="topics"
+          :count="6"
+          label="正在加载热门话题"
+        />
         <p v-else-if="!store.topics.length" class="m-0 px-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
           发帖带 #话题# 就能建话题
         </p>

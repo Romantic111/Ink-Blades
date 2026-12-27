@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Award, Coins, Crown, RefreshCw, Search, Users } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { LiveProdigyItem, RankingsResponse } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useProfileModalStore } from '@/stores/profileModal';
@@ -255,6 +256,13 @@ onUnmounted(() => {
     >
       {{ errorText }}
     </div>
+
+    <ShimmerSkeleton
+      v-if="loading && !data"
+      variant="leaderboard"
+      :count="6"
+      label="正在加载三角D实时排行榜"
+    />
 
     <!-- 三角D实时三榜（前 20 名） -->
     <section

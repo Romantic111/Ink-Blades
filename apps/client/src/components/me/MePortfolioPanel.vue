@@ -11,6 +11,7 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import HoloPassCard from '@/components/motion/HoloPassCard.vue';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import { useLightboxStore } from '@/stores/lightbox';
 import { useProfileModalStore } from '@/stores/profileModal';
 import { compressImageToJpeg } from '@/utils/imageCompress';
@@ -201,9 +202,12 @@ onMounted(() => {
       {{ errorMsg }}
     </p>
 
-    <p v-else-if="loading && !data" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-      正在加载作品集与荣誉档案...
-    </p>
+    <ShimmerSkeleton
+      v-else-if="loading && !data"
+      variant="cards"
+      :count="4"
+      label="正在加载作品集与荣誉档案"
+    />
 
     <template v-else-if="data">
       <!-- 访客模式下展示作者名片 -->

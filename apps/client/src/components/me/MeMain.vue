@@ -7,6 +7,7 @@ import {
   RefreshCw,
 } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
+import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
 import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import MePortfolioPanel from './MePortfolioPanel.vue';
 import MySubmissions from './MySubmissions.vue';
@@ -274,9 +275,7 @@ onMounted(() => {
             </AppButton>
           </div>
 
-          <p v-if="loadingPosts" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-            正在加载...
-          </p>
+          <FeedSkeletonList v-if="loadingPosts" variant="plaza" :count="2" />
           <p
             v-else-if="!myPosts.length"
             class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"

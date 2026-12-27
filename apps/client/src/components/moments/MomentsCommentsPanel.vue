@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { CornerDownRight, ImagePlus, Send, Trash2, X } from 'lucide-vue-next';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
@@ -150,9 +151,12 @@ async function handleSubmit(): Promise<void> {
       <p v-if="errorText" class="m-0 text-[length:var(--text-xs)] text-accent">{{ errorText }}</p>
     </div>
 
-    <p v-if="loading && !comments.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-      加载评论中...
-    </p>
+    <ShimmerSkeleton
+      v-if="loading && !comments.length"
+      variant="comments"
+      :count="2"
+      label="正在加载评论"
+    />
     <p v-else-if="!comments.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
       还没有评论
     </p>

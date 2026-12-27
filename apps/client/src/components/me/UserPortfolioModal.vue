@@ -9,6 +9,7 @@ import type { UserProfile } from '@/api/schemas';
 import { useAuthStore } from '@/stores/auth';
 import { useContactsStore } from '@/stores/contacts';
 import { useProfileModalStore } from '@/stores/profileModal';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import MePortfolioPanel from './MePortfolioPanel.vue';
 import ProfileCanvas from './ProfileCanvas.vue';
 
@@ -195,9 +196,11 @@ watch(
 
       <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-3)]">
         <template v-if="profileModal.activeTab === 'profile'">
-          <p v-if="loadingProfile && !targetProfile" class="py-10 text-center text-[length:var(--text-sm)] text-ink-3">
-            正在加载设计师主页...
-          </p>
+          <ShimmerSkeleton
+            v-if="loadingProfile && !targetProfile"
+            variant="profile"
+            label="正在加载设计师主页"
+          />
           <div v-else-if="profileError" class="py-10 text-center space-y-2">
             <p class="m-0 text-[length:var(--text-sm)] text-accent">{{ profileError }}</p>
           </div>

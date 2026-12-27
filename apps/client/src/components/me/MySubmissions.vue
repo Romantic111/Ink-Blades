@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { z } from 'zod';
 import { useTools } from '@/api/tools';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 
 const item = z.object({
   title:z.string(), category:z.string(), event:z.string(), status:z.string(),
@@ -36,6 +37,7 @@ onMounted(load);
     </div>
     <p class="text-ink-2">仅本人可查看此列表 · 共 {{matches.length}} 条</p>
     <p v-if="message" role="alert" class="text-accent">{{message}}</p>
+    <ShimmerSkeleton v-else-if="busy && !entries.length" variant="rows" :count="4" label="正在加载我的投稿" />
     <p v-else-if="!busy && !matches.length" class="py-8 text-center text-ink-2">
       {{entries.length?'没有符合条件的投稿':'还没有找到与当前账号关联的稿件'}}
     </p>

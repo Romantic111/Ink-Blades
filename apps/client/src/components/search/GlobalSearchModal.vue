@@ -25,6 +25,7 @@ import {
 } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { GlobalSearchResponse } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -437,9 +438,13 @@ watch(query, () => {
           </div>
         </section>
 
-        <p v-if="!isCommandPrefix && loading && !result" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-          搜索中...
-        </p>
+        <ShimmerSkeleton
+          v-if="!isCommandPrefix && loading && !result"
+          variant="rows"
+          :count="4"
+          compact
+          label="正在搜索全站内容"
+        />
 
         <template v-else-if="!isCommandPrefix && result">
           <p

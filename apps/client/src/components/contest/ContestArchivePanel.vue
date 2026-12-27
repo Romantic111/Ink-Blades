@@ -14,6 +14,7 @@ import type {
   DesignerLeaderboardItem,
   DesignerLeaderboardResponse,
 } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import DesignerHoverCard from '@/components/ui/DesignerHoverCard.vue';
@@ -555,9 +556,12 @@ onMounted(() => {
       </p>
 
       <template v-if="viewMode === 'archive'">
-        <p v-if="loadingList && !seasons.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
-          加载赛事列表...
-        </p>
+        <ShimmerSkeleton
+          v-if="loadingList && !seasons.length"
+          variant="cards"
+          :count="3"
+          label="正在加载历届赛事列表"
+        />
         <div v-else class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <button
             v-for="s in seasons"
@@ -623,9 +627,12 @@ onMounted(() => {
         </span>
       </p>
 
-      <p v-if="loadingLeaderboard && !leaderboardData" class="m-0 py-6 text-center text-[length:var(--text-xs)] text-ink-3">
-        正在汇总跨届设计师战绩...
-      </p>
+      <ShimmerSkeleton
+        v-if="loadingLeaderboard && !leaderboardData"
+        variant="leaderboard"
+        :count="6"
+        label="正在汇总跨届设计师荣誉榜"
+      />
       <p
         v-else-if="!leaderboardData || !leaderboardData.leaderboard.length"
         class="m-0 py-6 text-center text-[length:var(--text-xs)] text-ink-3"
@@ -819,9 +826,12 @@ onMounted(() => {
         </div>
 
         <div class="rounded-[var(--radius-md)] border border-line bg-surface p-3.5 sm:p-4">
-          <p v-if="loadingEntries" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
-            加载归档作品中...
-          </p>
+          <ShimmerSkeleton
+            v-if="loadingEntries"
+            variant="cards"
+            :count="4"
+            label="正在加载归档作品"
+          />
           <p v-else-if="!filteredEntries.length" class="m-0 py-4 text-center text-[length:var(--text-xs)] text-ink-3">
             当前筛选条件下暂无归档作品，版主可直接点击右上角「新增作品」或前往管理后台录入。
           </p>

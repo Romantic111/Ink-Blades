@@ -67,8 +67,45 @@ const classes = computed(() =>
 </script>
 
 <template>
-  <button v-bind="restAttrs" :type="type" :disabled="disabled || loading" :aria-busy="loading" :class="classes">
-    <span v-if="loading" class="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+  <button
+    v-bind="restAttrs"
+    :type="type"
+    :disabled="disabled || loading"
+    :aria-busy="loading"
+    :class="[classes, loading && 'ib-btn-shimmer-loading relative overflow-hidden']"
+  >
     <slot />
   </button>
 </template>
+
+<style scoped>
+.ib-btn-shimmer-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    color-mix(in oklab, currentColor 24%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-115%, 0, 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ib-btn-shimmer-loading::after {
+    animation: ib-btn-sweep 1.25s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+    will-change: transform;
+  }
+}
+
+@keyframes ib-btn-sweep {
+  0% {
+    transform: translate3d(-115%, 0, 0);
+  }
+  100% {
+    transform: translate3d(115%, 0, 0);
+  }
+}
+</style>

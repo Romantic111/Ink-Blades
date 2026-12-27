@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Briefcase, RefreshCw } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { ReviewMe } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import OpenDesign from './OpenDesign.vue';
@@ -78,6 +79,13 @@ onMounted(() => {
     >
       {{ errorText }}
     </div>
+
+    <ShimmerSkeleton
+      v-else-if="loading && !me"
+      variant="cards"
+      :count="4"
+      label="正在加载赛事工作台"
+    />
 
     <!-- 未报名/等待入场 -->
     <section

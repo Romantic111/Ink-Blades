@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { ArrowDown, Loader2 } from 'lucide-vue-next';
+import { ArrowDown } from 'lucide-vue-next';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBubble from '@/components/ui/AppBubble.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -280,25 +281,30 @@ defineExpose({
       data-testid="virtual-message-scroller"
       @scroll="handleScroll"
     >
-      <!-- 顶部加载更多历史按钮 -->
-      <div v-if="hasMoreOlder" class="mb-[var(--space-2)] flex justify-center">
+      <!-- 顶部加载更多历史按钮 / 顶部扫光占位 -->
+      <div v-if="hasMoreOlder" class="mb-[var(--space-2)] flex flex-col items-center gap-2">
+        <ShimmerSkeleton
+          v-if="loadingOlder"
+          variant="messages"
+          :count="2"
+          label="正在加载更早消息"
+        />
         <AppButton
+          v-else
           variant="ghost"
           size="sm"
-          :loading="loadingOlder"
           @click="handleLoadOlder"
         >
-          <Loader2 v-if="loadingOlder" class="size-3.5 animate-spin" />
-          <span>{{ loadingOlder ? '加载中...' : '加载更早消息' }}</span>
+          <span>加载更早消息</span>
         </AppButton>
       </div>
 
-      <p
+      <ShimmerSkeleton
         v-if="loading && !messages.length"
-        class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
-      >
-        正在加载消息...
-      </p>
+        variant="messages"
+        :count="5"
+        label="正在加载聊天消息"
+      />
       <p
         v-else-if="!messages.length"
         class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"

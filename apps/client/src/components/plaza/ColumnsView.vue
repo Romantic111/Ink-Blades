@@ -10,6 +10,7 @@ import {
   UserCheck,
   UserPlus,
 } from 'lucide-vue-next';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -165,7 +166,13 @@ async function handleDeleteColumn(colId: number): Promise<void> {
         </div>
 
         <div v-if="showAddArticle" class="space-y-[var(--space-1)] border-t border-line pt-[var(--space-1)]">
-          <p v-if="loadingMyPosts" class="m-0 text-[length:var(--text-xs)] text-ink-3">正在加载你发布的公开文章...</p>
+          <ShimmerSkeleton
+            v-if="loadingMyPosts"
+            variant="rows"
+            :count="3"
+            compact
+            label="正在加载你的公开文章"
+          />
           <p v-else-if="!myPublicPosts.length" class="m-0 text-[length:var(--text-xs)] text-ink-3">你还没在广场发过帖子</p>
           <div
             v-for="mp in myPublicPosts"
@@ -189,9 +196,12 @@ async function handleDeleteColumn(colId: number): Promise<void> {
         <h3 class="m-0 text-[length:var(--text-sm)] font-semibold text-ink-2">
           收录文章目录（{{ store.activeColumnArticles.length }}）
         </h3>
-        <p v-if="store.loadingColumnDetail" class="py-[var(--space-3)] text-center text-[length:var(--text-sm)] text-ink-3">
-          正在加载目录...
-        </p>
+        <ShimmerSkeleton
+          v-if="store.loadingColumnDetail"
+          variant="rows"
+          :count="4"
+          label="正在加载专栏文章目录"
+        />
         <p v-else-if="!store.activeColumnArticles.length" class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] text-center text-[length:var(--text-sm)] text-ink-3">
           这个专栏还没收录文章
         </p>
@@ -258,9 +268,12 @@ async function handleDeleteColumn(colId: number): Promise<void> {
         </AppButton>
       </div>
 
-      <p v-if="store.loadingColumns && !store.columns.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-        正在加载专栏目录...
-      </p>
+      <ShimmerSkeleton
+        v-if="store.loadingColumns && !store.columns.length"
+        variant="cards"
+        :count="4"
+        label="正在加载专栏列表"
+      />
       <p
         v-else-if="!store.columns.length"
         class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"

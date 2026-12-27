@@ -5,6 +5,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { ChevronLeft, ChevronRight, Columns2, Download, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-vue-next';
 import { downloadAuthorizedFile, fetchAuthorizedMedia } from '@/adapters/media';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import ElasticImageCompare from '@/components/ui/ElasticImageCompare.vue';
 import { useLightboxStore } from '@/stores/lightbox';
 
@@ -322,7 +323,12 @@ onUnmounted(() => {
           aria-label="灯箱双图对比滑杆"
         />
       </div>
-      <div v-else-if="loading" class="text-[length:var(--text-sm)] text-accent-ink/80">正在加载高清原图...</div>
+      <div
+        v-else-if="loading"
+        class="h-[62vh] w-[min(78vw,460px)] overflow-hidden rounded-[var(--radius-md)] border border-hairline shadow-lg"
+      >
+        <ShimmerSkeleton variant="media" label="正在加载高清原图" />
+      </div>
       <img
         v-else-if="resolvedSrc"
         :src="resolvedSrc"

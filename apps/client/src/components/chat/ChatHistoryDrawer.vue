@@ -7,6 +7,7 @@ import { Download, FileText, History, Image as ImageIcon, Search, X } from 'luci
 import { downloadAuthorizedFile } from '@/adapters/media';
 import { platformApi } from '@/api/client';
 import type { ChatSearchHit } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
@@ -178,9 +179,13 @@ watch(
       <!-- 结果列表 -->
       <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-1)]">
         <p v-if="errorMsg" class="m-0 text-[length:var(--text-xs)] text-accent">{{ errorMsg }}</p>
-        <p v-else-if="loading && !hits.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-          检索中...
-        </p>
+        <ShimmerSkeleton
+          v-else-if="loading && !hits.length"
+          variant="rows"
+          :count="5"
+          compact
+          label="正在检索历史消息"
+        />
         <p v-else-if="!hits.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
           没有找到匹配的记录
         </p>

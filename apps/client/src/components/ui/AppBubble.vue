@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { AtSign, Copy, Download, FileText, Pin, Reply, RotateCcw } from 'lucide-vue-next';
 import { downloadAuthorizedFile, fetchAuthorizedMedia } from '@/adapters/media';
 import { inlineFaces, parseQuotePrefix } from '@/stores/conversations';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppBadge from './AppBadge.vue';
 
 const props = withDefaults(
@@ -296,12 +297,12 @@ function handleCopy(): void {
               >
                 [图片加载失败：{{ part.filename }}]
               </span>
-              <span
+              <div
                 v-else
-                class="inline-block rounded-[var(--radius-sm)] border border-line bg-surface px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3"
+                class="h-36 w-48 overflow-hidden rounded-[var(--radius-md)] border border-hairline"
               >
-                正在加载图片...
-              </span>
+                <ShimmerSkeleton variant="media" label="正在加载聊天图片" />
+              </div>
             </div>
 
             <div

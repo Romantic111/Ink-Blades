@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { Flag, ImagePlus, Send, Trash2, X } from 'lucide-vue-next';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import type { FeedComment } from '@/api/schemas';
@@ -160,9 +161,12 @@ async function handleDelete(commentId: number): Promise<void> {
     </div>
 
     <!-- 评论列表 -->
-    <p v-if="loading && !comments.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
-      正在加载评论...
-    </p>
+    <ShimmerSkeleton
+      v-if="loading && !comments.length"
+      variant="comments"
+      :count="2"
+      label="正在加载评论"
+    />
     <p v-else-if="!comments.length" class="m-0 py-[var(--space-1)] text-[length:var(--text-xs)] text-ink-3">
       还没有评论，来抢个沙发吧。
     </p>

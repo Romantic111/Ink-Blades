@@ -49,9 +49,16 @@ watch(
     @error="resolvedUrl = null"
   />
   <div
+    v-else-if="loading"
+    role="status"
+    aria-busy="true"
+    aria-label="正在加载图片"
+    class="ib-shimmer size-full min-h-12"
+  />
+  <div
     v-else
     class="flex size-full min-h-12 items-center justify-center bg-subtle text-[length:var(--text-xs)] text-ink-3"
   >
-    {{ loading ? '加载中' : '不可用' }}
+    不可用
   </div>
 </template>

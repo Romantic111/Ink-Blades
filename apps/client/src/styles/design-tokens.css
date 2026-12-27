@@ -86,6 +86,11 @@
   --motion-island-success: var(--profile-jade);
   --motion-island-warn: var(--profile-amber);
 
+  /* 扫光骨架屏语义 Token（墨刃宣纸：微温宣纸灰底 + 丝绸古铜斜扫高光） */
+  --skeleton-tone: color-mix(in oklab, var(--neutral-2) 92%, var(--ink-1) 8%);
+  --skeleton-highlight: color-mix(in oklab, var(--surface) 88%, var(--style-brass) 12%);
+  --skeleton-edge: color-mix(in oklab, var(--neutral-3) 62%, transparent);
+
   /* 风格预览色板 Token（用于设置页「墨刃默认」与「霜琉璃」预览卡） */
   --preview-ink-canvas-light: #f6f5f1;
   --preview-ink-surface-light: #ffffff;
@@ -295,6 +300,11 @@
   --motion-island-stripe: var(--accent);
   --motion-island-success: var(--style-brass);
   --motion-island-warn: var(--profile-amber);
+
+  /* 扫光骨架屏语义 Token（霜琉璃：冷透冰晶玻璃底 + 冰蓝高光斜扫） */
+  --skeleton-tone: color-mix(in oklab, var(--glass-surface-lo) 80%, var(--ink-1) 9%);
+  --skeleton-highlight: color-mix(in oklab, var(--glass-specular) 88%, var(--glass-orb-1) 16%);
+  --skeleton-edge: var(--glass-edge);
 }
 
 /* 跟随系统暗色偏好（无手动覆盖时生效） */

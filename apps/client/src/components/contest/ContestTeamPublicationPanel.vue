@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { RefreshCw, Search, Users } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { TeamPublication } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 
 const emit = defineEmits<{ navigate: [section: 'team'] }>();
@@ -66,8 +67,14 @@ onMounted(loadTeams);
     </section>
 
     <p v-if="errorText" role="alert" class="m-0 text-[length:var(--text-sm)] text-accent">{{ errorText }}</p>
+    <ShimmerSkeleton
+      v-else-if="loading && !filteredTeams.length"
+      variant="cards"
+      :count="4"
+      label="正在读取参赛队伍"
+    />
     <p v-else-if="!filteredTeams.length" role="status" class="m-0 text-[length:var(--text-sm)] text-ink-2">
-      {{ loading ? '正在读取队伍…' : teams.length ? '没有匹配的队伍。' : '暂无报名队伍。' }}
+      {{ teams.length ? '没有匹配的队伍。' : '暂无报名队伍。' }}
     </p>
     <div v-if="filteredTeams.length" class="grid gap-[var(--space-2)] sm:grid-cols-2">
       <article

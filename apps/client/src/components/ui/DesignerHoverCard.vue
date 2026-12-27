@@ -13,6 +13,7 @@ import {
 import { Award, ExternalLink, Sparkles, Trophy, UserCheck, UserPlus } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { UserProfile } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -160,9 +161,11 @@ function handleOpenFullProfile(): void {
           </div>
 
           <!-- 核心数据 -->
-          <div v-if="loading && !profile" class="py-2 text-center text-[length:var(--text-xs)] text-ink-3">
-            加载设计师名片...
-          </div>
+          <ShimmerSkeleton
+            v-if="loading && !profile"
+            variant="hovercard"
+            label="正在加载设计师名片"
+          />
           <div v-else-if="loadFailed && !profile" class="py-1 text-[length:var(--text-xs)] text-ink-3">
             暂时无法拉取完整名片，可直接进入主页查看。
           </div>

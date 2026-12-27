@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.100",
+  "uiVersion": "1.0.101",
   "nativeVersion": "1.0.11",
-  "sourceHash": "033dbbd81f7b6171",
+  "sourceHash": "2da269ecbbbcdc07",
   "minNativeVersion": "1.0.0",
-  "hash": "9e5ce96b2e96cf5e",
-  "notes": "引入第一梯队精选微交互：宣纸水墨/液态玻璃进度条、墨滴/磨砂透镜底栏、浮光点赞滚字、全息身份卡与流体通知岛",
-  "publishedAt": 1798382697726
+  "hash": "29432641ad432452",
+  "notes": "全站加载态统一升级为双风格扫光骨架屏（28-skeleton-shimmer）",
+  "publishedAt": 1798385253479
 }

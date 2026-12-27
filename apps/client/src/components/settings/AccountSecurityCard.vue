@@ -6,6 +6,7 @@ import { onMounted, ref } from 'vue';
 import { Check, Copy, Download, KeyRound, Laptop, LogOut, RefreshCw, ShieldCheck, Smartphone } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { AccountSessionItem, RecoveryCodeStatus } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 
@@ -344,11 +345,14 @@ onMounted(() => {
       </div>
 
       <div class="divide-y divide-line overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface" data-testid="settings-sessions-list">
+        <div v-if="!sessions.length && sessionsLoading" class="p-[var(--space-2)]">
+          <ShimmerSkeleton variant="rows" :count="2" compact label="正在加载登录设备" />
+        </div>
         <div
-          v-if="!sessions.length"
+          v-else-if="!sessions.length"
           class="px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--text-xs)] text-ink-3"
         >
-          {{ sessionsLoading ? '正在加载登录设备...' : '暂无活跃登录会话' }}
+          暂无活跃登录会话
         </div>
         <div
           v-for="sess in sessions"

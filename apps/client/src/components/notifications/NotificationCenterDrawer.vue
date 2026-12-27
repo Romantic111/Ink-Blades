@@ -5,6 +5,7 @@
 import { ref, watch } from 'vue';
 import { AtSign, Award, Bell, CheckCheck, Heart, Megaphone, UserPlus, X } from 'lucide-vue-next';
 import type { CenterNotificationItem } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useNotificationsStore, type NotificationCenterFilter } from '@/stores/notifications';
 
@@ -132,9 +133,13 @@ watch(
 
       <!-- 通知条目 -->
       <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-1.5">
-        <p v-if="store.centerLoading && !store.centerItems.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
-          加载通知中...
-        </p>
+        <ShimmerSkeleton
+          v-if="store.centerLoading && !store.centerItems.length"
+          variant="rows"
+          :count="5"
+          compact
+          label="正在加载站内通知"
+        />
         <p v-else-if="!store.centerItems.length" class="py-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3">
           暂时没有新的通知
         </p>

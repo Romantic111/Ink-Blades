@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { ContestTeam, TeamInvitation } from '@/api/schemas';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -223,12 +224,12 @@ defineExpose({ loadTeam });
     </p>
 
     <!-- 1. 当前队伍概览 -->
-    <section
+    <ShimmerSkeleton
       v-if="loading && !team && !invitations.length"
-      class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-4)] text-center text-[length:var(--text-sm)] text-ink-3"
-    >
-      正在加载我的队伍...
-    </section>
+      variant="rows"
+      :count="3"
+      label="正在加载我的队伍"
+    />
 
     <section
       v-else-if="!team"

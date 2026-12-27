@@ -2,6 +2,7 @@
 import {ref,reactive} from 'vue';
 import {z} from 'zod';
 import {useTools} from '@/api/tools';
+import ShimmerSkeleton from '@/components/motion/ShimmerSkeleton.vue';
 const schema=z.object({requests:z.array(z.object({id:z.number(),uid:z.number(),nickname:z.string(),spec:z.any()}))});
 const {send,message,busy}=useTools(schema);
 const rows=ref<z.infer<typeof schema>['requests']>([]),reasons=reactive<Record<number,string>>({}),modal=ref<HTMLDialogElement>();
@@ -22,7 +23,8 @@ async function load(id?:number,approve=false){
 </button>
 <dialog ref="modal" aria-labelledby="event-queue-title" closedby="any" class="m-auto w-[min(94vw,680px)] max-h-[85dvh] overflow-y-auto rounded-[var(--radius-md)] border border-hairline bg-surface p-5 text-ink-1 shadow-lg">
 <div class="flex justify-between items-center"><h2 id="event-queue-title" class="m-0 text-[length:var(--text-md)] font-bold">赛事审核 · {{rows.length}}</h2><div class="flex items-center gap-2"><button type="button" class="cursor-pointer rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 py-1 text-[length:var(--text-xs)] hover:border-accent" @click="load()">刷新</button><button type="button" class="cursor-pointer rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2.5 py-1 text-[length:var(--text-xs)] hover:border-accent" @click="modal?.close()">关闭</button></div></div>
-<p class="py-3 text-accent" role="status">{{busy?'加载中…':message||(!rows.length?'暂无待审赛事':'')}}</p>
+<ShimmerSkeleton v-if="busy && !rows.length" variant="rows" :count="3" compact label="正在加载待审赛事" />
+<p v-else-if="message || !rows.length" class="py-3 text-accent" role="status">{{message||'暂无待审赛事'}}</p>
 <article v-for="r in rows" :key="r.id" class="border-t border-line py-4 break-all space-y-2">
 <b>{{r.spec.title}} · {{r.spec.cfg.format==='single'?'单技能':'完整武将'}}</b>
 <p>发起人 {{r.nickname}} #{{r.uid}} · 满分 {{r.spec.max}}</p>

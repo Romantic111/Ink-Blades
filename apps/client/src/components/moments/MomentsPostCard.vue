@@ -4,6 +4,7 @@ import { Heart, MessageCircle, Trash2 } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import MotionLikeButton from '@/components/motion/MotionLikeButton.vue';
 import MomentsCommentsPanel from './MomentsCommentsPanel.vue';
 import type { FeedPost } from '@/api/schemas';
 import { useMomentsStore } from '@/stores/moments';
@@ -146,16 +147,14 @@ async function handleDelete(): Promise<void> {
         </div>
 
         <div class="flex items-center gap-[var(--space-2)]">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 transition-colors cursor-pointer"
-            :class="post.liked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
-            :data-testid="`moments-like-btn-${post.id}`"
+          <MotionLikeButton
+            :liked="post.liked"
+            :count="post.likes"
+            label="赞"
+            size="sm"
+            :test-id="`moments-like-btn-${post.id}`"
             @click="store.toggleLike(post)"
-          >
-            <Heart class="size-3.5" :class="post.liked ? 'fill-current' : ''" />
-            <span>{{ post.likes > 0 ? post.likes : '赞' }}</span>
-          </button>
+          />
 
           <button
             type="button"

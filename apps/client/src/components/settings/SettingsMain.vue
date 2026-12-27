@@ -32,6 +32,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useConversationsStore, type ConversationItem } from '@/stores/conversations';
 import { useDesktopStore, type FontSizeLevel, type SendHotkeyMode } from '@/stores/desktop';
 import { useThemeStore, type ThemePreference, type UiStyle } from '@/stores/theme';
+import { useToastStore } from '@/stores/toast';
 import { useUpdaterStore } from '@/stores/updater';
 import {
   SETTINGS_PLATFORM_LABELS,
@@ -52,7 +53,22 @@ const auth = useAuthStore();
 const conversationsStore = useConversationsStore();
 const desktop = useDesktopStore();
 const theme = useThemeStore();
+const toast = useToastStore();
 const updater = useUpdaterStore();
+
+async function handleSelectUiStyle(nextStyle: UiStyle): Promise<void> {
+  if (theme.uiStyle === nextStyle) return;
+  await theme.setUiStyle(nextStyle);
+  toast.push({
+    title: nextStyle === 'glass' ? '已切换至霜琉璃 · 液态玻璃' : '已切换至墨刃默认 · 宣纸玄墨',
+    body:
+      nextStyle === 'glass'
+        ? '进度条、底部导航透镜与流体通知岛已同步切换为液态玻璃材质'
+        : '进度条、墨滴底栏与宣纸卡堆栈已同步切换为墨刃水墨质感',
+    tone: 'accent',
+    durationMs: 3600,
+  });
+}
 
 const platform = computed(() => getClientPlatform());
 const platformLabel = computed(() => SETTINGS_PLATFORM_LABELS[platform.value]);
@@ -387,7 +403,7 @@ onMounted(() => {
                   :selected="theme.uiStyle === item.key"
                   :aria-label="`切换界面风格为${item.label}`"
                   :data-testid="`settings-style-${item.key}`"
-                  @click="theme.setUiStyle(item.key)"
+                  @click="handleSelectUiStyle(item.key)"
                 >
                   <div class="space-y-2">
                     <!-- 实时色板缩略预览（跟随当前明暗模式自动更新） -->

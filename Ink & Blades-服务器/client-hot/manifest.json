@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.99",
+  "uiVersion": "1.0.100",
   "nativeVersion": "1.0.11",
-  "sourceHash": "553cedd654d51347",
+  "sourceHash": "033dbbd81f7b6171",
   "minNativeVersion": "1.0.0",
-  "hash": "9360e3c14b31e5f6",
-  "notes": "设计工坊全面升级：阴阳血护甲、一键适配字号、用语体检、画布缩放平移、抠图蒙版、矢量贴纸、一键复制与多卡拼图、自定义势力与社区一键制卡",
-  "publishedAt": 1798360421480
+  "hash": "9e5ce96b2e96cf5e",
+  "notes": "引入第一梯队精选微交互：宣纸水墨/液态玻璃进度条、墨滴/磨砂透镜底栏、浮光点赞滚字、全息身份卡与流体通知岛",
+  "publishedAt": 1798382697726
 }

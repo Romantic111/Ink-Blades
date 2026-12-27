@@ -30,7 +30,11 @@ export function openStudioWithPrefill(payload: StudioPrefillPayload): void {
   pendingPrefill.value = payload;
   prefillVersion.value += 1;
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(STUDIO_OPEN_PREFILL_EVENT));
+    window.dispatchEvent(
+      new CustomEvent(STUDIO_OPEN_PREFILL_EVENT, {
+        detail: { sourceLabel: payload.sourceLabel },
+      }),
+    );
   }
 }
 

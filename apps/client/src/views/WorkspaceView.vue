@@ -67,6 +67,7 @@ import ImageLightbox from '@/components/ui/ImageLightbox.vue';
 import FluidTooltipNav, { type DesktopNavItem } from '@/components/leibox/fluid-tooltip/FluidTooltipNav.vue';
 import GlassTabMenuNav, { type MobileRootTab } from '@/components/leibox/glass-tab-menu/GlassTabMenuNav.vue';
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
+import FluidNoticeIsland from '@/components/motion/FluidNoticeIsland.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileModalStore } from '@/stores/profileModal';
 import { useContactsStore, type ContactsSection } from '@/stores/contacts';
@@ -83,6 +84,7 @@ import { useDesktopStore } from '@/stores/desktop';
 import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore, type PlazaChannel } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
+import { useToastStore } from '@/stores/toast';
 import { STUDIO_OPEN_PREFILL_EVENT } from '@/utils/studioPrefill';
 import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import { useUpdaterStore } from '@/stores/updater';
@@ -99,6 +101,7 @@ const momentsStore = useMomentsStore();
 const notificationsStore = useNotificationsStore();
 const plazaStore = usePlazaStore();
 const theme = useThemeStore();
+const toast = useToastStore();
 const updaterStore = useUpdaterStore();
 const lightboxStore = useLightboxStore();
 
@@ -1296,10 +1299,54 @@ watch(
   { deep: true }
 );
 
+let chatHydratedForToast = false;
+let prevUnreadSnapshot = new Map<string, number>();
+
+function handleStudioPrefillEvent(event: Event): void {
+  openStudio();
+  const detail = (event as CustomEvent<{ sourceLabel?: string }>).detail;
+  toast.push({
+    title: '已载入设计工坊',
+    body: detail?.sourceLabel ? `来源：${detail.sourceLabel}` : '武将文案已自动填充至编辑器',
+    tone: 'accent',
+    durationMs: 3200,
+  });
+}
+
 watch(
   () => store.totalMessageUnread,
-  (unreadCount) => {
+  (unreadCount, prevUnreadCount) => {
     void desktopStore.syncTaskbarBadge(unreadCount);
+    if (!chatHydratedForToast) return;
+    const nextSnapshot = new Map<string, number>();
+    let targetConv: ConversationItem | null = null;
+    for (const conv of store.conversations) {
+      nextSnapshot.set(conv.key, conv.unread);
+      const oldUnread = prevUnreadSnapshot.get(conv.key) ?? 0;
+      const viewingThisConv =
+        activeTab.value === 'messages' &&
+        store.activeKey === conv.key &&
+        (!isMobileViewport.value || (mobileSubPage.value === null && mobileDetailOpen.value));
+      if (!conv.muted && conv.unread > oldUnread && !viewingThisConv) {
+        if (!targetConv || conv.lastPosted > targetConv.lastPosted) {
+          targetConv = conv;
+        }
+      }
+    }
+    prevUnreadSnapshot = nextSnapshot;
+    if (unreadCount > (prevUnreadCount ?? 0) && targetConv) {
+      const jumpKey = targetConv.key;
+      toast.push({
+        title: `新消息 · ${targetConv.title}`,
+        body: targetConv.subtitle || '收到一条新消息',
+        tone: 'info',
+        actionLabel: '去查看',
+        onAction: () => {
+          void openConversation(jumpKey);
+        },
+        durationMs: 4600,
+      });
+    }
   },
   { immediate: true }
 );
@@ -1408,7 +1455,7 @@ onMounted(async () => {
   unregisterAndroidBack = registerAndroidBackHandler(handleBack);
 
   window.addEventListener('keydown', handleGlobalShortcut);
-  window.addEventListener(STUDIO_OPEN_PREFILL_EVENT, openStudio);
+  window.addEventListener(STUDIO_OPEN_PREFILL_EVENT, handleStudioPrefillEvent);
   void setDesktopWindowMode('workspace');
   void desktopStore.initDesktopSettings((routeTarget) => {
     void handleDesktopNavigate(routeTarget);
@@ -1421,6 +1468,8 @@ onMounted(async () => {
     if (!workspaceMounted || !auth.user) return;
     const key = store.activeKey ?? store.conversations[0]?.key;
     if (key) await store.selectConversation(key);
+    prevUnreadSnapshot = new Map(store.conversations.map((c) => [c.key, c.unread]));
+    chatHydratedForToast = true;
     if (workspaceMounted && auth.user) store.startPolling(4000);
   };
   void Promise.all([
@@ -1444,7 +1493,7 @@ onUnmounted(() => {
   mobileMediaQuery?.removeEventListener('change', handleMobileMediaChange);
   mobileMediaQuery = null;
   window.removeEventListener('keydown', handleGlobalShortcut);
-  window.removeEventListener(STUDIO_OPEN_PREFILL_EVENT, openStudio);
+  window.removeEventListener(STUDIO_OPEN_PREFILL_EVENT, handleStudioPrefillEvent);
   unregisterAndroidBack?.();
   unregisterAndroidBack = null;
   store.stopPolling();
@@ -2443,6 +2492,9 @@ onUnmounted(() => {
       @open-dm="openDmConversation"
       @open-moments="openFriendMoments"
     />
+
+    <!-- 全局流体通知岛 / 宣纸卡堆栈 -->
+    <FluidNoticeIsland />
 
     <!-- 网页端客户端下载弹窗 -->
     <ClientDownloadModal :open="downloadModalOpen" @close="downloadModalOpen = false" />

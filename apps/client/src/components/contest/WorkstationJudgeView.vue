@@ -5,6 +5,7 @@ import { platformApi } from '@/api/client';
 import type { JudgeEntry } from '@/api/schemas';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
+import InkGlassProgress from '@/components/motion/InkGlassProgress.vue';
 import { useAuthStore } from '@/stores/auth';
 import { clearWorkbenchDraft, loadWorkbenchDraft, saveWorkbenchDraft } from '@/utils/workbenchDrafts';
 
@@ -240,16 +241,15 @@ onUnmounted(() => {
   <div class="space-y-[var(--space-2)]" data-testid="workstation-judge-view">
     <!-- Onyx Chapters 顶部筛选与进度工具栏 -->
     <div class="flex flex-col gap-[var(--space-1)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-[var(--space-2)] rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-2)]">
-      <div class="flex flex-1 items-center gap-2 min-w-44">
-        <span class="shrink-0 text-[length:var(--text-xs)] text-ink-2 font-[family-name:var(--font-mono)] tabular-nums">
-          {{ doneCount }} / {{ entries.length }} 已评
-        </span>
-        <div class="h-1.5 flex-1 overflow-hidden rounded-[var(--radius-full)] bg-well">
-          <div class="h-full rounded-[var(--radius-full)] bg-accent transition-all" :style="{ width: `${progressPct}%` }" />
-        </div>
-        <span class="shrink-0 text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)] tabular-nums">
-          {{ progressPct }}%
-        </span>
+      <div class="flex-1 min-w-48">
+        <InkGlassProgress
+          :value="doneCount"
+          :max="Math.max(1, entries.length)"
+          :label="`盲审进度 · ${doneCount} / ${entries.length} 已评`"
+          :hint="`${progressPct}%`"
+          size="sm"
+          aria-label="盲审评阅完成进度"
+        />
       </div>
 
       <div class="flex flex-wrap items-center justify-between sm:justify-end gap-[var(--space-1)]">

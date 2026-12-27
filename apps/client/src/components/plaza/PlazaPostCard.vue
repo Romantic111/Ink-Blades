@@ -6,7 +6,6 @@ import {
   Check,
   Columns2,
   Flag,
-  Heart,
   LayoutGrid,
   MessageCircle,
   PenTool,
@@ -20,6 +19,8 @@ import {
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import MotionLikeButton from '@/components/motion/MotionLikeButton.vue';
+import RollingCounter from '@/components/motion/RollingCounter.vue';
 import DesignerHoverCard from '@/components/ui/DesignerHoverCard.vue';
 import ElasticImageCompare from '@/components/ui/ElasticImageCompare.vue';
 import StackedMetaPills, { type StackedMetaItem } from '@/components/ui/StackedMetaPills.vue';
@@ -30,6 +31,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useLightboxStore } from '@/stores/lightbox';
 import { usePlazaStore } from '@/stores/plaza';
 import { useProfileModalStore } from '@/stores/profileModal';
+import { useToastStore } from '@/stores/toast';
 import { parseSgsSkills } from '@/utils/sgsLinter';
 import { openStudioWithPrefill } from '@/utils/studioPrefill';
 
@@ -65,6 +67,7 @@ async function blockAuthor(uid:number){
 const auth = useAuthStore();
 const store = usePlazaStore();
 const profileModal = useProfileModalStore();
+const toast = useToastStore();
 const canModerate = computed(() => auth.user?.role === 'admin' || Boolean(auth.user?.isModerator));
 
 const parsedSkills = computed(() => parseSgsSkills(props.post.body));
@@ -140,6 +143,11 @@ async function handleAdoptNote(noteId: number): Promise<void> {
     noteFeedback.value = res.xpAwarded
       ? `已采纳，已为批注者发放 +${res.xpAwarded} XP${res.medalGranted ? ' 并授予「审稿达人」勋章' : ''}`
       : '已采纳该条批注';
+    toast.push({
+      title: '已采纳技能批注',
+      body: noteFeedback.value,
+      tone: 'success',
+    });
   } catch (err) {
     noteFeedback.value = err instanceof Error ? err.message : '采纳失败。';
   } finally {
@@ -293,6 +301,16 @@ async function handleToggleComments(): Promise<void> {
   if (commentsOpen.value && !store.commentsByPost[props.post.id]) {
     await store.loadComments(props.post.id, false);
   }
+}
+
+async function handleToggleBookmark(): Promise<void> {
+  await store.toggleBookmark(props.post);
+  toast.push({
+    title: props.post.bookmarked ? '已加入我的收藏' : '已移出我的收藏',
+    body: props.post.bookmarked ? '可在「我的收藏」或个人中心随时回看' : undefined,
+    tone: props.post.bookmarked ? 'accent' : 'info',
+    durationMs: 2600,
+  });
 }
 
 async function handleDeletePost(): Promise<void> {
@@ -654,9 +672,7 @@ async function handleDeletePost(): Promise<void> {
           @click="handleVoteStrength(opt.key)"
         >
           <span>{{ opt.label }}</span>
-          <span v-if="(diyMeta?.strength[opt.key] ?? 0) > 0" class="font-[family-name:var(--font-mono)] tabular-nums">
-            {{ diyMeta?.strength[opt.key] }}
-          </span>
+          <RollingCounter v-if="(diyMeta?.strength[opt.key] ?? 0) > 0" :value="diyMeta?.strength[opt.key] ?? 0" />
         </button>
       </div>
 
@@ -814,23 +830,21 @@ async function handleDeletePost(): Promise<void> {
         <span class="hidden sm:inline">工坊制卡</span>
       </button>
 
-      <button
-        type="button"
-        class="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
-        :class="post.liked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
-        :data-testid="`like-post-btn-${post.id}`"
+      <MotionLikeButton
+        :liked="post.liked"
+        :count="post.likes"
+        label="点赞"
+        size="md"
+        :test-id="`like-post-btn-${post.id}`"
         @click="store.toggleLike(post)"
-      >
-        <Heart class="size-4" :class="post.liked ? 'fill-current' : ''" aria-hidden="true" />
-        <span>{{ post.likes > 0 ? post.likes : '点赞' }}</span>
-      </button>
+      />
 
       <button
         type="button"
         class="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] transition-colors cursor-pointer"
         :class="post.bookmarked ? 'text-accent font-medium bg-accent-soft' : 'text-ink-2 hover:bg-subtle hover:text-ink-1'"
         :data-testid="`bookmark-btn-${post.id}`"
-        @click="store.toggleBookmark(post)"
+        @click="handleToggleBookmark"
       >
         <Bookmark class="size-4" :class="post.bookmarked ? 'fill-current' : ''" aria-hidden="true" />
         <span>{{ post.bookmarked ? '已收藏' : '收藏' }}</span>

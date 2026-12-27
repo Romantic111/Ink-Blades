@@ -10,6 +10,7 @@ import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
+import HoloPassCard from '@/components/motion/HoloPassCard.vue';
 import { useLightboxStore } from '@/stores/lightbox';
 import { useProfileModalStore } from '@/stores/profileModal';
 import { compressImageToJpeg } from '@/utils/imageCompress';
@@ -235,31 +236,33 @@ onMounted(() => {
             <span>赛事荣誉勋章墙（{{ medalSummary.length }}）</span>
           </h3>
         </div>
-        <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
-          <p v-if="!medalSummary.length" class="m-0 py-3 text-center text-[length:var(--text-xs)] text-ink-3">
-            暂无获奖或认证勋章，参赛并在广场分享优秀设计即可点亮。
-          </p>
-          <div v-else class="grid gap-2 sm:grid-cols-2">
-            <div
-              v-for="medal in medalSummary"
-              :key="medal.code"
-              class="flex items-start gap-2.5 rounded-[var(--radius-sm)] border p-2.5"
-              :class="medalBadgeClass(medal.tier)"
-              :data-testid="`portfolio-medal-${medal.code}`"
-            >
-              <Trophy class="mt-0.5 size-4 shrink-0 text-accent" />
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[length:var(--text-sm)] font-bold">{{ medal.label }}</span>
-                  <span class="text-[11px] opacity-80">{{ medal.seasonName }}</span>
+        <HoloPassCard :disabled="!medalSummary.length" intensity="subtle" class="rounded-[var(--radius-md)]">
+          <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)]">
+            <p v-if="!medalSummary.length" class="m-0 py-3 text-center text-[length:var(--text-xs)] text-ink-3">
+              暂无获奖或认证勋章，参赛并在广场分享优秀设计即可点亮。
+            </p>
+            <div v-else class="grid gap-2 sm:grid-cols-2">
+              <div
+                v-for="medal in medalSummary"
+                :key="medal.code"
+                class="flex items-start gap-2.5 rounded-[var(--radius-sm)] border p-2.5"
+                :class="medalBadgeClass(medal.tier)"
+                :data-testid="`portfolio-medal-${medal.code}`"
+              >
+                <Trophy class="mt-0.5 size-4 shrink-0 text-accent" />
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[length:var(--text-sm)] font-bold">{{ medal.label }}</span>
+                    <span class="text-[11px] opacity-80">{{ medal.seasonName }}</span>
+                  </div>
+                  <p v-if="medal.reason" class="m-0 mt-0.5 text-[length:var(--text-xs)] opacity-85">
+                    {{ medal.reason }}
+                  </p>
                 </div>
-                <p v-if="medal.reason" class="m-0 mt-0.5 text-[length:var(--text-xs)] opacity-85">
-                  {{ medal.reason }}
-                </p>
               </div>
             </div>
           </div>
-        </div>
+        </HoloPassCard>
       </section>
 
       <!-- 2. 参赛履历 -->

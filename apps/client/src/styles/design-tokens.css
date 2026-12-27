@@ -67,6 +67,25 @@
   --split-handle-idle: color-mix(in oklab, var(--neutral-3) 76%, transparent);
   --split-handle-active: var(--accent);
 
+  /* 第一梯队微交互语义 Token（墨刃宣纸默认态：朱砂 + 古铜 + 苍青 + 玄墨） */
+  --motion-progress-track: color-mix(in oklab, var(--well) 92%, var(--neutral-3));
+  --motion-progress-fill-a: color-mix(in oklab, var(--ink-1) 86%, var(--accent));
+  --motion-progress-fill-b: var(--accent);
+  --motion-progress-tip: var(--style-brass);
+  --motion-spark-a: var(--accent);
+  --motion-spark-b: var(--style-brass);
+  --motion-holo-a: color-mix(in oklab, var(--style-brass) 34%, transparent);
+  --motion-holo-b: color-mix(in oklab, var(--accent) 28%, transparent);
+  --motion-holo-c: color-mix(in oklab, var(--profile-jade) 24%, transparent);
+  --motion-holo-rim: color-mix(in oklab, var(--style-brass) 44%, var(--hairline));
+  --motion-nav-ink-drop: color-mix(in oklab, var(--accent) 15%, var(--surface));
+  --motion-nav-ink-edge: color-mix(in oklab, var(--accent) 34%, var(--hairline));
+  --motion-island-bg: color-mix(in oklab, var(--surface) 96%, var(--card-paper));
+  --motion-island-border: color-mix(in oklab, var(--neutral-3) 80%, var(--style-brass));
+  --motion-island-stripe: var(--accent);
+  --motion-island-success: var(--profile-jade);
+  --motion-island-warn: var(--profile-amber);
+
   /* 风格预览色板 Token（用于设置页「墨刃默认」与「霜琉璃」预览卡） */
   --preview-ink-canvas-light: #f6f5f1;
   --preview-ink-surface-light: #ffffff;
@@ -257,6 +276,25 @@
   --stamp-sheen: color-mix(in oklab, var(--accent) 22%, transparent);
   --split-handle-idle: color-mix(in oklab, var(--glass-edge) 85%, transparent);
   --split-handle-active: var(--accent);
+
+  /* 第一梯队微交互语义 Token（霜琉璃液态玻璃态：冰川蓝 + 青瓷 + 极光折射） */
+  --motion-progress-track: color-mix(in oklab, var(--glass-surface-lo) 76%, transparent);
+  --motion-progress-fill-a: var(--accent);
+  --motion-progress-fill-b: var(--style-brass);
+  --motion-progress-tip: var(--glass-specular);
+  --motion-spark-a: var(--accent);
+  --motion-spark-b: var(--style-brass);
+  --motion-holo-a: color-mix(in oklab, var(--glass-orb-1) 42%, transparent);
+  --motion-holo-b: color-mix(in oklab, var(--glass-orb-2) 38%, transparent);
+  --motion-holo-c: color-mix(in oklab, var(--glass-orb-3) 38%, transparent);
+  --motion-holo-rim: var(--glass-specular);
+  --motion-nav-ink-drop: linear-gradient(180deg, var(--glass-surface-hi), var(--glass-surface-lo));
+  --motion-nav-ink-edge: var(--glass-edge);
+  --motion-island-bg: var(--glass-modal-bg);
+  --motion-island-border: var(--glass-edge);
+  --motion-island-stripe: var(--accent);
+  --motion-island-success: var(--style-brass);
+  --motion-island-warn: var(--profile-amber);
 }
 
 /* 跟随系统暗色偏好（无手动覆盖时生效） */

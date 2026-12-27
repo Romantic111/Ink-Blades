@@ -27,7 +27,10 @@ import type { FriendCategory, UserProfile } from '@/api/schemas';
 import { useTools } from '@/api/tools';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileModalStore } from '@/stores/profileModal';
+import { useToastStore } from '@/stores/toast';
 import CommunityHub from '@/components/CommunityHub.vue';
+import HoloPassCard from '@/components/motion/HoloPassCard.vue';
+import InkGlassProgress from '@/components/motion/InkGlassProgress.vue';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
@@ -123,6 +126,7 @@ const { send, busy: decorateBusy, message: decorateMessage } = useTools(showcase
 
 const auth = useAuthStore();
 const profileModal = useProfileModalStore();
+const toast = useToastStore();
 
 interface WallItem {
   id: number;
@@ -328,6 +332,11 @@ async function loadShowcase(save = false): Promise<void> {
     syncDecorateForm();
     if (save) {
       editingDecorate.value = false;
+      toast.push({
+        title: '主页装扮已保存',
+        body: '新的氛围色调与个性签名已立即生效',
+        tone: 'success',
+      });
     }
   }
 }
@@ -414,7 +423,8 @@ watch(
     :data-theme="activeTheme"
     :data-testid="isSelf ? 'self-profile-canvas' : 'contacts-profile-card'"
   >
-    <!-- 顶部封面带（克制留白，若有自定义背景图则自然渐隐融于画布） -->
+    <!-- 顶部封面带与全息通行证身份区（桌面悬停呈现全息/金箔微光，移动端零干扰） -->
+    <HoloPassCard intensity="subtle" class="rounded-t-[var(--radius-md)]">
     <div class="relative h-24 sm:h-28 w-full overflow-hidden border-b border-hairline bg-well">
       <img
         v-if="showcase?.background"
@@ -647,6 +657,7 @@ watch(
         </form>
       </div>
     </header>
+    </HoloPassCard>
 
     <!-- 一体化无框统计横条（合并去重） -->
     <section class="border-t border-hairline bg-well/40" aria-label="设计数据概览">
@@ -663,9 +674,16 @@ watch(
           <div class="text-[11px] text-ink-3">{{ stat.label }}</div>
         </div>
       </div>
-      <!-- 极细经验进度线（仅本人展示） -->
-      <div v-if="isSelf && xp !== undefined" class="h-0.5 w-full bg-well">
-        <div class="h-full bg-accent transition-[width] duration-500" :style="{ width: `${xpPercent}%` }" />
+      <!-- 双风格宣纸水墨 / 液态玻璃等级经验进度条（仅本人展示） -->
+      <div v-if="isSelf && xp !== undefined" class="px-4 sm:px-6 pb-3.5">
+        <InkGlassProgress
+          :value="xpPercent"
+          :max="100"
+          :label="`等级进度 · Lv${level ?? 1}`"
+          :hint="(level ?? 1) >= 99 ? '已满级' : `${xpPercent} / 100 XP`"
+          size="sm"
+          aria-label="个人等级经验进度"
+        />
       </div>
     </section>
 

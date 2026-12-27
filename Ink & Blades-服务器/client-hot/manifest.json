@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.101",
+  "uiVersion": "1.0.102",
   "nativeVersion": "1.0.11",
-  "sourceHash": "2da269ecbbbcdc07",
+  "sourceHash": "ee5348ae25b5ea00",
   "minNativeVersion": "1.0.0",
-  "hash": "29432641ad432452",
-  "notes": "全站加载态统一升级为双风格扫光骨架屏（28-skeleton-shimmer）",
-  "publishedAt": 1798385253479
+  "hash": "7331fc0dd331ad4d",
+  "notes": "设计工坊新增内置模板「忘川幻境 · 鎏金丹青卷」及配套字体，支持 RGB 调色盘联动整体与体力勾玉同步变色",
+  "publishedAt": 1798387133449
 }

@@ -8,6 +8,11 @@ const mysticPresets=[
  ['晋',[126,92,224]],['蜀',[214,68,68]],['魏',[66,134,226]],
  ['吴',[52,184,136]],['群',[206,162,72]],['神',[242,198,86]],
 ]
+const scrollPresets=[
+ ['石青',[48,92,162]],['绛红',[184,52,56]],['松翠',[38,138,112]],
+ ['暮云',[124,86,178]],['琥珀',[196,138,48]],['玄墨',[86,82,78]],
+]
+const scrollFactionPreset={魏:0,蜀:1,吴:2,晋:3,群:4,神:5}
 // 用数值通道构造 sRGB 与颜色选择器值，避免在源码中硬编码色值字面量。
 function srgbFromRgb(r,g,b,a=1){return 'color(srgb '+(r/255).toFixed(4)+' '+(g/255).toFixed(4)+' '+(b/255).toFixed(4)+(a<1?' / '+a:'')+')'}
 function hexFromRgb(r,g,b){return String.fromCharCode(35)+[r,g,b].map(n=>Math.max(0,Math.min(255,Math.round(n))).toString(16).padStart(2,'0')).join('')}
@@ -16,9 +21,39 @@ function parseRgbColor(raw){
  const m=raw.trim().match(/^.([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i)
  return m?[parseInt(m[1],16),parseInt(m[2],16),parseInt(m[3],16)]:null
 }
+function rgbToHsl(r,g,b){
+ r/=255;g/=255;b/=255
+ const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,l=(max+min)/2
+ let h=0,s=0
+ if(d>1e-5){
+  s=l>.5?d/(2-max-min):d/(max+min)
+  if(max===r)h=((g-b)/d+(g<b?6:0))*60
+  else if(max===g)h=((b-r)/d+2)*60
+  else h=((r-g)/d+4)*60
+ }
+ return [h,s,l]
+}
+function hslToRgb(h,s,l){
+ h=((h%360)+360)%360
+ const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs(((h/60)%2)-1)),m=l-c/2
+ let r=0,g=0,b=0
+ if(h<60)[r,g,b]=[c,x,0]
+ else if(h<120)[r,g,b]=[x,c,0]
+ else if(h<180)[r,g,b]=[0,c,x]
+ else if(h<240)[r,g,b]=[0,x,c]
+ else if(h<300)[r,g,b]=[x,0,c]
+ else [r,g,b]=[c,0,x]
+ return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)]
+}
 function mysticDefaultRgb(faction){
  const key=String(faction||'').trim()
  return (mysticPresets.find(([k])=>k===key)||mysticPresets[0])[1]
+}
+function scrollDefaultRgb(faction){
+ const key=String(faction||'').trim()
+ if(key in scrollFactionPreset)return scrollPresets[scrollFactionPreset[key]][1]
+ const hit=scrollPresets.find(([k])=>k===key)
+ return (hit||scrollPresets[0])[1]
 }
 // 统一确认弹窗，替代浏览器原生 confirm()，视觉与外层社区完全一致。
 function askConfirm(message,okLabel='确认'){
@@ -113,16 +148,90 @@ function drawSingleOrb(img,dx,dy,dw,dh,mode,vertical=false){
  ctx.restore()
 }
 // 按模板几何布局渲染完整体力组（满血/半血/空上限/护甲；超长自动切换精简数值样式）。
-function drawHpPips(c,spec,layout){
- const img=c.orb.img
+function drawHpPips(c,spec,layout,theme){
+ const img=theme?.orb||c.orb.img
  const fullCount=Math.floor(spec.cur)
  const hasHalf=(spec.cur-fullCount)>=0.45
  const maxSlots=Math.ceil(spec.max)
  const emptyCount=Math.max(0,maxSlots-fullCount-(hasHalf?1:0))
  const totalIcons=fullCount+(hasHalf?1:0)+emptyCount+spec.armor
  const modes=[...Array(fullCount).fill('full'),...(hasHalf?['half']:[]),...Array(emptyCount).fill('empty')]
- const compact=maxSlots>8||totalIcons>9
- if(layout==='hanafuda'){
+ const compact=layout==='scroll'?(maxSlots>6||totalIcons>7):(maxSlots>8||totalIcons>9)
+ if(layout==='scroll'){
+  paint('体力数字',1222,86,98,660,()=>{
+   const pinImg=theme?.hairpin||c.hairpin?.img
+   const emptyImg=c.emptyOrb?.img
+   const shieldImg=c.shield?.img
+   const beadImg=c.bead?.img
+   const tasselImg=c.tassel?.img
+   const drawScrollSlot=(dx,dy,w,h,m)=>{
+    if(m==='full'){ctx.drawImage(img,dx,dy,w,h);return}
+    if(m==='empty'){
+     if(emptyImg){ctx.save();ctx.globalAlpha*=.94;ctx.drawImage(emptyImg,dx+w*.017,dy+h*.017,w*.966,h*.966);ctx.restore()}
+     else drawSingleOrb(img,dx,dy,w,h,'empty',true)
+     return
+    }
+    ctx.save();ctx.beginPath();ctx.rect(dx,dy,w,h/2);ctx.clip();ctx.drawImage(img,dx,dy,w,h);ctx.restore()
+    ctx.save();ctx.beginPath();ctx.rect(dx,dy+h/2,w,h/2);ctx.clip()
+    if(emptyImg){ctx.globalAlpha*=.94;ctx.drawImage(emptyImg,dx+w*.017,dy+h*.017,w*.966,h*.966)}
+    else{ctx.globalAlpha*=.28;ctx.filter='grayscale(1)';ctx.drawImage(img,dx,dy,w,h)}
+    ctx.restore()
+   }
+   const drawCord=(yStart,yEnd)=>{
+    if(yEnd<=yStart)return
+    ctx.save();ctx.globalAlpha*=.82
+    const g=ctx.createLinearGradient(1268,yStart,1272,yEnd)
+    g.addColorStop(0,'color(srgb .88 .74 .42)')
+    g.addColorStop(.5,'color(srgb .96 .84 .52)')
+    g.addColorStop(1,'color(srgb .74 .58 .28)')
+    ctx.fillStyle=g;ctx.fillRect(1268,yStart,4,yEnd-yStart);ctx.restore()
+   }
+   if(compact){
+    drawCord(145,280+(spec.armor>0?92:0))
+    if(pinImg)ctx.drawImage(pinImg,1240,89,61,61)
+    ctx.drawImage(img,1226,142,88,88)
+    ctx.save();ctx.font='bold 34px "Georgia",serif';ctx.fillStyle='color(srgb .165 .133 .11)'
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='color(srgb 1 .98 .94 / .9)';ctx.shadowBlur=6
+    lettering(spec.cur===spec.max?String(spec.cur):spec.cur+'/'+spec.max,1270,254)
+    ctx.restore()
+    let bottomY=282
+    if(spec.armor>0){
+     if(shieldImg){
+      ctx.drawImage(shieldImg,1234,284,72,85)
+      ctx.save();ctx.font='bold 24px "Georgia",serif';ctx.fillStyle='color(srgb 1 .95 .82)'
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('+'+spec.armor,1270,327);ctx.restore()
+     }else drawShieldPip(1270,326,68,'+'+spec.armor)
+     bottomY=374
+    }
+    if(tasselImg)ctx.drawImage(tasselImg,1257,bottomY,26,139)
+    return
+   }
+   const r=totalIcons<=5?1:Math.min(1,5.2/totalIcons),step=84*r,w=88*r,h=88*r,left=1270-w/2,top0=142
+   const lastBottom=top0+(Math.max(1,totalIcons)-1)*step+h
+   drawCord(145,lastBottom+8)
+   if(pinImg)ctx.drawImage(pinImg,1240,89,61,61)
+   modes.forEach((m,j)=>{
+    const y=top0+j*step
+    drawScrollSlot(left,y,w,h,m)
+    if(beadImg&&j<totalIcons-1){
+     const bs=15*r
+     ctx.drawImage(beadImg,1270-bs/2,y+h-bs*.62,bs,bs)
+    }
+   })
+   for(let a=0;a<spec.armor;a++){
+    const idx=modes.length+a,y=top0+idx*step
+    if(shieldImg){
+     const sw=72*r,sh=85*r
+     ctx.drawImage(shieldImg,1270-sw/2,y+(h-sh)/2,sw,sh)
+    }else drawShieldPip(1270,y+h/2,Math.min(w,h),'')
+    if(beadImg&&idx<totalIcons-1){
+     const bs=15*r
+     ctx.drawImage(beadImg,1270-bs/2,y+h-bs*.62,bs,bs)
+    }
+   }
+   if(tasselImg)ctx.drawImage(tasselImg,1257,lastBottom+6,26,139)
+  })
+ }else if(layout==='hanafuda'){
   paint('体力数字',102,88,552,92,()=>{
    if(compact){
     ctx.drawImage(img,102,88,img.width,img.height)
@@ -197,6 +306,101 @@ function mysticTint(c,rgb){
  tintCache.set(key,out)
  return out
 }
+// 保留 24K 鎏金框与玻璃白光，仅将翡翠/青玉内面联动重绘为调色盘目标色。
+function recolorJadeGem(img,rgb){
+ const w=img.width,h=img.height
+ const c=document.createElement('canvas');c.width=w;c.height=h
+ const x=c.getContext('2d');x.drawImage(img,0,0)
+ const id=x.getImageData(0,0,w,h),src=id.data
+ const [th,ts,tl]=rgbToHsl(...rgb)
+ for(let i=0;i<src.length;i+=4){
+  const a=src[i+3];if(a===0)continue
+  const r=src[i],g=src[i+1],b=src[i+2]
+  const [hh,s,l]=rgbToHsl(r,g,b)
+  let goldW=0
+  if(hh>=12&&hh<=82){
+   const hd=hh<24?(24-hh)/12:hh>64?(hh-64)/18:0
+   const sw=Math.min(1,Math.max(0,(s-.08)/.14))
+   goldW=Math.max(0,1-hd)*sw
+  }
+  if(goldW>=.99)continue
+  const effS=Math.min(.84,Math.max(ts*.92,s*Math.min(1,ts*2.2)))
+  const specKeep=Math.max(0,(l-.72)/.28)
+  const nextS=effS*(1-specKeep*.85)
+  const nextL=Math.min(.96,Math.max(.05,l*(.86+tl*.28)*(1-specKeep)+l*specKeep))
+  const [nr,ng,nb]=hslToRgb(th,nextS,nextL)
+  src[i]=Math.round(nr*(1-goldW)+r*goldW)
+  src[i+1]=Math.round(ng*(1-goldW)+g*goldW)
+  src[i+2]=Math.round(nb*(1-goldW)+b*goldW)
+ }
+ x.putImageData(id,0,0)
+ return c
+}
+// 忘川丹青卷全套联动调色：山河底幕、鎏金祥云、称号玉签、飞白笔触、顶簪与所有体力勾玉同步变色。
+function scrollTint(c,rgb){
+ const key='scroll:'+c.id+':'+rgb.join(',')
+ if(tintCache.has(key))return tintCache.get(key)
+ const [th,ts,tl]=rgbToHsl(...rgb)
+ // 1. 金碧山河底幕（宋画矿彩低饱和雅致底，保障浅色技能文字清晰可读，纯金波纹与雾线原色覆顶）
+ const mount=document.createElement('canvas');mount.width=c.mountBase.width;mount.height=c.mountBase.height
+ const mx=mount.getContext('2d')
+ const mountTone=hslToRgb(th,Math.min(.56,ts*.74),.42)
+ mx.drawImage(c.mountBase,0,0)
+ mx.globalCompositeOperation='color'
+ mx.fillStyle=srgbFromRgb(...mountTone)
+ mx.fillRect(0,0,mount.width,mount.height)
+ mx.globalCompositeOperation='destination-in'
+ mx.drawImage(c.mountBase,0,0)
+ mx.globalCompositeOperation='source-over'
+ if(c.mountGold)mx.drawImage(c.mountGold,0,0)
+
+ // 2. 浮雕鎏金祥云浪（云体饱和提亮，纯金云边原色覆顶）
+ const cloud=document.createElement('canvas');cloud.width=c.cloudBase.width;cloud.height=c.cloudBase.height
+ const cx=cloud.getContext('2d')
+ const cloudTone=hslToRgb(th,Math.min(.88,ts*1.12),.48)
+ cx.drawImage(c.cloudBase,0,0)
+ cx.globalCompositeOperation='color'
+ cx.fillStyle=srgbFromRgb(...cloudTone)
+ cx.fillRect(0,0,cloud.width,cloud.height)
+ if(ts>.12){
+  cx.globalCompositeOperation='soft-light'
+  cx.fillStyle=srgbFromRgb(...hslToRgb(th,Math.min(.85,ts),Math.min(.62,Math.max(.36,tl))),.32)
+  cx.fillRect(0,0,cloud.width,cloud.height)
+ }
+ cx.globalCompositeOperation='destination-in'
+ cx.drawImage(c.cloudBase,0,0)
+ cx.globalCompositeOperation='source-over'
+ if(c.cloudGold)cx.drawImage(c.cloudGold,0,0)
+
+ // 3. 飞白水墨横笔技能标题条（笔触随主题染彩，金菱与流云金线原色覆顶）
+ const band=document.createElement('canvas');band.width=c.band.width;band.height=c.band.height
+ const bx=band.getContext('2d')
+ if(c.bandBrush){
+  const brushC=document.createElement('canvas');brushC.width=band.width;brushC.height=band.height
+  const brx=brushC.getContext('2d')
+  brx.drawImage(c.bandBrush,0,0)
+  brx.globalCompositeOperation='source-in'
+  const bGrad=brx.createLinearGradient(12,0,320,0)
+  bGrad.addColorStop(0,srgbFromRgb(...hslToRgb(th,Math.min(.82,ts*1.02),Math.min(.42,Math.max(.22,tl*.78)))))
+  bGrad.addColorStop(1,srgbFromRgb(...hslToRgb(th,Math.min(.88,ts*1.08),Math.min(.54,Math.max(.32,tl*.95)))))
+  brx.fillStyle=bGrad;brx.fillRect(0,0,brushC.width,brushC.height)
+  bx.drawImage(brushC,0,0)
+ }
+ bx.drawImage(c.band,0,0)
+
+ // 4. 玉签底色渐变（偏深宝石色，保证纵排白色称号极清）
+ const tagTop=srgbFromRgb(...hslToRgb(th,Math.min(.78,ts*.98),Math.min(.38,Math.max(.18,tl*.72))))
+ const tagBot=srgbFromRgb(...hslToRgb(th,Math.min(.84,ts*1.04),Math.min(.26,Math.max(.12,tl*.50))))
+
+ // 5. 体力青玉菱勾玉 + 如意雕金挂簪 同步联动重绘
+ const orb=c.orb?.img?recolorJadeGem(c.orb.img,rgb):null
+ const hairpin=c.hairpin?.img?recolorJadeGem(c.hairpin.img,rgb):null
+
+ const out={mount,cloud,band,tagTop,tagBot,orb,hairpin}
+ if(tintCache.size>16)tintCache.delete(tintCache.keys().next().value)
+ tintCache.set(key,out)
+ return out
+}
 const maxExtras=200
 function canAdd(count=1){
  if(doc().extras.length+count<=maxExtras)return true
@@ -236,12 +440,13 @@ for(const [id,key] of [['style','ink-blades-ui-style'],['theme','ink-blades-colo
 }
 function seed(c){
  const v=Object.fromEntries(c.fields.map(f=>[f.key,f.value]))
- return {values:{体力数字:'4',势力:'群',...v},skills:['技能一','技能二'].map(s=>({name:v[s+'技能名'],body:v[s+'正文']})),layers:{},extras:[],font:fonts[0],size:0,gap:1.26,spacing:0,columns:'自动'}
+ return {values:{体力数字:'4',势力:'群',...v},skills:['技能一','技能二'].map(s=>({name:v[s+'技能名'],body:v[s+'正文']})),layers:{},extras:[],font:c.layout==='scroll'?'汉仪中圆简':fonts[0],size:0,gap:1.26,spacing:0,columns:'自动'}
 }
 function skillBox(c=card()){
  if(c.layout==='paper')return {x:135,y:1355,w:1376,h:682}
  if(c.layout==='hanafuda')return {x:60,y:1305,w:1313,h:660}
  if(c.layout==='mystic')return {x:135,y:1270,w:1130,h:520}
+ if(c.layout==='scroll')return {x:103,y:1396,w:1172,h:416}
  return {x:78,y:1350,w:1304,h:568}
 }
 function picture(src){return new Promise((ok,fail)=>{let i=new Image();i.onload=()=>ok(i);i.onerror=fail;i.src=src})}
@@ -406,18 +611,23 @@ function render(){
  $('panel').replaceChildren()
  const basic=group('武将资料',true)
  for(const k of ['武将名称','体力数字','势力','武将称号','英文名','扩展名']){
-  const inp=field(basic,k==='体力数字'?'体力（如 4 / 3/4 / 3+1甲）':k,d.values,k,'text')
+  if(c.layout==='scroll'&&k==='英文名')continue
+  const label=k==='体力数字'?'体力（如 4 / 3/4 / 3+1甲）':(c.layout==='scroll'&&k==='势力'?'落款闲章 / 势力':k)
+  const inp=field(basic,label,d.values,k,'text')
   if(k==='体力数字')inp.placeholder='4、3/4、4/9、3+1甲、1.5/2'
-  if(k==='势力')inp.placeholder='魏/蜀/吴/群/神/晋 或自定义'
+  if(k==='势力')inp.placeholder=c.layout==='scroll'?'风华 / 魏 / 蜀 / 吴 / 晋 / 群 / 神':'魏/蜀/吴/群/神/晋 或自定义'
  }
- // 全模板通用势力配色（RGB 调色盘）：秘轨重绘星海与拱框，其他模板为自定义势力提供主题色徽章与柔光
+ // 全模板通用势力配色（RGB 调色盘）：丹青卷联动重绘山河、祥云、玉签、笔触与勾玉；秘轨重绘星海与拱框
  {
+  const isScroll=c.layout==='scroll'
+  const presets=isScroll?scrollPresets:mysticPresets
+  const defaultRgb=()=>isScroll?scrollDefaultRgb(d.values.势力):mysticDefaultRgb(d.values.势力)
   const box=el(basic,'div',null,'wide palette')
   const top=el(box,'div',null,'line')
-  el(top,'span','势力配色（RGB 调色盘）')
-  const curRgb=parseRgbColor(d.values.势力色)||mysticDefaultRgb(d.values.势力)
+  el(top,'span',isScroll?'主题与勾玉配色（RGB 调色盘）':'势力配色（RGB 调色盘）')
+  const curRgb=parseRgbColor(d.values.势力色)||defaultRgb()
   const picker=el(top,'input')
-  picker.type='color';picker.value=hexFromRgb(...curRgb);picker.setAttribute('aria-label','自定义势力 RGB 颜色')
+  picker.type='color';picker.value=hexFromRgb(...curRgb);picker.setAttribute('aria-label','自定义主题 RGB 颜色')
   const autoBtn=button(top,d.values.势力色?'恢复默认':'跟随预设',()=>{
    change(()=>{delete d.values.势力色})
   })
@@ -443,7 +653,7 @@ function render(){
    inp.type='number';inp.min='0';inp.max='255';inp.value=String(curRgb[idx])
    inp.oninput=()=>{
     if(!inp.validity.valid||inp.value==='')return
-    const next=[...(parseRgbColor(d.values.势力色)||mysticDefaultRgb(d.values.势力))]
+    const next=[...(parseRgbColor(d.values.势力色)||defaultRgb())]
     next[idx]=Math.max(0,Math.min(255,Math.round(+inp.value)))
     applyRgb(next,inp)
    }
@@ -451,7 +661,7 @@ function render(){
    numInputs.push(inp)
   })
   const swatches=el(box,'div',null,'line swatches')
-  for(const [name,rgb] of mysticPresets){
+  for(const [name,rgb] of presets){
    const b=button(swatches,'',()=>applyRgb(rgb))
    const dot=el(b,'i');dot.style.background=srgbFromRgb(...rgb)
    el(b,'span',name)
@@ -637,13 +847,13 @@ function parse(body){
  return parts
 }
 function measureSkills(c,d,n,cols,gap,spacing){
- const hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',count=d.skills.length
+ const hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',scroll=c.layout==='scroll',count=d.skills.length
  const box=skillBox(c),w=d.boxW||box.w,h=d.boxH||box.h
  const width=(w-36*(cols-1))/cols,rows=Math.ceil(count/cols)
- const indent=hanafuda?(cols===1?86:24):mystic?8:18,padRight=hanafuda?40:mystic?8:20
+ const indent=hanafuda?(cols===1?86:24):scroll?32:mystic?8:18,padRight=hanafuda?40:scroll?20:mystic?8:20
  const parsed=d.skills.map(s=>parse(s.body))
  const font=(t,sz)=>(t.i||t.m?'italic ':'')+(t.b||'♠♣'.includes(t.ch)?'bold ':'')+sz+'px "'+d.font+'",serif'
- const head=Math.min(c.band.height*width/w,n*(hanafuda?3:mystic?1.9:2))
+ const head=Math.min(c.band.height*width/w,n*(hanafuda?3:scroll?1.32:mystic?1.9:2))
  const blocks=parsed.map(chars=>{
   const lines=[[]];let pos=0
   for(const t of chars){
@@ -653,7 +863,7 @@ function measureSkills(c,d,n,cols,gap,spacing){
   }
   return lines
  })
- const heights=Array.from({length:rows},(_,r)=>Math.max(...blocks.slice(r*cols,(r+1)*cols).map((lines,j)=>lines.length*n*gap+(d.skills[r*cols+j].name?head+(mystic?14:9):0))))
+ const heights=Array.from({length:rows},(_,r)=>Math.max(...blocks.slice(r*cols,(r+1)*cols).map((lines,j)=>lines.length*n*gap+(d.skills[r*cols+j].name?head+(scroll?16:mystic?14:9):0))))
  const total=heights.reduce((a,b)=>a+b)+12*(rows-1)
  return {box,w,h,width,rows,indent,head,blocks,heights,total,font}
 }
@@ -661,8 +871,8 @@ function measureSkills(c,d,n,cols,gap,spacing){
 function autoFitSkills(){
  const c=card(),d=doc()
  if(!c?.bg)return
- const paper=c.layout==='paper',mystic=c.layout==='mystic',count=d.skills.length
- const maxStart=paper?50:mystic?38:46
+ const paper=c.layout==='paper',mystic=c.layout==='mystic',scroll=c.layout==='scroll',count=d.skills.length
+ const maxStart=paper?50:scroll?36:mystic?38:46
  const colPlan=d.columns==='单栏'?[1]:d.columns==='双栏'?[2]:(count>=4?[2,1]:count>=3?[1,2]:[1])
  const gapPlan=[1.26,1.2,1.14,1.08]
  let picked=null
@@ -689,11 +899,11 @@ function autoFitSkills(){
  })
  notice(picked?'已自动适配字号为 '+picked.sz+'px（行距 '+picked.gap+'）':'文案极长，已压缩至最小字号并切换双栏')
 }
-function skills(){
- const c=card(),d=doc(),paper=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',count=d.skills.length
+function skills(scrollTheme){
+ const c=card(),d=doc(),paper=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',scroll=c.layout==='scroll',count=d.skills.length
  if(layer('技能区').hidden)return
  const cols=d.columns==='双栏'||(d.columns==='自动'&&count>=4)?2:1
- let n=d.size?Math.max(12,d.size):(paper?48:mystic?34:44),m
+ let n=d.size?Math.max(12,d.size):(paper?48:scroll?34:mystic?34:44),m
  for(;n>=12;n--){
   m=measureSkills(c,d,n,cols,d.gap,d.spacing)
   if(m.total<=m.h||d.size||n===12)break
@@ -711,7 +921,20 @@ function skills(){
  const col=i%cols,r=Math.floor(i/cols),left=x+col*(width+36),name=d.skills[i].name
  let lineY=top
  if(name){
- if(hanafuda){
+ if(scroll){
+ // 忘川丹青卷：飞白水墨横笔随主题变色，金菱饰与流云金线保持原比例延伸
+ const bandImg=scrollTheme?.band||c.band
+ const brushSrc=360,brushW=Math.min(width,brushSrc*head/bandImg.height)
+ ctx.drawImage(bandImg,0,0,brushSrc,bandImg.height,left,top,brushW,head)
+ if(width>brushW)ctx.drawImage(bandImg,brushSrc,0,bandImg.width-brushSrc,bandImg.height,left+brushW,top,width-brushW,head)
+ ctx.save()
+ if(!effect?.shadow){ctx.shadowColor='color(srgb .04 .03 .02 / .72)';ctx.shadowBlur=6;ctx.shadowOffsetY=1}
+ ctx.textBaseline='middle';ctx.textAlign='left'
+ ctx.font='bold '+Math.round(head*.88)+'px "宋体",serif'
+ ctx.fillStyle='color(srgb 1 .984 .941)'
+ lettering(name,left+brushW*(64/brushSrc),top+head*.5,brushW*(235/brushSrc))
+ ctx.restore()
+ }else if(hanafuda){
  // 左侧圆章与花签保持原比例，右侧金线按栏宽延伸，避免圆章变形。
  const sealSrc=540,sealW=Math.min(width,sealSrc*head/c.band.height)
  ctx.drawImage(c.band,0,0,sealSrc,c.band.height,left,top,sealW,head)
@@ -739,18 +962,19 @@ function skills(){
  ctx.fillStyle=paper?'black':'ivory'
  lettering(name,left+width*(paper ? .155:.124),top+head*.51,width*(paper ? .109:.14))
  }
- lineY+=head+(mystic?14:9)
+ lineY+=head+(scroll?16:mystic?14:9)
  }
  ctx.textAlign='left';ctx.textBaseline='middle'
+ const darkSkill=mystic||scroll
  lines.forEach((line,j)=>{for(const t of line){
  ctx.font=font(t,n)
  ctx.fillStyle=
-  t.r||'♥♦'.includes(t.ch)?(mystic?'color(srgb 1 .48 .48)':'firebrick'):
-  t.a?(mystic?'color(srgb .55 .78 1)':'royalblue'):
-  t.g?(mystic?'color(srgb .98 .82 .42)':'darkgoldenrod'):
-  t.m?(mystic?'color(srgb .74 .73 .82)':'dimgray'):
-  '♠♣'.includes(t.ch)?(mystic?'color(srgb .84 .88 1)':'black'):
-  paper?'black':hanafuda?'color(srgb .086 .18 .2)':mystic?'color(srgb .94 .93 .98)':'midnightblue'
+  t.r||'♥♦'.includes(t.ch)?(darkSkill?'color(srgb 1 .48 .48)':'firebrick'):
+  t.a?(darkSkill?'color(srgb .55 .78 1)':'royalblue'):
+  t.g?(darkSkill?'color(srgb .98 .82 .42)':'darkgoldenrod'):
+  t.m?(darkSkill?'color(srgb .78 .75 .70)':'dimgray'):
+  '♠♣'.includes(t.ch)?(darkSkill?'color(srgb .86 .88 .96)':'black'):
+  paper?'black':hanafuda?'color(srgb .086 .18 .2)':scroll?'color(srgb .965 .949 .918)':mystic?'color(srgb .94 .93 .98)':'midnightblue'
  const tx=left+indent+t.pos,ty=lineY+(j+.5)*n*d.gap
  lettering(t.ch,tx,ty)
  if(t.s)ctx.fillRect(tx,ty,t.advance,Math.max(1,n/20))
@@ -760,18 +984,22 @@ function skills(){
  })
  })
 }
-// 竖排中文绘制（潮生花札与秘轨之牌的纵排武将名、称号、竖引文）。
+// 竖排中文绘制（潮生花札、秘轨之牌与忘川丹青卷的纵排武将名、称号、闲章、竖引文）。
 function drawVerticalField(k,f,t,l,layout){
- const mystic=layout==='mystic'
- const spec=(mystic?{
-  武将名称:{top:290,maxH:368,maxSize:98,minSize:26,bold:true,multi:false,alignTop:true,glow:true,color:'white'},
-  武将称号:{top:300,maxH:264,maxSize:30,minSize:16,bold:false,multi:false,alignTop:true,glow:true,color:'color(srgb .933 .918 .996)'},
+ const mystic=layout==='mystic',scroll=layout==='scroll'
+ const spec=(scroll?{
+  武将名称:{top:148,maxH:300,maxSize:122,minSize:34,bold:false,multi:false,alignTop:true,glow:'light',color:'color(srgb .102 .078 .071)',defFont:'金梅毛草行'},
+  武将称号:{top:174,maxH:198,maxSize:36,minSize:16,bold:false,multi:false,alignTop:false,glow:'dark',color:'color(srgb 1 .972 .918)',defFont:'宋体'},
+  势力:{top:350,maxH:68,maxSize:24,minSize:14,bold:false,multi:false,alignTop:false,glow:false,color:'color(srgb 1 .972 .918)',defFont:'马善政楷书'},
+ }:mystic?{
+  武将名称:{top:290,maxH:368,maxSize:98,minSize:26,bold:true,multi:false,alignTop:true,glow:'dark',color:'white',defFont:'宋体'},
+  武将称号:{top:300,maxH:264,maxSize:30,minSize:16,bold:false,multi:false,alignTop:true,glow:'dark',color:'color(srgb .933 .918 .996)',defFont:'宋体'},
  }:{
-  武将名称:{top:260,maxH:470,maxSize:86,minSize:22,bold:true,multi:false,alignTop:false,glow:false,color:'color(srgb 1 .96 .84)'},
-  武将称号:{top:256,maxH:252,maxSize:44,minSize:18,bold:false,multi:false,alignTop:false,glow:false,color:'color(srgb 1 .95 .79)'},
-  引文:{top:296,maxH:584,maxSize:46,minSize:18,bold:false,multi:true,alignTop:false,glow:false,color:'color(srgb 1 .97 .86)'},
+  武将名称:{top:260,maxH:470,maxSize:86,minSize:22,bold:true,multi:false,alignTop:false,glow:false,color:'color(srgb 1 .96 .84)',defFont:'宋体'},
+  武将称号:{top:256,maxH:252,maxSize:44,minSize:18,bold:false,multi:false,alignTop:false,glow:false,color:'color(srgb 1 .95 .79)',defFont:'宋体'},
+  引文:{top:296,maxH:584,maxSize:46,minSize:18,bold:false,multi:true,alignTop:false,glow:false,color:'color(srgb 1 .97 .86)',defFont:'宋体'},
  })[k]
- const cx=f.x+f.width/2,fontName=l.font&&l.font!=='原字'?l.font:'宋体',extraSpace=l.space||0
+ const cx=f.x+f.width/2,fontName=l.font&&l.font!=='原字'?l.font:(spec.defFont||'宋体'),extraSpace=l.space||0
  ctx.fillStyle=inks[tones.indexOf(l.tone)]||spec.color
  let size=spec.maxSize,cols=[]
  for(;size>=spec.minSize;size--){
@@ -789,7 +1017,8 @@ function drawVerticalField(k,f,t,l,layout){
  const step=size*1.08+extraSpace
  if(!spec.multi&&cols[0]?.length*step>spec.maxH)$('hint').textContent=k+' 内容较长，建议精简后导出'
  ctx.save()
- if(spec.glow&&!l.shadow){ctx.shadowColor='color(srgb 0 0 .04 / .85)';ctx.shadowBlur=12;ctx.shadowOffsetY=3}
+ if(spec.glow==='dark'&&!l.shadow){ctx.shadowColor='color(srgb 0 0 .04 / .85)';ctx.shadowBlur=12;ctx.shadowOffsetY=3}
+ else if(spec.glow==='light'&&!l.shadow){ctx.shadowColor='color(srgb 1 .98 .94 / .82)';ctx.shadowBlur=10;ctx.shadowOffsetY=0}
  ctx.font=(spec.bold?'bold ':'')+size+'px "'+fontName+'",serif'
  ctx.textAlign='center';ctx.textBaseline='middle'
  const colGap=size*1.32,totalCols=cols.length
@@ -813,15 +1042,16 @@ function drawVerticalField(k,f,t,l,layout){
 }
 function draw(guides=true){
  if(!card().bg)return
- const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic'
+ const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',scroll=c.layout==='scroll'
  const facKey=mystic?String(v.势力||'晋').trim():''
  const customRgb=parseRgbColor(v.势力色)
  const fac=mystic?(customRgb?mysticTint(c,customRgb):(c.factions?(c.factions[facKey]||c.factions['晋']):null)):null
+ const scrollTheme=scroll?scrollTint(c,customRgb||scrollDefaultRgb(v.势力)):null
  hits=[];$('hint').textContent='';$('autoFitHint').hidden=true;$('save').disabled=false
  ctx.clearRect(0,0,c.w,c.h);ctx.drawImage(fac?.bg||c.bg,0,0);queue=new Map()
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
- // 潮生花札与秘轨之牌立绘含透明区域，保留底图夜景/星海法阵透出。
- if(!hanafuda&&!mystic){ctx.fillStyle=index?'ivory':'midnightblue';ctx.fillRect(x,y,w,h)}
+ // 潮生花札、秘轨之牌与忘川丹青卷立绘含透明区域，保留底图夜景/星海/金箔满月透出。
+ if(!hanafuda&&!mystic&&!scroll){ctx.fillStyle=index?'ivory':'midnightblue';ctx.fillRect(x,y,w,h)}
  const a=d.art?assets.get(d.art):c.art.img,r=d.art?Math.max(w/a.width,h/a.height):1
  paint('立绘',x,y,w,h,()=>{
   ctx.drawImage(a,d.art?x+(w-a.width*r)/2:c.art.x,d.art?y+(h-a.height*r)/2:c.art.y,a.width*r,a.height*r)
@@ -837,28 +1067,37 @@ function draw(guides=true){
  ctx.restore()
  const fullOv=c.overlay.width===c.w&&c.overlay.height===c.h
  paint('边框',fullOv?0:x,fullOv?0:y,fullOv?c.w:w,fullOv?c.h:h,()=>{
+ if(scroll&&scrollTheme){
+  // 先绘制随调色盘联动的山河底幕、鎏金祥云浪与称号玉签底色，再覆以纯鎏金华框与雕饰
+  ctx.drawImage(scrollTheme.mount,0,1040)
+  ctx.save();ctx.globalAlpha*=.94;ctx.drawImage(scrollTheme.cloud,0,1147);ctx.restore()
+  ctx.save();ctx.globalAlpha*=.96
+  const tg=ctx.createLinearGradient(106,147,106,400)
+  tg.addColorStop(0,scrollTheme.tagTop);tg.addColorStop(1,scrollTheme.tagBot)
+  ctx.fillStyle=tg;ctx.fillRect(106,147,64,253);ctx.restore()
+ }
  if(index)ctx.globalCompositeOperation='multiply'
  ctx.drawImage(c.overlay,fullOv?0:x,fullOv?0:y)
  if(fac?.archGlow){ctx.save();ctx.globalCompositeOperation='screen';ctx.drawImage(fac.archGlow,608,58);ctx.restore()}
  })
  if(c.sign&&!d.art&&v.武将名称==='海明威'){ctx.save();ctx.globalCompositeOperation='multiply';ctx.drawImage(c.sign.img,c.sign.x,c.sign.y);ctx.restore()}
  const hpSpec=parseHpSpec(v.体力数字)
- if(c.orb)drawHpPips(c,hpSpec,c.layout)
+ if(c.orb)drawHpPips(c,hpSpec,c.layout,scrollTheme)
  for(const f of c.fields){
  const k=f.key,t=k==='体力数字'?hpSpec.text:String(v[k]??'')
  if(k.startsWith('技能')||!t)continue
  paint(k,f.x,f.y,f.width,f.height,l=>{
- const hasCustomFacColor=k==='势力'&&!mystic&&!!customRgb
+ const hasCustomFacColor=k==='势力'&&!mystic&&!scroll&&!!customRgb
  if(!hasCustomFacColor&&!l.outline&&!l.shadow&&t===f.value&&(!l.font||l.font==='原字')&&!l.space&&(!l.tone||l.tone==='原色')){ctx.drawImage(f.img,f.x,f.y);return}
- if((hanafuda&&['武将名称','武将称号','引文'].includes(k))||(mystic&&['武将名称','武将称号'].includes(k))){drawVerticalField(k,f,t,l,c.layout);return}
+ if((hanafuda&&['武将名称','武将称号','引文'].includes(k))||(mystic&&['武将名称','武将称号'].includes(k))||(scroll&&['武将名称','武将称号','势力'].includes(k))){drawVerticalField(k,f,t,l,c.layout);return}
  ctx.letterSpacing=(l.space||0)+'px'
 
- const quote=k==='引文'&&!mystic,multi=quote
- let width=({武将名称:index?620:625,英文名:mystic?260:index?610:560,武将称号:index?340:258,势力:mystic?120:index?110:193,评价者:490,设计师:mystic?340:hanafuda?360:450,画师:mystic?340:hanafuda?360:450,说明:450,体力数字:136,扩展名:mystic?340:hanafuda?360:index?295:285,引文:mystic?1080:540})[k]||f.width
- let height=quote?165:mystic&&k==='引文'?38:mystic&&k==='势力'?88:f.height
+ const quote=k==='引文'&&!mystic&&!scroll,multi=quote
+ let width=({武将名称:index?620:625,英文名:mystic?260:index?610:560,武将称号:index?340:258,势力:mystic?120:index?110:193,评价者:490,设计师:scroll||mystic?340:hanafuda?360:450,画师:scroll||mystic?340:hanafuda?360:450,说明:450,体力数字:136,扩展名:scroll?420:mystic?340:hanafuda?360:index?295:285,引文:scroll?960:mystic?1080:540})[k]||f.width
+ let height=quote?165:(mystic||scroll)&&k==='引文'?38:mystic&&k==='势力'?88:f.height
  let left=f.x+(f.width-width)/2
- if(quote||k==='设计师'||k==='说明'||(!index&&!hanafuda&&!mystic&&['武将名称','英文名'].includes(k)))left=f.x
- if(k==='画师'||k==='评价者'||(mystic&&k==='引文'))left=f.x+f.width-width
+ if(quote||k==='设计师'||k==='说明'||(!index&&!hanafuda&&!mystic&&!scroll&&['武将名称','英文名'].includes(k)))left=f.x
+ if(k==='画师'||k==='评价者'||((mystic||scroll)&&k==='引文'))left=f.x+f.width-width
  if(hasCustomFacColor){
   // 非秘轨模板也支持自定义势力 RGB 徽章底色与柔和光晕，避免自定义势力失去色彩辨识度
   const cx=left+width/2,cy=f.y+f.height/2,rad=Math.max(width,f.height)*.48
@@ -872,10 +1111,10 @@ function draw(guides=true){
   ctx.restore()
  }
  const dark=index?'saddlebrown':'midnightblue'
- ctx.fillStyle=hasCustomFacColor?'ivory':mystic?(k==='势力'?'white':k==='扩展名'?'color(srgb .96 .95 1 / .92)':k==='引文'?'color(srgb .93 .92 .97 / .88)':'color(srgb .88 .87 .95 / .78)'):hanafuda?(k==='扩展名'?'color(srgb 1 .886 .63)':'color(srgb 1 .93 .77)'):index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
+ ctx.fillStyle=hasCustomFacColor?'ivory':scroll?(k==='扩展名'?'color(srgb .941 .871 .722 / .94)':k==='引文'?'color(srgb .894 .824 .69)':'color(srgb .855 .792 .667 / .88)'):mystic?(k==='势力'?'white':k==='扩展名'?'color(srgb .96 .95 1 / .92)':k==='引文'?'color(srgb .93 .92 .97 / .88)':'color(srgb .88 .87 .95 / .78)'):hanafuda?(k==='扩展名'?'color(srgb 1 .886 .63)':'color(srgb 1 .93 .77)'):index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
  ctx.fillStyle=inks[tones.indexOf(l.tone)]||ctx.fillStyle
- const defaultFont=mystic&&k==='势力'?'马善政楷书':mystic&&k==='英文名'?'Georgia':'宋体'
- let size=quote?38:mystic&&k==='势力'?82:mystic&&k==='引文'?28:mystic&&k==='英文名'?18:f.height,lines=[]
+ const defaultFont=scroll&&k==='引文'?'楷体':mystic&&k==='势力'?'马善政楷书':mystic&&k==='英文名'?'Georgia':'宋体'
+ let size=quote?38:scroll&&k==='引文'?27:mystic&&k==='势力'?82:mystic&&k==='引文'?28:mystic&&k==='英文名'?18:f.height,lines=[]
  for(;size>=(mystic&&k==='英文名'?12:16);size--){
  ctx.font=(k==='武将名称'?'bold ':'')+size+'px "'+(l.font&&l.font!=='原字'?l.font:defaultFont)+'",serif'
  lines=[]
@@ -890,7 +1129,7 @@ function draw(guides=true){
  ctx.save()
  if(mystic&&k==='势力'&&!l.shadow){ctx.shadowColor='color(srgb 0 0 .05 / .85)';ctx.shadowBlur=10;ctx.shadowOffsetY=2}
  ctx.beginPath();ctx.rect(left-8,f.y-12,width+16,height+24);ctx.clip()
- ctx.textAlign=multi||k==='设计师'||k==='说明'?'left':k==='画师'||k==='评价者'||(mystic&&k==='引文')?'right':'center'
+ ctx.textAlign=multi||k==='设计师'||k==='说明'?'left':k==='画师'||k==='评价者'||((mystic||scroll)&&k==='引文')?'right':'center'
  ctx.textBaseline='middle'
  lines.forEach((s,j)=>{
   const tx=left+(ctx.textAlign==='left'?0:ctx.textAlign==='right'?width:width/2),ty=f.y+(multi?(j+.5)*size*1.27:f.height/2)
@@ -900,7 +1139,7 @@ function draw(guides=true){
  ctx.restore()
  })
  }
- skills()
+ skills(scrollTheme)
  for(const e of d.extras){
  const a=e.useText?null:assets.get(e.src),w=e.width,h=e.height||(a?w*a.height/a.width:86)
  paint(e.id,(c.w-w)/2,(c.h-h)/2,w,h,l=>{
@@ -1343,8 +1582,8 @@ async function readPack(i){
  pack=JSON.parse(text.slice(prefix.length))
  }
  for(const k of ['bg','overlay','band'])pack[k]=await picture(pack[k])
- if(pack.archMask)pack.archMask=await picture(pack.archMask)
- for(const f of [...pack.fields,pack.orb,pack.sign,pack.art].filter(Boolean))f.img=await picture(f.img)
+ for(const k of ['archMask','bandBrush','mountBase','mountGold','cloudBase','cloudGold'])if(pack[k])pack[k]=await picture(pack[k])
+ for(const f of [...pack.fields,pack.orb,pack.emptyOrb,pack.shield,pack.hairpin,pack.bead,pack.tassel,pack.sign,pack.art].filter(Boolean))f.img=await picture(f.img)
  if(pack.factions){
   for(const item of Object.values(pack.factions)){
    if(item.bg)item.bg=await picture(item.bg)

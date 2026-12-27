@@ -1351,7 +1351,7 @@ export const portfolioCardSchema = z.object({
   id: z.number(),
   title: z.string(),
   generalName: z.string(),
-  faction: z.enum(['魏', '蜀', '吴', '群', '神', '晋']),
+  faction: z.string().min(1).max(8),
   hp: z.string(),
   skills: z.string(),
   notes: z.string(),

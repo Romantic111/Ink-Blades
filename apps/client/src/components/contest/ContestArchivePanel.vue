@@ -3,9 +3,10 @@
  * 多届赛事框架与历届获奖作品档案馆（版主可在页面内直接编辑届次信息与荣誉殿堂作品）
  */
 import { computed, onMounted, ref, watch } from 'vue';
-import { Archive, Award, Calendar, Check, Crown, Layers, Pencil, Plus, Trash2, Trophy, Users, X } from 'lucide-vue-next';
+import { Archive, Award, Calendar, Check, Crown, Layers, PenTool, Pencil, Plus, Trash2, Trophy, Users, X } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
+import { openStudioWithPrefill } from '@/utils/studioPrefill';
 import type {
   ContestArchiveEntry,
   ContestArchiveSkill,
@@ -206,6 +207,22 @@ function formatArchiveHp(rawHp: string): string {
     return match[1].trim();
   }
   return cleaned;
+}
+
+function openArchiveInStudio(entry: ContestArchiveEntry): void {
+  const skills = entry.skills
+    .map((s) => ({ name: s.name.trim(), body: s.desc.trim() }))
+    .filter((s) => s.name || s.body);
+  openStudioWithPrefill({
+    sourceLabel: `荣誉殿堂 · ${entry.workTitle}`,
+    generalName: entry.workTitle,
+    title: entry.title || normalizeRoundLabel(entry.awardTitle),
+    faction: entry.faction || '群',
+    hp: formatArchiveHp(entry.hp) === '—' ? '4' : formatArchiveHp(entry.hp),
+    designer: entry.authorName && entry.authorName !== '待补充' ? entry.authorName : '',
+    skills: skills.length ? skills : undefined,
+    rawText: skills.length ? undefined : entry.summary,
+  });
 }
 
 async function loadSeasons(): Promise<void> {
@@ -863,25 +880,37 @@ onMounted(() => {
                     :aria-label="`${entry.workTitle} 作品属性标签`"
                   />
                 </div>
-                <div v-if="isOwner" class="flex shrink-0 items-center gap-1">
+                <div class="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    title="编辑此作品"
-                    class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-ink-1"
-                    :data-testid="`contest-archive-edit-${entry.id}`"
-                    @click="openEditEntry(entry)"
+                    title="将此作品一键带入设计工坊制卡"
+                    class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-hairline bg-surface px-2 py-1 text-[11px] font-medium text-accent transition-colors hover:border-accent hover:bg-accent-soft"
+                    :data-testid="`contest-archive-studio-${entry.id}`"
+                    @click="openArchiveInStudio(entry)"
                   >
-                    <Pencil class="size-3.5" />
+                    <PenTool class="size-3" aria-hidden="true" />
+                    <span>工坊制卡</span>
                   </button>
-                  <button
-                    type="button"
-                    title="删除此作品"
-                    class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-accent"
-                    :data-testid="`contest-archive-delete-${entry.id}`"
-                    @click="handleDeleteEntry(entry)"
-                  >
-                    <Trash2 class="size-3.5" />
-                  </button>
+                  <template v-if="isOwner">
+                    <button
+                      type="button"
+                      title="编辑此作品"
+                      class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-ink-1"
+                      :data-testid="`contest-archive-edit-${entry.id}`"
+                      @click="openEditEntry(entry)"
+                    >
+                      <Pencil class="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="删除此作品"
+                      class="cursor-pointer rounded-[var(--radius-sm)] p-1 text-ink-3 hover:bg-subtle hover:text-accent"
+                      :data-testid="`contest-archive-delete-${entry.id}`"
+                      @click="handleDeleteEntry(entry)"
+                    >
+                      <Trash2 class="size-3.5" />
+                    </button>
+                  </template>
                 </div>
               </div>
 

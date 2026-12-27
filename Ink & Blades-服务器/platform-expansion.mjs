@@ -1251,9 +1251,12 @@ export async function platformExpansionApi(db, request, env, url) {
           workConds.push('(c.title LIKE ? OR c.general_name LIKE ? OR c.skills LIKE ? OR c.tags LIKE ? OR u.nickname LIKE ?)');
           workArgs.push(likeQ, likeQ, likeQ, likeQ, likeQ);
         }
-        if (faction && FACTIONS.has(faction)) {
-          workConds.push('c.faction=?');
-          workArgs.push(faction);
+        if (faction) {
+          const cleanFac = safeCleanText(faction, 8);
+          if (cleanFac) {
+            workConds.push('c.faction=?');
+            workArgs.push(cleanFac);
+          }
         }
         if (season) {
           workConds.push('c.season_label LIKE ?');
@@ -1734,8 +1737,8 @@ export async function platformExpansionApi(db, request, env, url) {
     if (pathname === '/api/portfolio/cards') {
       const title = safeCleanText(body.title, 40);
       const generalName = safeCleanText(body.generalName, 24);
-      const faction = typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : '群';
-      const hp = safeCleanText(body.hp || '4', 12) || '4';
+      const faction = safeCleanText(body.faction || '群', 8) || '群';
+      const hp = safeCleanText(body.hp || '4', 16) || '4';
       const skills = safeCleanText(body.skills, 1800);
       const notes = safeCleanText(body.notes || '', 800);
       const tags = safeCleanText(body.tags || '', 120);
@@ -2247,7 +2250,7 @@ export async function platformExpansionApi(db, request, env, url) {
         const workTitle = safeCleanText(body.workTitle, 60);
         const title = safeCleanText(body.title || '', 40);
         const hp = normalizeArchiveHp(body.hp || '');
-        const faction = typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : '群';
+        const faction = safeCleanText(body.faction || '群', 8) || '群';
         let skills = [];
         let summary = '';
         let skillsJson = '';
@@ -2301,7 +2304,7 @@ export async function platformExpansionApi(db, request, env, url) {
         const hp =
           body.hp !== undefined ? normalizeArchiveHp(body.hp) : normalizeArchiveHp(existing.hp || '');
         const faction =
-          typeof body.faction === 'string' && FACTIONS.has(body.faction) ? body.faction : existing.faction;
+          body.faction !== undefined ? (safeCleanText(body.faction, 8) || existing.faction) : existing.faction;
         let summary = existing.summary;
         let skillsJson = existing.skills_json || '';
         if (Array.isArray(body.skills)) {

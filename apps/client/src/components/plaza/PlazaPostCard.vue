@@ -9,6 +9,7 @@ import {
   Heart,
   LayoutGrid,
   MessageCircle,
+  PenTool,
   Pin,
   Repeat2,
   Send,
@@ -30,6 +31,7 @@ import { useLightboxStore } from '@/stores/lightbox';
 import { usePlazaStore } from '@/stores/plaza';
 import { useProfileModalStore } from '@/stores/profileModal';
 import { parseSgsSkills } from '@/utils/sgsLinter';
+import { openStudioWithPrefill } from '@/utils/studioPrefill';
 
 const props = defineProps<{
   post: FeedPost;
@@ -790,6 +792,26 @@ async function handleDeletePost(): Promise<void> {
       >
         <MessageCircle class="size-4" aria-hidden="true" />
         <span>{{ post.comments > 0 ? post.comments : '评论' }}</span>
+      </button>
+
+      <!-- 广场帖子一键带入设计工坊制卡（自动解析武将与技能文案） -->
+      <button
+        v-if="post.body?.trim()"
+        type="button"
+        class="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-sm)] px-[var(--space-1)] py-[var(--space-half)] text-[length:var(--text-sm)] text-ink-2 hover:bg-accent-soft hover:text-accent cursor-pointer"
+        title="将此帖文案一键载入设计工坊制卡"
+        :data-testid="`plaza-studio-btn-${post.id}`"
+        @click="
+          openStudioWithPrefill({
+            sourceLabel: `广场动态 · ${post.nickname}`,
+            designer: post.nickname,
+            skills: parsedSkills.length ? parsedSkills.map((s) => ({ name: s.name, body: s.body })) : undefined,
+            rawText: post.body,
+          })
+        "
+      >
+        <PenTool class="size-4" aria-hidden="true" />
+        <span class="hidden sm:inline">工坊制卡</span>
       </button>
 
       <button

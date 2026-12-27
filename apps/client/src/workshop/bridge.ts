@@ -3,6 +3,7 @@ import { platformApi as api } from '@/api/client'
 import { apiRequest } from '@/adapters/http'
 import { compressImageToJpeg } from '@/utils/imageCompress'
 import { fetchAuthorizedMedia } from '@/adapters/media'
+import { applySafeSgsFixes, lintSgsText } from '@/utils/sgsLinter'
 
 const versions='/api/portfolio/versions'
 const templates='/api/portfolio/templates'
@@ -14,6 +15,8 @@ type Entry=Parameters<typeof api.savePortfolioCard>[0]
 
 export function studioBridge(uid:number){
   return {
+    lint:(text:string)=>lintSgsText(text),
+    fix:(text:string)=>applySafeSgsFixes(text),
     versions:()=>load(versions),
     version:(id:number)=>load(versions+'?id='+Number(id)),
     save:(design:unknown,archiveId?:number)=>post(versions,{design,archiveId}),

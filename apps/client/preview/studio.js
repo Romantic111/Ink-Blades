@@ -20,6 +20,153 @@ function mysticDefaultRgb(faction){
  const key=String(faction||'').trim()
  return (mysticPresets.find(([k])=>k===key)||mysticPresets[0])[1]
 }
+// 统一确认弹窗，替代浏览器原生 confirm()，视觉与外层社区完全一致。
+function askConfirm(message,okLabel='确认'){
+ return new Promise(resolve=>{
+  const dlg=$('confirmBox'),okBtn=$('confirmOk'),cancelBtn=$('confirmCancel')
+  $('confirmMsg').textContent=message
+  okBtn.textContent=okLabel
+  const finish=res=>{
+   okBtn.onclick=cancelBtn.onclick=dlg.oncancel=null
+   if(dlg.open)dlg.close()
+   resolve(res)
+  }
+  okBtn.onclick=()=>finish(true)
+  cancelBtn.onclick=()=>finish(false)
+  dlg.oncancel=e=>{e.preventDefault();finish(false)}
+  dlg.showModal()
+  okBtn.focus()
+ })
+}
+// 统一解析体力表达式：支持整数（4）、阴阳血（3/4、4/9）、半血（1.5/2）及护甲（3+1甲、3/4+2甲）。
+const zhNumMap={零:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10}
+function parseHpSpec(raw){
+ let s=String(raw??'4').trim()
+  .replace(/\\/g,'/').replace(/[血点勾玉体力]/g,'').replace(/\s+/g,'')
+  .replace(/^([一二两三四五六七八九十])半$/,'$1.5')
+  .replace(/[零一二两三四五六七八九十]/g,ch=>String(zhNumMap[ch]??ch))
+ let armor=0
+ const armorMatch=s.match(/\+(\d+)(?:甲|护甲)?$/)
+ if(armorMatch){armor=Math.min(6,Math.max(0,parseInt(armorMatch[1],10)));s=s.slice(0,armorMatch.index)}
+ s=s.replace(/甲|护甲/g,'')
+ let cur=4,max=4
+ const pair=s.match(/^(\d+(?:\.5)?)\/(\d+(?:\.5)?)$/)
+ if(pair){
+  cur=Math.min(12,Math.max(0,parseFloat(pair[1])))
+  max=Math.min(12,Math.max(cur,parseFloat(pair[2])))
+ }else{
+  const single=s.match(/^(\d+(?:\.5)?)$/)
+  if(single){cur=Math.min(12,Math.max(0.5,parseFloat(single[1])));max=Math.ceil(cur)}
+ }
+ if(!Number.isFinite(cur)||!Number.isFinite(max)||max<=0){cur=4;max=4}
+ const fmt=n=>Number.isInteger(n)?String(n):n.toFixed(1)
+ const base=cur===max?fmt(cur):fmt(cur)+'/'+fmt(max)
+ const text=armor>0?base+'+'+armor+'甲':base
+ return {cur,max,armor,text,isSpecial:cur!==max||!Number.isInteger(cur)||armor>0||max>9}
+}
+// 绘制护甲小盾牌图标（含可选数值角标）。
+function drawShieldPip(cx,cy,size,label){
+ ctx.save()
+ const r=size*.44
+ ctx.beginPath()
+ ctx.moveTo(cx,cy-r)
+ ctx.lineTo(cx+r*.84,cy-r*.55)
+ ctx.lineTo(cx+r*.72,cy+r*.25)
+ ctx.quadraticCurveTo(cx,cy+r*1.05,cx,cy+r*1.05)
+ ctx.quadraticCurveTo(cx,cy+r*1.05,cx-r*.72,cy+r*.25)
+ ctx.lineTo(cx-r*.84,cy-r*.55)
+ ctx.closePath()
+ const grad=ctx.createLinearGradient(cx,cy-r,cx,cy+r)
+ grad.addColorStop(0,'color(srgb .95 .88 .62)')
+ grad.addColorStop(1,'color(srgb .62 .52 .32)')
+ ctx.fillStyle=grad;ctx.fill()
+ ctx.lineWidth=Math.max(2,size*.05);ctx.strokeStyle='color(srgb .18 .14 .08 / .85)';ctx.stroke()
+ if(label){
+  ctx.font='bold '+Math.round(size*.38)+'px sans-serif'
+  ctx.fillStyle='color(srgb .14 .1 .04)';ctx.textAlign='center';ctx.textBaseline='middle'
+  ctx.fillText(label,cx,cy+size*.02)
+ }
+ ctx.restore()
+}
+// 绘制单枚勾玉/菱形体力图标：支持满血(full)、半血(half)与空体力上限(empty)。
+function drawSingleOrb(img,dx,dy,dw,dh,mode,vertical=false){
+ if(mode==='full'){ctx.drawImage(img,dx,dy,dw,dh);return}
+ ctx.save()
+ if(mode==='empty'){
+  ctx.globalAlpha*=.28;ctx.filter='grayscale(1) contrast(.8)'
+  ctx.drawImage(img,dx,dy,dw,dh)
+  ctx.filter='none';ctx.globalAlpha=Math.min(1,ctx.globalAlpha*2.4)
+  ctx.strokeStyle='color(srgb .92 .92 .96 / .65)';ctx.lineWidth=Math.max(1.8,dw*.04)
+  ctx.beginPath();ctx.arc(dx+dw/2,dy+dh/2,Math.min(dw,dh)*.34,0,Math.PI*2);ctx.stroke()
+ }else{
+  // 半勾玉：左/上半实心，右/下半空心
+  ctx.save();ctx.beginPath()
+  if(vertical)ctx.rect(dx,dy,dw,dh/2)
+  else ctx.rect(dx,dy,dw/2,dh)
+  ctx.clip();ctx.drawImage(img,dx,dy,dw,dh);ctx.restore()
+  ctx.save();ctx.beginPath()
+  if(vertical)ctx.rect(dx,dy+dh/2,dw,dh/2)
+  else ctx.rect(dx+dw/2,dy,dw/2,dh)
+  ctx.clip();ctx.globalAlpha*=.28;ctx.filter='grayscale(1)'
+  ctx.drawImage(img,dx,dy,dw,dh);ctx.restore()
+ }
+ ctx.restore()
+}
+// 按模板几何布局渲染完整体力组（满血/半血/空上限/护甲；超长自动切换精简数值样式）。
+function drawHpPips(c,spec,layout){
+ const img=c.orb.img
+ const fullCount=Math.floor(spec.cur)
+ const hasHalf=(spec.cur-fullCount)>=0.45
+ const maxSlots=Math.ceil(spec.max)
+ const emptyCount=Math.max(0,maxSlots-fullCount-(hasHalf?1:0))
+ const totalIcons=fullCount+(hasHalf?1:0)+emptyCount+spec.armor
+ const modes=[...Array(fullCount).fill('full'),...(hasHalf?['half']:[]),...Array(emptyCount).fill('empty')]
+ const compact=maxSlots>8||totalIcons>9
+ if(layout==='hanafuda'){
+  paint('体力数字',102,88,552,92,()=>{
+   if(compact){
+    ctx.drawImage(img,102,88,img.width,img.height)
+    ctx.font='bold 54px "'+doc().font+'",serif';ctx.fillStyle='color(srgb 1 .95 .82)'
+    ctx.textAlign='left';ctx.textBaseline='middle'
+    lettering('× '+spec.text,102+img.width+14,134)
+    return
+   }
+   const r=Math.min(1,6/Math.max(1,totalIcons)),step=92*r,w=img.width*r,h=img.height*r,top=88+46*(1-r)
+   modes.forEach((m,j)=>drawSingleOrb(img,102+j*step,top,w,h,m,false))
+   for(let a=0;a<spec.armor;a++)drawShieldPip(102+(modes.length+a)*step+w/2,top+h/2,Math.min(w,h),'')
+  })
+ }else if(layout==='mystic'){
+  paint('体力数字',1201,211,70,540,()=>{
+   if(compact){
+    ctx.drawImage(img,1201,228,img.width,img.height)
+    ctx.save();ctx.font='bold 34px "'+doc().font+'",serif';ctx.fillStyle='white'
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='black';ctx.shadowBlur=8
+    lettering(spec.cur===spec.max?String(spec.cur):spec.cur+'/'+spec.max,1236,228+img.height+34)
+    if(spec.armor>0)drawShieldPip(1236,228+img.height+96,64,'+'+spec.armor)
+    ctx.restore();return
+   }
+   const r=Math.min(1,6/Math.max(1,totalIcons)),step=86*r,w=img.width*r,h=img.height*r,left=1201+35*(1-r)
+   const lastBottom=228+(Math.max(1,totalIcons)-1)*step+h
+   ctx.save();ctx.strokeStyle='color(srgb .92 .91 .98 / .36)';ctx.lineWidth=2
+   ctx.beginPath();ctx.moveTo(1236,211);ctx.lineTo(1236,Math.max(320,lastBottom+6));ctx.stroke();ctx.restore()
+   modes.forEach((m,j)=>drawSingleOrb(img,left,228+j*step,w,h,m,true))
+   for(let a=0;a<spec.armor;a++)drawShieldPip(1236,228+(modes.length+a)*step+h/2,Math.min(w,h),'')
+  })
+ }else{
+  paint('体力数字',1079,41,352,88,()=>{
+   if(compact){
+    ctx.drawImage(img,1431-img.width,41,img.width,img.height)
+    ctx.font='bold 48px "'+doc().font+'",serif';ctx.fillStyle='ivory'
+    ctx.textAlign='right';ctx.textBaseline='middle'
+    lettering(spec.text+' ×',1431-img.width-12,85)
+    return
+   }
+   const r=Math.min(1,4/Math.max(1,totalIcons)),step=88*r,w=img.width*r,h=img.height*r,top=41+44*(1-r)
+   for(let a=0;a<spec.armor;a++)drawShieldPip(1431-(a+1)*step+w/2,top+h/2,Math.min(w,h),'')
+   modes.forEach((m,j)=>drawSingleOrb(img,1431-(spec.armor+j+1)*step,top,w,h,m,false))
+  })
+ }
+}
 function mysticTint(c,rgb){
  const key=c.id+':'+rgb.join(',')
  if(tintCache.has(key))return tintCache.get(key)
@@ -158,9 +305,53 @@ function field(parent,title,obj,key,type='text',options=[],callback=update){
 function group(name,open=false){
  const d=el($('panel'),'details');el(d,'summary',name);d.open=open;return el(d,'div',null,'grid')
 }
+function lintSkillsRaw(list){
+ const fullText=list.map(s=>(s.name?'【'+s.name+'】':'')+parse(s.body||'').map(t=>t.ch).join('')).join('\n')
+ if(api()?.lint)return api().lint(fullText)
+ // 离线模式内置轻量三国杀措辞体检兜底规则
+ const out=[]
+ if(/恢复(?:\s*[0-9一二三四五六七八九十Xx]+点)?体力/.test(fullText))out.push({id:'off-1',severity:'warn',message:'建议将“恢复体力”改为“回复体力”。',fixable:true})
+ if(/体力值上限/.test(fullText))out.push({id:'off-2',severity:'warn',message:'标准用语为“体力上限”而非“体力值上限”。',fixable:true})
+ if(/收到(?:[0-9一二三四五六七八九十Xx]+点)?[\u4e00-\u9fa5]{0,2}伤害/.test(fullText))out.push({id:'off-3',severity:'warn',message:'疑似错别字：“收到伤害”应为“受到伤害”。',fixable:true})
+ if(/弃掉|丢弃/.test(fullText))out.push({id:'off-4',severity:'warn',message:'牌张弃牌标准用语为“弃置”。',fixable:true})
+ if(/扣血|掉血/.test(fullText))out.push({id:'off-5',severity:'warn',message:'非伤害扣减体力建议使用“失去体力”。',fixable:true})
+ return out
+}
+function fixSkillBodyText(body){
+ if(api()?.fix)return api().fix(body).text
+ return body
+  .replace(/恢复(?=(?:\s*[0-9一二三四五六七八九十Xx]+点)?体力)/g,'回复')
+  .replace(/体力值上限/g,'体力上限')
+  .replace(/收到(?=(?:[0-9一二三四五六七八九十Xx]+点)?(?:[\u4e00-\u9fa5]{0,2})伤害)/g,'受到')
+  .replace(/弃掉|丢弃/g,'弃置')
+  .replace(/扣血|掉血/g,'失去体力')
+}
 function skillsUI(){
  const list=doc().skills
  const container=el(group('武将技能 · '+list.length,true),'div',null,'wide')
+ let lintSlot=null
+ const refreshLint=()=>{
+  if(!lintSlot)return
+  lintSlot.replaceChildren()
+  const issues=lintSkillsRaw(list)
+  const fixable=issues.filter(x=>x.fixable).length
+  const head=el(lintSlot,'div',null,'line')
+  head.style.margin='0'
+  el(head,'b',issues.length?'三国杀用语体检 · '+issues.length+' 条建议':'三国杀用语体检 · 用语规范 ✓')
+  if(fixable>0){
+   const fixBtn=button(head,'一键修正 ('+fixable+')',()=>{
+    change(()=>{
+     for(const s of doc().skills)s.body=fixSkillBodyText(s.body)
+    })
+    notice('已按三国杀标准用语自动规范修正')
+   },'accent')
+   fixBtn.style.marginLeft='auto'
+  }
+  if(issues.length){
+   const ul=el(lintSlot,'ul',null,'lint-list')
+   for(const item of issues.slice(0,6))el(ul,'li',item.message+(item.suggestion?'（'+item.suggestion+'）':''))
+  }
+ }
  list.forEach((s,i)=>{
  const row=el(container,'div',null,'skill'),top=el(row,'div',null,'line')
  el(top,'b','技能 '+(i+1))
@@ -168,18 +359,22 @@ function skillsUI(){
  button(top,'复制',()=>change(()=>list.splice(i+1,0,{...s}))).disabled=list.length>=10
  button(top,'删除',()=>change(()=>list.splice(i,1))).disabled=list.length===1
  field(row,'技能名（留空隐藏）',s,'name')
- const bar=el(row,'div',null,'line tools'),a=field(row,'技能描述',s,'body','area')
+ const bar=el(row,'div',null,'line tools'),a=field(row,'技能描述',s,'body','area',[],()=>{update();refreshLint()})
  function insert(left,right=''){
  const start=a.selectionStart,end=a.selectionEnd
  a.setRangeText(left+a.value.slice(start,end)+right,start,end,'end');a.focus()
  a.setSelectionRange(start+left.length,end+left.length);a.oninput()
  }
- for(const [title,tag] of [['粗','b'],['斜','i'],['下划','u'],['删线','s'],['红','r'],['蓝','a']])button(bar,title,()=>insert('['+tag+']','[/'+tag+']'))
- for(const s of ['♥','♦','♠','♣','①','②','③','锁定技，','限定技，','觉醒技，'])button(bar,s,()=>insert(s))
- button(bar,'【】',()=>insert('【','】'))
+ for(const [title,tag] of [['粗','b'],['斜','i'],['下划','u'],['删线','s'],['红','r'],['蓝','a'],['金','g'],['灰注','m']])button(bar,title,()=>insert('['+tag+']','[/'+tag+']'))
+ for(const sym of ['♥','♦','♠','♣','①','②','③','【】'])button(bar,sym,()=>sym==='【】'?insert('【','】'):insert(sym))
+ for(const kw of ['锁定技，','限定技，','觉醒技，','转换技，','主公技，','使命技，','出牌阶段限一次，'])button(bar,kw.replace(/，$/,''),()=>insert(kw))
  a.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&['b','i','u'].includes(e.key)){e.preventDefault();insert('['+e.key+']','[/'+e.key+']')}}
  })
- button(container,'＋ 添加技能',()=>change(()=>list.push({name:'新技能',body:'请输入技能描述。'})),'accent').disabled=list.length>=10
+ const foot=el(container,'div',null,'line')
+ button(foot,'＋ 添加技能',()=>change(()=>list.push({name:'新技能',body:'请输入技能描述。'})),'accent').disabled=list.length>=10
+ button(foot,'一键适配字号',()=>autoFitSkills())
+ lintSlot=el(container,'div',null,'lint-box')
+ refreshLint()
 }
 function render(){
  const ready=!!card().bg
@@ -187,13 +382,13 @@ function render(){
  $('sample').src=card().thumb
  $('more').hidden=$('sample').hidden=$('install').hidden=ready
  $('install').textContent='安装并使用 '+card().name+' · '+mb(card().bytes)
- for(const id of ['upload','extra','text','cut','save','zoom'])$(id).disabled=!ready
+ for(const id of ['upload','extra','text','cut','cutEdit','sticker','copyImg','save','zoom','zoomIn','zoomOut','zoomReset'])$(id).disabled=!ready
  const count=doc().extras.length
- for(const id of ['extra','text','cut'])$(id).disabled=!ready||count>=maxExtras
+ for(const id of ['extra','text','cut','sticker'])$(id).disabled=!ready||count>=maxExtras
  $('layerCount').textContent=ready?'附加图层 '+count+' / '+maxExtras+
   (count>maxExtras?' · 已保留旧稿全部图层，删减至上限内后可上传。':count===maxExtras?' · 已达上限':''):''
  document.querySelector('aside:last-child').inert=!ready
- $('hint').textContent=''
+ $('hint').textContent='';$('autoFitHint').hidden=true
  const c=card(),d=doc(),open=[...$('panel').children].map(a=>a.open),scroll=$('panel').parentElement.scrollTop
  canvas.width=c.w;canvas.height=c.h
  $('info').textContent=names[state.index]+'　/　'+c.w+' × '+c.h+' px'
@@ -210,8 +405,13 @@ function render(){
  }
  $('panel').replaceChildren()
  const basic=group('武将资料',true)
- for(const k of ['武将名称','体力数字','势力','武将称号','英文名','扩展名'])field(basic,k,d.values,k,k==='体力数字'?'number':'text',[1,9])
- if(c.layout==='mystic'){
+ for(const k of ['武将名称','体力数字','势力','武将称号','英文名','扩展名']){
+  const inp=field(basic,k==='体力数字'?'体力（如 4 / 3/4 / 3+1甲）':k,d.values,k,'text')
+  if(k==='体力数字')inp.placeholder='4、3/4、4/9、3+1甲、1.5/2'
+  if(k==='势力')inp.placeholder='魏/蜀/吴/群/神/晋 或自定义'
+ }
+ // 全模板通用势力配色（RGB 调色盘）：秘轨重绘星海与拱框，其他模板为自定义势力提供主题色徽章与柔光
+ {
   const box=el(basic,'div',null,'wide palette')
   const top=el(box,'div',null,'line')
   el(top,'span','势力配色（RGB 调色盘）')
@@ -263,6 +463,7 @@ function render(){
  field(style,'行距倍数',d,'gap','number',[1,2,.05])
  field(style,'字间距',d,'spacing','number',[0,20])
  field(style,'分栏',d,'columns','select',['自动','单栏','双栏'])
+ button(style,'一键适配字号',()=>autoFitSkills(),'accent')
  skillsUI()
  const other=group('引文与署名')
  for(const k of ['引文','评价者','设计师','画师'])field(other,k,d.values,k,k==='引文'?'area':'text')
@@ -270,17 +471,69 @@ function render(){
  Array.from($('panel').children).forEach((a,i)=>a.open=open[i]??a.open)
  layersUI();draw();$('panel').parentElement.scrollTop=scroll
 }
+let draggingLayerKey=null
 function layersUI(){
  const d=doc(),keys=layerKeys()
  if(!keys.includes(selected))selected='立绘'
  $('layers').replaceChildren()
  for(const k of keys){
  const l=layer(k),row=el($('layers'),'div',null,'layer')
+ row.draggable=!l.lock
+ row.ondragstart=ev=>{
+  if(l.lock){ev.preventDefault();return}
+  draggingLayerKey=k
+  ev.dataTransfer.effectAllowed='move'
+  ev.dataTransfer.setData('text/plain',k)
+ }
+ row.ondragover=ev=>{
+  if(!draggingLayerKey||draggingLayerKey===k)return
+  ev.preventDefault();row.classList.add('drag-over')
+ }
+ row.ondragleave=()=>row.classList.remove('drag-over')
+ row.ondrop=ev=>{
+  ev.preventDefault();row.classList.remove('drag-over')
+  if(!draggingLayerKey||draggingLayerKey===k)return
+  const order=layerKeys(),from=order.indexOf(draggingLayerKey),to=order.indexOf(k)
+  draggingLayerKey=null
+  if(from<0||to<0||from===to)return
+  change(()=>{order.splice(to,0,...order.splice(from,1));doc().order=order})
+ }
+ row.ondragend=()=>{draggingLayerKey=null;document.querySelectorAll('.layer.drag-over').forEach(x=>x.classList.remove('drag-over'))}
  button(row,d.extras.find(e=>e.id===k)?.name||k,()=>{selected=k;layersUI();draw()},selected===k?'active':'')
  button(row,l.hidden?'显':'隐',()=>change(()=>l.hidden=!l.hidden))
  button(row,l.lock?'解锁':'锁',()=>change(()=>l.lock=!l.lock))
  }
  props()
+}
+function duplicateSelected(){
+ const d=doc(),e=d.extras.find(a=>a.id===selected)
+ if(!e||!canAdd())return
+ const copy=structuredClone(e)
+ copy.id='extra-'+crypto.randomUUID()
+ copy.name=(copy.name||'图层')+' 副本'
+ const opts=structuredClone(layer(e.id))
+ opts.x=(opts.x||0)+24;opts.y=(opts.y||0)+24
+ change(()=>{
+  d.extras.push(copy);d.layers[copy.id]=opts;selected=copy.id
+ })
+ notice('已复制图层「'+copy.name+'」')
+}
+function alignLayer(mode){
+ const hit=hits.find(h=>h.k===selected),l=layer(selected),c=card()
+ if(!hit||l.lock)return
+ const [fx,fy,fw,fh]=selected==='立绘'?c.frame:[0,0,c.w,c.h]
+ const m=hit.m.inverse(),pt=(x,y)=>new DOMPoint(x,y).matrixTransform(m)
+ const corners=[pt(hit.x,hit.y),pt(hit.x+hit.w,hit.y),pt(hit.x+hit.w,hit.y+hit.h),pt(hit.x,hit.y+hit.h)]
+ const minX=Math.min(...corners.map(p=>p.x)),maxX=Math.max(...corners.map(p=>p.x))
+ const minY=Math.min(...corners.map(p=>p.y)),maxY=Math.max(...corners.map(p=>p.y))
+ change(()=>{
+  if(mode==='cx')l.x=Math.round((l.x||0)+(fx+fw/2)-(minX+maxX)/2)
+  else if(mode==='cy')l.y=Math.round((l.y||0)+(fy+fh/2)-(minY+maxY)/2)
+  else if(mode==='left')l.x=Math.round((l.x||0)+fx-minX)
+  else if(mode==='right')l.x=Math.round((l.x||0)+(fx+fw)-maxX)
+  else if(mode==='top')l.y=Math.round((l.y||0)+fy-minY)
+  else if(mode==='bottom')l.y=Math.round((l.y||0)+(fy+fh)-maxY)
+ })
 }
 function props(){
  const p=$('props'),k=selected,l=layer(k),d=doc(),i=d.extras.findIndex(e=>e.id===k),e=d.extras[i]
@@ -292,10 +545,13 @@ function props(){
  const order=layerKeys()
  button(bar,'前移',()=>reorder(-1)).disabled=l.lock||order[0]===k
  button(bar,'后移',()=>reorder(1)).disabled=l.lock||order.at(-1)===k
+ if(e)button(bar,'复制',()=>duplicateSelected()).disabled=!!l.lock||d.extras.length>=maxExtras
  if(e)button(bar,'移除',()=>change(()=>{d.extras.splice(i,1);delete d.layers[k]})).disabled=!!l.lock
  if(l.lock){bar.querySelector('button').disabled=true;return void el(p,'small','图层已锁定')}
  if(k==='立绘'&&d.art)button(bar,'恢复原画',()=>change(()=>{delete d.art;d.layers[k]={}}))
+ if(k==='立绘'||(e?.src&&!e.useText))button(bar,'抠图蒙版',()=>openCutoutTool(k==='立绘'?(d.art||null):e.src,k==='立绘'?'art':e.id))
  if(e?.editable&&e.src)button(bar,e.useText?'还原像素':'编辑文字',()=>change(()=>e.useText=!e.useText))
+ if(e)field(p,'图层名称',e,'name','text',[],()=>{layersUI();update()})
  if(e&&(!e.src||e.useText))field(p,'文字',e,'text','area')
  const g=el(p,'div',null,'grid')
  for(const [title,key,min,max,v] of [['横移','x',-3000,3000,0],['纵移','y',-3000,3000,0],['缩放 %','scale',5,600,100],['旋转 °','angle',-360,360,0],['不透明 %','opacity',0,100,100]]){
@@ -304,12 +560,27 @@ function props(){
  button(g,l.flip?'取消镜像':'水平翻转',()=>change(()=>l.flip=!l.flip))
  l.sx??=100;l.sy??=100
  field(g,'宽度 %',l,'sx','number',[5,600]);field(g,'高度 %',l,'sy','number',[5,600])
+ if(k!=='边框'){
+  const ar=el(p,'div',null,'align-row')
+  for(const [lbl,mode] of [['水平居中','cx'],['垂直居中','cy'],['贴顶','top'],['贴底','bottom'],['贴左','left'],['贴右','right']])button(ar,lbl,()=>alignLayer(mode))
+ }
+ if(k==='立绘'){
+  d.vignette??={on:false,height:42,opacity:62}
+  const vg=el(p,'div',null,'line')
+  const vToggle=button(vg,d.vignette.on?'✓ 已开底部暗角遮罩':'＋ 开启底部渐变暗角',()=>change(()=>{d.vignette.on=!d.vignette.on}),d.vignette.on?'active':'')
+  vToggle.style.width='100%'
+  if(d.vignette.on){
+   const vGrid=el(p,'div',null,'grid')
+   field(vGrid,'暗角高度 %',d.vignette,'height','number',[10,80])
+   field(vGrid,'暗角浓度 %',d.vignette,'opacity','number',[10,95])
+  }
+ }
  if(k==='技能区'){
  const box=skillBox()
  d.boxW??=box.w;d.boxH??=box.h
  field(g,'描述框宽',d,'boxW','number',[200,card().w])
  field(g,'描述框高',d,'boxH','number',[80,card().h])
- button(g,'自动排版',()=>change(()=>{d.size=0;d.columns='自动';d.gap=1.26;d.spacing=0}))
+ button(g,'一键适配字号',()=>autoFitSkills(),'accent')
  }
  if(k==='立绘'||e?.src){
  l.mask??=k==='立绘'?'框内':'无'
@@ -359,38 +630,80 @@ ctx.fillStyle=inks[5]
 const lightInk=ctx.fillStyle
 function parse(body){
  const parts=[],styles={}
- for(const item of body.split(/(\[\/?[biusra]\])/g)){
- if(/^\[\/?[biusra]\]$/.test(item)){styles[item.at(-2)]=item[1]!=='/';continue}
+ for(const item of String(body||'').split(/(\[\/?[biusragm]\])/g)){
+ if(/^\[\/?[biusragm]\]$/.test(item)){styles[item.at(-2)]=item[1]!=='/';continue}
  for(const ch of item)parts.push({ch,...styles})
  }
  return parts
 }
-function skills(){
- const c=card(),d=doc(),paper=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',count=d.skills.length
- if(layer('技能区').hidden)return
- const box=skillBox(c),x=box.x,y=box.y,w=d.boxW||box.w,h=d.boxH||box.h
- const cols=d.columns==='双栏'||(d.columns==='自动'&&count>=4)?2:1
+function measureSkills(c,d,n,cols,gap,spacing){
+ const hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',count=d.skills.length
+ const box=skillBox(c),w=d.boxW||box.w,h=d.boxH||box.h
  const width=(w-36*(cols-1))/cols,rows=Math.ceil(count/cols)
  const indent=hanafuda?(cols===1?86:24):mystic?8:18,padRight=hanafuda?40:mystic?8:20
  const parsed=d.skills.map(s=>parse(s.body))
- const font=(t,n)=>(t.i?'italic ':'')+(t.b?'bold ':'')+n+'px "'+d.font+'",serif'
- let n=d.size?Math.max(12,d.size):(paper?48:mystic?34:44),blocks,heights,total,head
- for(;n>=12;n--){
- head=Math.min(c.band.height*width/w,n*(hanafuda?3:mystic?1.9:2))
- blocks=parsed.map(chars=>{
- const lines=[[]];let pos=0
- for(const t of chars){
- ctx.font=font(t,n);const advance=ctx.measureText(t.ch).width+d.spacing
- if(t.ch==='\n'||pos+advance>width-indent-padRight){lines.push([]);pos=0}
- if(t.ch!=='\n'){lines.at(-1).push({...t,pos,advance});pos+=advance}
- }
- return lines
+ const font=(t,sz)=>(t.i||t.m?'italic ':'')+(t.b||'♠♣'.includes(t.ch)?'bold ':'')+sz+'px "'+d.font+'",serif'
+ const head=Math.min(c.band.height*width/w,n*(hanafuda?3:mystic?1.9:2))
+ const blocks=parsed.map(chars=>{
+  const lines=[[]];let pos=0
+  for(const t of chars){
+   ctx.font=font(t,n);const advance=ctx.measureText(t.ch).width+spacing
+   if(t.ch==='\n'||pos+advance>width-indent-padRight){lines.push([]);pos=0}
+   if(t.ch!=='\n'){lines.at(-1).push({...t,pos,advance});pos+=advance}
+  }
+  return lines
  })
- heights=Array.from({length:rows},(_,r)=>Math.max(...blocks.slice(r*cols,(r+1)*cols).map((lines,j)=>lines.length*n*d.gap+(d.skills[r*cols+j].name?head+(mystic?14:9):0))))
- total=heights.reduce((a,b)=>a+b)+12*(rows-1)
- if(total<=h||d.size||n===12)break
+ const heights=Array.from({length:rows},(_,r)=>Math.max(...blocks.slice(r*cols,(r+1)*cols).map((lines,j)=>lines.length*n*gap+(d.skills[r*cols+j].name?head+(mystic?14:9):0))))
+ const total=heights.reduce((a,b)=>a+b)+12*(rows-1)
+ return {box,w,h,width,rows,indent,head,blocks,heights,total,font}
+}
+// 一键自动适配技能字号、行距与分栏，彻底消除文字溢出。
+function autoFitSkills(){
+ const c=card(),d=doc()
+ if(!c?.bg)return
+ const paper=c.layout==='paper',mystic=c.layout==='mystic',count=d.skills.length
+ const maxStart=paper?50:mystic?38:46
+ const colPlan=d.columns==='单栏'?[1]:d.columns==='双栏'?[2]:(count>=4?[2,1]:count>=3?[1,2]:[1])
+ const gapPlan=[1.26,1.2,1.14,1.08]
+ let picked=null
+ for(const cols of colPlan){
+  for(const gap of gapPlan){
+   for(let sz=maxStart;sz>=12;sz--){
+    const m=measureSkills(c,d,sz,cols,gap,Math.min(d.spacing||0,2))
+    if(m.total<=m.h){picked={sz,cols,gap};break}
+   }
+   if(picked)break
+  }
+  if(picked)break
  }
- if(total>h){$('hint').textContent='技能区放不下，请减小字号、改为双栏或精简文字。';$('save').disabled=true}
+ change(()=>{
+  if(picked){
+   d.size=picked.sz
+   d.gap=picked.gap
+   d.spacing=Math.min(d.spacing||0,2)
+   if(d.columns==='自动'&&picked.cols===2&&count<4)d.columns='双栏'
+   else if(d.columns==='自动'&&picked.cols===1&&count>=4)d.columns='单栏'
+  }else{
+   d.size=12;d.gap=1.06;d.spacing=0;if(count>=2)d.columns='双栏'
+  }
+ })
+ notice(picked?'已自动适配字号为 '+picked.sz+'px（行距 '+picked.gap+'）':'文案极长，已压缩至最小字号并切换双栏')
+}
+function skills(){
+ const c=card(),d=doc(),paper=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic',count=d.skills.length
+ if(layer('技能区').hidden)return
+ const cols=d.columns==='双栏'||(d.columns==='自动'&&count>=4)?2:1
+ let n=d.size?Math.max(12,d.size):(paper?48:mystic?34:44),m
+ for(;n>=12;n--){
+  m=measureSkills(c,d,n,cols,d.gap,d.spacing)
+  if(m.total<=m.h||d.size||n===12)break
+ }
+ const {box,w,h,width,rows,indent,head,blocks,heights,total,font}=m,x=box.x,y=box.y
+ if(total>h){
+  $('hint').textContent='技能区放不下，可点右侧「一键适配字号」或改为双栏。'
+  $('autoFitHint').hidden=false
+  $('save').disabled=true
+ }
  paint('技能区',x,y,w,h,()=>{
  ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
  let top=y+Math.max(0,(h-total)/(rows+1))
@@ -431,7 +744,13 @@ function skills(){
  ctx.textAlign='left';ctx.textBaseline='middle'
  lines.forEach((line,j)=>{for(const t of line){
  ctx.font=font(t,n)
- ctx.fillStyle=t.r||'♥♦'.includes(t.ch)?(mystic?'color(srgb 1 .48 .48)':'firebrick'):t.a?(mystic?'color(srgb .55 .78 1)':'royalblue'):paper?'black':hanafuda?'color(srgb .086 .18 .2)':mystic?'color(srgb .94 .93 .98)':'midnightblue'
+ ctx.fillStyle=
+  t.r||'♥♦'.includes(t.ch)?(mystic?'color(srgb 1 .48 .48)':'firebrick'):
+  t.a?(mystic?'color(srgb .55 .78 1)':'royalblue'):
+  t.g?(mystic?'color(srgb .98 .82 .42)':'darkgoldenrod'):
+  t.m?(mystic?'color(srgb .74 .73 .82)':'dimgray'):
+  '♠♣'.includes(t.ch)?(mystic?'color(srgb .84 .88 1)':'black'):
+  paper?'black':hanafuda?'color(srgb .086 .18 .2)':mystic?'color(srgb .94 .93 .98)':'midnightblue'
  const tx=left+indent+t.pos,ty=lineY+(j+.5)*n*d.gap
  lettering(t.ch,tx,ty)
  if(t.s)ctx.fillRect(tx,ty,t.advance,Math.max(1,n/20))
@@ -496,15 +815,25 @@ function draw(guides=true){
  if(!card().bg)return
  const c=card(),d=doc(),v=d.values,[x,y,w,h]=c.frame,index=c.layout==='paper',hanafuda=c.layout==='hanafuda',mystic=c.layout==='mystic'
  const facKey=mystic?String(v.势力||'晋').trim():''
- const customRgb=mystic?parseRgbColor(v.势力色):null
+ const customRgb=parseRgbColor(v.势力色)
  const fac=mystic?(customRgb?mysticTint(c,customRgb):(c.factions?(c.factions[facKey]||c.factions['晋']):null)):null
- hits=[];$('hint').textContent='';$('save').disabled=false
+ hits=[];$('hint').textContent='';$('autoFitHint').hidden=true;$('save').disabled=false
  ctx.clearRect(0,0,c.w,c.h);ctx.drawImage(fac?.bg||c.bg,0,0);queue=new Map()
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
  // 潮生花札与秘轨之牌立绘含透明区域，保留底图夜景/星海法阵透出。
  if(!hanafuda&&!mystic){ctx.fillStyle=index?'ivory':'midnightblue';ctx.fillRect(x,y,w,h)}
  const a=d.art?assets.get(d.art):c.art.img,r=d.art?Math.max(w/a.width,h/a.height):1
- paint('立绘',x,y,w,h,()=>ctx.drawImage(a,d.art?x+(w-a.width*r)/2:c.art.x,d.art?y+(h-a.height*r)/2:c.art.y,a.width*r,a.height*r))
+ paint('立绘',x,y,w,h,()=>{
+  ctx.drawImage(a,d.art?x+(w-a.width*r)/2:c.art.x,d.art?y+(h-a.height*r)/2:c.art.y,a.width*r,a.height*r)
+  if(d.vignette?.on){
+   const vh=Math.round(c.h*(Math.max(10,Math.min(80,d.vignette.height||42))/100))
+   const va=Math.max(.1,Math.min(.95,(d.vignette.opacity||62)/100))
+   const grad=ctx.createLinearGradient(0,c.h-vh,0,c.h)
+   grad.addColorStop(0,'color(srgb 0 0 0 / 0)')
+   grad.addColorStop(1,'color(srgb 0 0 0 / '+va.toFixed(2)+')')
+   ctx.fillStyle=grad;ctx.fillRect(0,c.h-vh,c.w,vh)
+  }
+ })
  ctx.restore()
  const fullOv=c.overlay.width===c.w&&c.overlay.height===c.h
  paint('边框',fullOv?0:x,fullOv?0:y,fullOv?c.w:w,fullOv?c.h:h,()=>{
@@ -513,41 +842,37 @@ function draw(guides=true){
  if(fac?.archGlow){ctx.save();ctx.globalCompositeOperation='screen';ctx.drawImage(fac.archGlow,608,58);ctx.restore()}
  })
  if(c.sign&&!d.art&&v.武将名称==='海明威'){ctx.save();ctx.globalCompositeOperation='multiply';ctx.drawImage(c.sign.img,c.sign.x,c.sign.y);ctx.restore()}
- const hp=+v.体力数字
- if(c.orb){
-  if(hanafuda){
-   paint('体力数字',102,88,552,92,()=>{
-    const r=Math.min(1,6/hp)
-    for(let j=0;j<hp;j++)ctx.drawImage(c.orb.img,102+j*92*r,88+46*(1-r),c.orb.img.width*r,c.orb.img.height*r)
-   })
-  }else if(mystic){
-   paint('体力数字',1201,211,70,524,()=>{
-    const r=Math.min(1,6/hp)
-    const lastBottom=228+(Math.max(1,hp)-1)*86*r+c.orb.img.height*r
-    ctx.save();ctx.strokeStyle='color(srgb .92 .91 .98 / .36)';ctx.lineWidth=2
-    ctx.beginPath();ctx.moveTo(1236,211);ctx.lineTo(1236,Math.max(320,lastBottom+6));ctx.stroke();ctx.restore()
-    for(let j=0;j<hp;j++)ctx.drawImage(c.orb.img,1201+35*(1-r),228+j*86*r,c.orb.img.width*r,c.orb.img.height*r)
-   })
-  }else{
-   paint('体力数字',1079,41,352,88,()=>{for(let j=0;j<hp;j++){let r=Math.min(1,4/hp);ctx.drawImage(c.orb.img,1431-(j+1)*88*r,41+44*(1-r),c.orb.img.width*r,c.orb.img.height*r)}})
-  }
- }
+ const hpSpec=parseHpSpec(v.体力数字)
+ if(c.orb)drawHpPips(c,hpSpec,c.layout)
  for(const f of c.fields){
- const k=f.key,t=String(v[k]??'')
+ const k=f.key,t=k==='体力数字'?hpSpec.text:String(v[k]??'')
  if(k.startsWith('技能')||!t)continue
  paint(k,f.x,f.y,f.width,f.height,l=>{
- if(!l.outline&&!l.shadow&&t===f.value&&(!l.font||l.font==='原字')&&!l.space&&(!l.tone||l.tone==='原色')){ctx.drawImage(f.img,f.x,f.y);return}
+ const hasCustomFacColor=k==='势力'&&!mystic&&!!customRgb
+ if(!hasCustomFacColor&&!l.outline&&!l.shadow&&t===f.value&&(!l.font||l.font==='原字')&&!l.space&&(!l.tone||l.tone==='原色')){ctx.drawImage(f.img,f.x,f.y);return}
  if((hanafuda&&['武将名称','武将称号','引文'].includes(k))||(mystic&&['武将名称','武将称号'].includes(k))){drawVerticalField(k,f,t,l,c.layout);return}
  ctx.letterSpacing=(l.space||0)+'px'
 
  const quote=k==='引文'&&!mystic,multi=quote
- let width=({武将名称:index?620:625,英文名:mystic?260:index?610:560,武将称号:index?340:258,势力:mystic?120:index?110:193,评价者:490,设计师:mystic?340:hanafuda?360:450,画师:mystic?340:hanafuda?360:450,说明:450,体力数字:55,扩展名:mystic?340:hanafuda?360:index?295:285,引文:mystic?1080:540})[k]||f.width
+ let width=({武将名称:index?620:625,英文名:mystic?260:index?610:560,武将称号:index?340:258,势力:mystic?120:index?110:193,评价者:490,设计师:mystic?340:hanafuda?360:450,画师:mystic?340:hanafuda?360:450,说明:450,体力数字:136,扩展名:mystic?340:hanafuda?360:index?295:285,引文:mystic?1080:540})[k]||f.width
  let height=quote?165:mystic&&k==='引文'?38:mystic&&k==='势力'?88:f.height
  let left=f.x+(f.width-width)/2
  if(quote||k==='设计师'||k==='说明'||(!index&&!hanafuda&&!mystic&&['武将名称','英文名'].includes(k)))left=f.x
  if(k==='画师'||k==='评价者'||(mystic&&k==='引文'))left=f.x+f.width-width
+ if(hasCustomFacColor){
+  // 非秘轨模板也支持自定义势力 RGB 徽章底色与柔和光晕，避免自定义势力失去色彩辨识度
+  const cx=left+width/2,cy=f.y+f.height/2,rad=Math.max(width,f.height)*.48
+  ctx.save()
+  const badgeGrad=ctx.createRadialGradient(cx,cy,rad*.1,cx,cy,rad)
+  badgeGrad.addColorStop(0,srgbFromRgb(...customRgb,.86))
+  badgeGrad.addColorStop(.78,srgbFromRgb(...customRgb,.62))
+  badgeGrad.addColorStop(1,srgbFromRgb(...customRgb,0))
+  ctx.fillStyle=badgeGrad
+  ctx.beginPath();ctx.arc(cx,cy,rad,0,Math.PI*2);ctx.fill()
+  ctx.restore()
+ }
  const dark=index?'saddlebrown':'midnightblue'
- ctx.fillStyle=mystic?(k==='势力'?'white':k==='扩展名'?'color(srgb .96 .95 1 / .92)':k==='引文'?'color(srgb .93 .92 .97 / .88)':'color(srgb .88 .87 .95 / .78)'):hanafuda?(k==='扩展名'?'color(srgb 1 .886 .63)':'color(srgb 1 .93 .77)'):index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
+ ctx.fillStyle=hasCustomFacColor?'ivory':mystic?(k==='势力'?'white':k==='扩展名'?'color(srgb .96 .95 1 / .92)':k==='引文'?'color(srgb .93 .92 .97 / .88)':'color(srgb .88 .87 .95 / .78)'):hanafuda?(k==='扩展名'?'color(srgb 1 .886 .63)':'color(srgb 1 .93 .77)'):index?(['势力','特刊'].includes(k)?'ivory':['体力数字','武将称号','扩展名'].includes(k)?'firebrick':'color(srgb .18 .13 .09)'):k==='武将称号'?dark:k==='扩展名'?'wheat':'ivory'
  ctx.fillStyle=inks[tones.indexOf(l.tone)]||ctx.fillStyle
  const defaultFont=mystic&&k==='势力'?'马善政楷书':mystic&&k==='英文名'?'Georgia':'宋体'
  let size=quote?38:mystic&&k==='势力'?82:mystic&&k==='引文'?28:mystic&&k==='英文名'?18:f.height,lines=[]
@@ -695,7 +1020,53 @@ function point(e){
  const b=canvas.getBoundingClientRect()
  return new DOMPoint((e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height)
 }
+let viewZoom=1,viewPanX=0,viewPanY=0,spaceDown=false,panDrag=null
+const stageEl=$('stage'),viewportEl=$('viewport')
+function applyViewport(){
+ viewportEl.style.transform='translate('+Math.round(viewPanX)+'px,'+Math.round(viewPanY)+'px) scale('+viewZoom.toFixed(3)+')'
+ $('zoomReset').textContent=Math.round(viewZoom*100)+'%'
+ if(state&&card()?.bg)draw()
+}
+function setViewZoom(next){
+ viewZoom=Math.max(.25,Math.min(3,Math.round(next*100)/100))
+ if(viewZoom<=1){viewPanX=0;viewPanY=0}
+ applyViewport()
+}
+function resetViewport(){viewZoom=1;viewPanX=0;viewPanY=0;applyViewport()}
+$('zoomIn').onclick=()=>setViewZoom(viewZoom+.25)
+$('zoomOut').onclick=()=>setViewZoom(viewZoom-.25)
+$('zoomReset').onclick=resetViewport
+$('autoFitHint').onclick=()=>autoFitSkills()
+stageEl.onpointerdown=e=>{
+ if(canvas.classList.contains('large'))return
+ if(e.button===1||(spaceDown&&e.button===0)){
+  e.preventDefault();e.stopPropagation()
+  panDrag={id:e.pointerId,x:e.clientX,y:e.clientY,ox:viewPanX,oy:viewPanY}
+  stageEl.setPointerCapture(e.pointerId)
+ }
+}
+stageEl.onpointermove=e=>{
+ if(!panDrag||panDrag.id!==e.pointerId)return
+ viewPanX=panDrag.ox+(e.clientX-panDrag.x)
+ viewPanY=panDrag.oy+(e.clientY-panDrag.y)
+ viewportEl.style.transform='translate('+Math.round(viewPanX)+'px,'+Math.round(viewPanY)+'px) scale('+viewZoom.toFixed(3)+')'
+}
+function endPan(e){
+ if(!panDrag||(e&&panDrag.id!==e.pointerId))return
+ panDrag=null
+ if(state&&card()?.bg)draw()
+}
+stageEl.onpointerup=endPan
+stageEl.onlostpointercapture=endPan
+stageEl.onwheel=e=>{
+ if(!card()?.bg||canvas.classList.contains('large'))return
+ if(e.ctrlKey||e.metaKey){
+  e.preventDefault()
+  setViewZoom(viewZoom*(e.deltaY<0?1.14:0.88))
+ }
+}
 canvas.onpointerdown=e=>{
+ if(spaceDown||e.button===1)return
  if(canvas.classList.contains('large')){canvas.classList.remove('large');draw();return}
  const p=point(e),handle=hitHandle(p)
  if(handle){
@@ -778,15 +1149,19 @@ function endDrag(){if(!drag)return;drag=null;snapGuides=[];canvas.style.cursor='
 canvas.onpointerup=endDrag
 canvas.onlostpointercapture=endDrag
 canvas.onwheel=e=>{
+ if(e.ctrlKey||e.metaKey)return
  const l=layer(selected)
  if(l.lock||canvas.classList.contains('large'))return
  e.preventDefault();mark(l);l.scale=Math.max(5,Math.min(600,(l.scale??100)-Math.sign(e.deltaY)*3));props();update()
 }
-$('zoom').onclick=()=>{canvas.classList.add('large');draw()}
+$('zoom').onclick=()=>{resetViewport();canvas.classList.add('large');draw()}
 document.onkeydown=e=>{
  if(!card().bg)return
  if(e.key==='Escape'&&canvas.classList.contains('large')){canvas.classList.remove('large');draw()}
  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]'))return
+ if(e.code==='Space'&&!spaceDown){e.preventDefault();spaceDown=true;stageEl.classList.add('panning');return}
+ if((e.ctrlKey||e.metaKey)&&e.key==='0'){e.preventDefault();resetViewport();return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();duplicateSelected();return}
  if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)){e.preventDefault();$(e.shiftKey||e.key==='y'?'redo':'undo').click()}
  const l=layer(selected)
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$('project').click()}
@@ -796,6 +1171,9 @@ document.onkeydown=e=>{
  e.preventDefault();mark(l);l[/Left|Right/.test(e.key)?'x':'y']+=(e.shiftKey?10:1)*(/Left|Up/.test(e.key)?-1:1);props();update()
  }
 }
+document.onkeyup=e=>{
+ if(e.code==='Space'){spaceDown=false;stageEl.classList.remove('panning')}
+}
 function add(name,src,width){
  if(!canAdd())return false
  const id='extra-'+crypto.randomUUID()
@@ -803,6 +1181,8 @@ function add(name,src,width){
  return true
 }
 $('text').onclick=()=>add('自定义文字',null,740)
+$('sticker').onclick=()=>openStickers()
+$('cutEdit').onclick=()=>openCutoutTool(doc().art||null,'new-cutout')
 for(const k of ['upload','cut','extra'])$(k).onclick=()=>{
  const file=$('file');file.value=''
  file.onchange=async()=>{
@@ -812,7 +1192,12 @@ for(const k of ['upload','cut','extra'])$(k).onclick=()=>{
  try{
  const src=reader.result,img=await picture(src);assets.set(src,img)
  if(k==='upload')change(()=>{selected='立绘';doc().art=src;doc().layers[selected]={}})
- else add(k==='cut'?'出框人物':f.name,src,k==='cut'?card().frame[2]:card().w*.32)
+ else if(k==='cut'){
+  if(!canAdd())return
+  const id='extra-'+crypto.randomUUID()
+  change(()=>{selected=id;doc().extras.push({id,name:'出框人物',src,width:card().frame[2]});doc().layers[id]={mask:'顶部出框'}})
+ }
+ else add(f.name,src,card().w*.32)
  }catch{notice('图片读取失败')}
  }
  reader.readAsDataURL(f)
@@ -822,20 +1207,37 @@ for(const k of ['upload','cut','extra'])$(k).onclick=()=>{
 function download(blob,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),8000)
 }
+async function copyCanvasToClipboard(sourceCanvas,okMsg='已复制到剪贴板，可直接 Ctrl+V 发图'){
+ if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined'){
+  notice('当前环境不支持剪贴板写图，请点击「导出图片」下载')
+  return false
+ }
+ const blob=await new Promise((ok,fail)=>sourceCanvas.toBlob(b=>b?ok(b):fail(Error('生成卡图失败')),'image/png'))
+ try{
+  await navigator.clipboard.write([new ClipboardItem({'image/png':blob})])
+  notice(okMsg)
+  return true
+ }catch{
+  notice('剪贴板写入被浏览器拦截，请点击「导出图片」保存')
+  return false
+ }
+}
+$('copyImg').onclick=async()=>{
+ if(!card()?.bg)return
+ if($('save').disabled)return notice('技能区文字溢出，请先点「一键适配字号」')
+ await cleanCanvas(()=>copyCanvasToClipboard(canvas))
+}
 $('project').onclick=()=>download(new Blob([source()],{type:'application/json'}),(doc().values.武将名称||'未命名')+'.ib.json')
 $('open').onclick=()=>{$('json').value='';$('json').click()}
 $('json').onchange=async e=>{try{await restore(await e.target.files[0].text(),true)}catch{notice('工程格式不兼容')}}
-$('reset').onclick=()=>{if(confirm('恢复本模板的示例文字和立绘？'))change(()=>{state.docs[state.index]=seed(card());selected='立绘'})}
+$('reset').onclick=async()=>{if(await askConfirm('恢复本模板的示例文字和立绘？','恢复样稿'))change(()=>{state.docs[state.index]=seed(card());selected='立绘'})}
 function dimensions(){
  const r=+$('scale').value,b=Math.min(300,Math.max(0,Math.round(+$('bleed').value)))
  const w=canvas.width*r,h=canvas.height*r
  $('size').textContent=(w+b*2)+' × '+(h+b*2)+' px'
  return {w,h,b}
 }
-$('save').onclick=()=>{dimensions();$('export').showModal()}
-$('export').oninput=dimensions
-$('cancel').onclick=()=>$('export').close()
-$('download').onclick=()=>{
+function buildExportCanvas(){
  const {w,h,b}=dimensions(),out=document.createElement('canvas'),a=out.getContext('2d')
  out.width=w+2*b;out.height=h+2*b;a.fillStyle='white';a.fillRect(0,0,out.width,out.height)
  a.imageSmoothingQuality='high'
@@ -847,6 +1249,19 @@ $('download').onclick=()=>{
   }
  }finally{draw(true)}
  a.font='bold '+w*.022+'px sans-serif';a.fillStyle='white';a.shadowColor='black';a.shadowBlur=7;a.textAlign='right';a.fillText($('water').value,b+w*.95,b+h*.97,w*.9)
+ return out
+}
+$('save').onclick=()=>{dimensions();$('export').showModal()}
+$('export').oninput=dimensions
+$('cancel').onclick=()=>$('export').close()
+$('openCollage').onclick=()=>{$('export').close();void openCollage()}
+$('exportCopy').onclick=async()=>{
+ const out=buildExportCanvas()
+ const ok=await copyCanvasToClipboard(out)
+ if(ok)$('export').close()
+}
+$('download').onclick=()=>{
+ const out=buildExportCanvas()
  const type=$('format').value.toLowerCase()
  out.toBlob(blob=>{if(blob)download(blob,(doc().values.武将名称||'武将')+'-'+names[state.index]+'.'+blob.type.split('/')[1]);$('export').close()},'image/'+type,.96)
 }
@@ -957,11 +1372,15 @@ async function activate(i){
  const msg=localMode?'无法读取 '+c.path+'，请检查 HTML 旁的 packs 文件夹。':'加载失败，请检查网络和可用空间。'
  $('storage').textContent=msg;$('hint').textContent=msg;$('install').textContent='重新安装 '+c.name
  }finally{busy=false;document.querySelector('main').inert=false}
+ if(queuedPrefill&&card()?.bg){
+  const p=queuedPrefill;queuedPrefill=null
+  await applyStudioPrefill(p)
+ }
 }
 async function removePack(i){
  if(busy)return
  const c=cards[i]
- if(!confirm('卸载「'+c.name+'」？保留草稿和工程，重新安装后可以继续编辑。'))return
+ if(!await askConfirm('卸载「'+c.name+'」？保留草稿和工程，重新安装后可以继续编辑。','卸载'))return
  busy=true
  try{
  if(cache){
@@ -1132,17 +1551,18 @@ function importPsd(){
 }
 function readManuscript(raw){
  const values={},skills=[]
- const names={武将:'武将名称',姓名:'武将名称',武将名:'武将名称',称号:'武将称号',体力:'体力数字',体力值:'体力数字'}
- for(const [i,s] of raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).entries()){
-  const pair=s.match(/^(武将名称|武将名?|姓名|称号|武将称号|势力|体力值?|画师|设计师|扩展名|引文|英文名)\s*[:：]\s*(.+)$/)
-  if(pair){values[names[pair[1]]||pair[1]]=pair[2];continue}
-  const skill=s.replace(/^技能\d*\s*[:：]\s*/,'').match(/^(?:【([^】]+)】|([^：:]{1,10})[:：])\s*(.*)$/)
-  if(skill){skills.push({name:skill[1]||skill[2],body:skill[3]});continue}
+ const names={武将:'武将名称',姓名:'武将名称',武将名:'武将名称',称号:'武将称号',体力:'体力数字',体力值:'体力数字',血量:'体力数字'}
+ const cleanedLines=String(raw||'').replace(/#[^#\s]{1,20}#/g,' ').split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+ for(const [i,s] of cleanedLines.entries()){
+  const pair=s.match(/^(武将名称|武将名?|姓名|称号|武将称号|势力|体力值?|血量|画师|设计师|扩展名|引文|英文名)\s*[:：]\s*(.+)$/)
+  if(pair){values[names[pair[1]]||pair[1]]=pair[2].trim();continue}
+  const skill=s.replace(/^技能[一二三四五六七八九十\d]*\s*[:：]\s*/,'').match(/^(?:【([^】]+)】|([^\s：:【】—》]{1,10})(?:[:：]|——+|》))\s*(.*)$/)
+  if(skill){skills.push({name:(skill[1]||skill[2]).trim(),body:skill[3].trim()});continue}
   if(!i){
-   const parts=s.split(/[\s,，·|]+/),words=[]
+   const parts=s.split(/[\s,，·|]+/).filter(Boolean),words=[]
    for(const p of parts){
     if(/^[魏蜀吴群神晋]$/.test(p))values.势力=p
-    else if(/^\d+[血点勾玉]*$/.test(p))values.体力数字=p
+    else if(/^(?:\d+(?:\.5)?(?:[/\\]\d+(?:\.5)?)?(?:\+\d+甲?)?|[一二两三四五六七八九十]半?)[血点勾玉]*$/.test(p))values.体力数字=p
     else words.push(p)
    }
    if(words.length)values.武将名称=words.pop()
@@ -1151,9 +1571,7 @@ function readManuscript(raw){
   else skills.push({name:'',body:s})
  }
  if(values.体力数字){
-  const hp=values.体力数字.replace(/[血点勾玉]/g,'')
-  if(!/^[1-9]$/.test(hp))throw Error('当前模板支持 1 至 9 点体力')
-  values.体力数字=hp
+  values.体力数字=parseHpSpec(values.体力数字).text
  }
  if(skills.length>10)throw Error('技能超过 10 条，请分开导入')
  return {values,skills}
@@ -1164,7 +1582,7 @@ function fill(values,skills){
 }
 function manuscript(){
  show('识别文字稿')
- note('支持首行「称号 武将名 群 4血」，或逐行填写武将名、称号、势力、体力。每个技能另起一行。')
+ note('支持首行「称号 武将名 群 3/4血」或「3+1甲」，也支持逐行填写与【技能名】/技能名——格式。')
  const input=el(body,'textarea');input.placeholder='武将名：云起\n称号：山河故人\n势力：群\n体力：4\n【观澜】出牌阶段限一次……'
  task(line(),'识别并填入',()=>{
   if(!input.value.trim())throw Error('请粘贴文字稿')
@@ -1210,7 +1628,7 @@ function project(){
  return {studio:2,name:String(doc().values.武将名称||'未命名'),base:card().id,document:structuredClone(doc()),fontFiles:state.fontFiles||{}}
 }
 function normalizeHp(raw){
- return String(raw??'4').match(/[1-9]/)?.[0]||'4'
+ return parseHpSpec(raw).text
 }
 async function recover(value){
  if(value.studio!==2){
@@ -1260,7 +1678,7 @@ async function versions(){
   for(const v of versions){
    const row=line(cloud)
    task(row,v.name+' · '+new Date(v.created).toLocaleString(),async()=>recover((await api().version(v.id)).design))
-   task(row,'删除',async()=>{if(confirm('确认删除此云端版本？')){await api().remove(v.id);await refresh()}})
+   task(row,'删除',async()=>{if(await askConfirm('确认删除此云端版本？','删除')){await api().remove(v.id);await refresh()}})
   }
  }
  if(embedded){
@@ -1277,7 +1695,7 @@ async function versions(){
  for(const key of keys.reverse()){
   const row=line(local),v=await localStore(store=>store.get(key))
   task(row,v.name+' · '+new Date(v.time).toLocaleString(),async()=>recover((await localStore(store=>store.get(key))).design))
-  task(row,'删除',async()=>{if(confirm('确认删除此本机版本？')){await localStore(store=>store.delete(key));row.remove()}})
+  task(row,'删除',async()=>{if(await askConfirm('确认删除此本机版本？','删除')){await localStore(store=>store.delete(key));row.remove()}})
  }
  if(embedded)await refresh()
 }
@@ -1330,7 +1748,7 @@ async function maker(){
    if(!canAdd(0))return
    const t=named()
    if(JSON.stringify(t).length>7999000)throw Error('模板过大，请精简附加图片后再投稿')
-   if(!confirm('公开「'+t.name+'」的布局和附加图片（含隐藏图片）？同名将更新。'))return
+   if(!await askConfirm('公开「'+t.name+'」的布局和附加图片（含隐藏图片）？同名将更新。','发布模板'))return
    await api().publish(t);await maker();feedback('模板已发布')
   })
  }
@@ -1341,7 +1759,7 @@ async function maker(){
  for(const key of keys){
   const row=line(local)
   task(row,key.slice(7),async()=>applyLayout(await localStore(store=>store.get(key))))
-  task(row,'删除',async()=>{if(confirm('删除本机模板？')){await localStore(store=>store.delete(key));row.remove()}})
+  task(row,'删除',async()=>{if(await askConfirm('删除本机模板「'+key.slice(7)+'」？','删除')){await localStore(store=>store.delete(key));row.remove()}})
  }
  if(!embedded)return
  el(shared,'h3','社区投稿')
@@ -1366,9 +1784,9 @@ async function share(target,columnId){
   return feedback('已准备稿件。请在赛事工作台点击「填入工坊稿件」，核对后确认提交。')
  }
  if($('save').disabled)throw Error('请先解决卡面文字溢出')
- if(target==='portfolio'&&!['魏','蜀','吴','群','神','晋'].includes(data.faction))throw Error('个人作品集支持魏、蜀、吴、群、神、晋，请调整势力')
+ if(target==='portfolio'&&(!data.faction||data.faction.trim().length>8))throw Error('势力名称需为 1 至 8 个字')
  if(target==='portfolio'&&(data.skills.length>1800||data.generalName.length>24||data.title.length>40))throw Error('作品集限制武将名 24 字、称号 40 字、技能 1800 字')
- if(!confirm(target==='portfolio'?'将当前卡面和文字新增至作品集？':'确认向广场公开当前卡面和技能'+(columnId?'并收录到所选专栏':'')+'？'))return
+ if(!await askConfirm(target==='portfolio'?'将当前卡面和文字新增至作品集？':'确认向广场公开当前卡面和技能'+(columnId?'并收录到所选专栏':'')+'？',target==='portfolio'?'收录':'发布'))return
  const blob=await cleanCanvas(()=>new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('卡图生成失败')))))
  await api().share(target,data,blob,columnId)
  feedback(target==='portfolio'?'已新增到作品集':'已发布到广场'+(columnId?'和专栏':''))
@@ -1422,11 +1840,371 @@ async function community(){
  })
  ])
 }
-for(const [title,fn,online] of [['文字稿识别',manuscript],['多模板预览',compare],['导入字体',importFont],['导入 PSD',importPsd,true],['版本管理',versions],['模板制作',maker],['社区联动',community,true]]){
+// ── 1. 交互式简易抠图与出框蒙版画笔 ──────────────────────────────
+let cutoutState=null
+async function openCutoutTool(initialSrc=null,targetMode='new-cutout'){
+ const dlg=$('cutoutBox'),cc=$('cutCanvas'),cx=cc.getContext('2d')
+ const setStatus=s=>{$('cutStatus').textContent=s}
+ let mode='erase'
+ const syncModeBtns=()=>{
+  $('cutModeWand').classList.toggle('active',mode==='wand')
+  $('cutModeErase').classList.toggle('active',mode==='erase')
+  $('cutModeRestore').classList.toggle('active',mode==='restore')
+ }
+ const loadIntoCutout=async srcOrImg=>{
+  const img=typeof srcOrImg==='string'?await picture(srcOrImg):srcOrImg
+  const maxEdge=1100,scale=Math.min(1,maxEdge/Math.max(img.width,img.height))
+  const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale))
+  cc.width=w;cc.height=h
+  cx.clearRect(0,0,w,h);cx.drawImage(img,0,0,w,h)
+  const base=cx.getImageData(0,0,w,h)
+  const alpha=new Uint8Array(w*h)
+  for(let i=0;i<w*h;i++)alpha[i]=base.data[i*4+3]
+  cutoutState={w,h,base:new Uint8ClampedArray(base.data),alpha,origAlpha:new Uint8Array(alpha),undo:[],targetMode}
+  renderCutout()
+  setStatus('画布 '+w+'×'+h+' · 可一键去背、魔棒点选或直接画笔涂抹')
+ }
+ const pushCutUndo=()=>{
+  if(!cutoutState)return
+  cutoutState.undo.push(new Uint8Array(cutoutState.alpha))
+  if(cutoutState.undo.length>15)cutoutState.undo.shift()
+ }
+ const renderCutout=()=>{
+  if(!cutoutState)return
+  const {w,h,base,alpha}=cutoutState
+  const out=cx.createImageData(w,h),d=out.data
+  d.set(base)
+  for(let i=0;i<w*h;i++)d[i*4+3]=alpha[i]
+  cx.putImageData(out,0,0)
+ }
+ const floodRemove=(seeds,tol)=>{
+  if(!cutoutState)return
+  pushCutUndo()
+  const {w,h,base,alpha}=cutoutState,tolSq=tol*tol*3
+  const visited=new Uint8Array(w*h),q=new Int32Array(w*h)
+  let head=0,tail=0
+  for(const [sx,sy] of seeds){
+   if(sx<0||sy<0||sx>=w||sy>=h)continue
+   const idx=sy*w+sx
+   if(visited[idx]||alpha[idx]===0)continue
+   const r0=base[idx*4],g0=base[idx*4+1],b0=base[idx*4+2]
+   visited[idx]=1;q[tail++]=idx
+   while(head<tail){
+    const cur=q[head++],x=cur%w,y=(cur-x)/w
+    alpha[cur]=0
+    const nexts=[]
+    if(x>0)nexts.push(cur-1)
+    if(x+1<w)nexts.push(cur+1)
+    if(y>0)nexts.push(cur-w)
+    if(y+1<h)nexts.push(cur+w)
+    for(const nIdx of nexts){
+     if(visited[nIdx]||alpha[nIdx]===0)continue
+     const dr=base[nIdx*4]-r0,dg=base[nIdx*4+1]-g0,db=base[nIdx*4+2]-b0
+     if(dr*dr+dg*dg+db*db<=tolSq){visited[nIdx]=1;q[tail++]=nIdx}
+    }
+   }
+  }
+  // 边缘轻羽化一圈，减少锯齿感
+  const snap=new Uint8Array(alpha)
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+   const i=y*w+x
+   if(snap[i]>0&&(snap[i-1]===0||snap[i+1]===0||snap[i-w]===0||snap[i+w]===0)){
+    alpha[i]=Math.round(snap[i]*.55)
+   }
+  }
+  renderCutout()
+  setStatus('已完成背景去除，可用「画笔擦除 / 恢复」精修边缘')
+ }
+ const paintStroke=(ptX,ptY,erase)=>{
+  if(!cutoutState)return
+  const {w,h,alpha,origAlpha}=cutoutState
+  const r=Math.max(4,+$('cutSize').value),r2=r*r
+  const x0=Math.max(0,Math.floor(ptX-r)),x1=Math.min(w-1,Math.ceil(ptX+r))
+  const y0=Math.max(0,Math.floor(ptY-r)),y1=Math.min(h-1,Math.ceil(ptY+r))
+  for(let y=y0;y<=y1;y++){
+   const dy=y-ptY
+   for(let x=x0;x<=x1;x++){
+    const dx=x-ptX,d2=dx*dx+dy*dy
+    if(d2>r2)continue
+    const soft=Math.min(1,Math.max(0,(1-Math.sqrt(d2)/r)*2.6))
+    const idx=y*w+x
+    if(erase)alpha[idx]=Math.round(alpha[idx]*(1-soft))
+    else alpha[idx]=Math.min(origAlpha[idx]||255,Math.round(alpha[idx]+(255-alpha[idx])*soft))
+   }
+  }
+  renderCutout()
+ }
+ const cutPoint=ev=>{
+  const rect=cc.getBoundingClientRect()
+  return {x:(ev.clientX-rect.left)*cc.width/rect.width,y:(ev.clientY-rect.top)*cc.height/rect.height}
+ }
+ let drawing=false,lastPt=null
+ cc.onpointerdown=ev=>{
+  if(!cutoutState)return
+  const pt=cutPoint(ev)
+  if(mode==='wand'){floodRemove([[Math.round(pt.x),Math.round(pt.y)]],+$('cutTol').value);return}
+  pushCutUndo();drawing=true;lastPt=pt
+  cc.setPointerCapture(ev.pointerId)
+  paintStroke(pt.x,pt.y,mode==='erase')
+ }
+ cc.onpointermove=ev=>{
+  if(!drawing||!lastPt)return
+  const pt=cutPoint(ev),dist=Math.hypot(pt.x-lastPt.x,pt.y-lastPt.y)
+  const step=Math.max(2,(+$('cutSize').value)*.28),n=Math.max(1,Math.ceil(dist/step))
+  for(let i=1;i<=n;i++){
+   paintStroke(lastPt.x+(pt.x-lastPt.x)*i/n,lastPt.y+(pt.y-lastPt.y)*i/n,mode==='erase')
+  }
+  lastPt=pt
+ }
+ cc.onpointerup=cc.onlostpointercapture=()=>{drawing=false;lastPt=null}
+ $('cutTol').oninput=()=>{$('cutTolVal').textContent=$('cutTol').value}
+ $('cutSize').oninput=()=>{$('cutSizeVal').textContent=$('cutSize').value}
+ $('cutModeWand').onclick=()=>{mode='wand';syncModeBtns()}
+ $('cutModeErase').onclick=()=>{mode='erase';syncModeBtns()}
+ $('cutModeRestore').onclick=()=>{mode='restore';syncModeBtns()}
+ $('cutAuto').onclick=()=>{
+  if(!cutoutState)return
+  const {w,h}=cutoutState
+  floodRemove([[0,0],[w-1,0],[0,h-1],[w-1,h-1],[Math.floor(w/2),0]],+$('cutTol').value)
+ }
+ $('cutUndo').onclick=()=>{
+  if(!cutoutState?.undo.length)return setStatus('没有可撤销的笔触')
+  cutoutState.alpha=cutoutState.undo.pop();renderCutout();setStatus('已撤销一步笔触')
+ }
+ $('cutReset').onclick=()=>{
+  if(!cutoutState)return
+  pushCutUndo();cutoutState.alpha=new Uint8Array(cutoutState.origAlpha);renderCutout();setStatus('已恢复原图')
+ }
+ $('cutPick').onclick=()=>pick('image/png,image/webp,image/jpeg',async f=>{await loadIntoCutout(await dataUrl(f))})
+ $('cutClose').onclick=()=>dlg.close()
+ const applyCutoutResult=async asOutOfFrame=>{
+  if(!cutoutState)return
+  const src=cc.toDataURL('image/png')
+  const img=await picture(src);assets.set(src,img)
+  if(asOutOfFrame){
+   if(!canAdd())return
+   const id='extra-'+crypto.randomUUID()
+   change(()=>{
+    selected=id
+    doc().extras.push({id,name:'出框抠图',src,width:card().frame[2]})
+    doc().layers[id]={mask:'顶部出框'}
+   })
+   notice('已作为顶部出框层插入，可直接拖拽微调出框位置')
+  }else if(cutoutState.targetMode&&cutoutState.targetMode.startsWith('extra-')){
+   const ex=doc().extras.find(x=>x.id===cutoutState.targetMode)
+   if(ex)change(()=>{ex.src=src;ex.useText=false})
+   notice('已更新所选图层抠图结果')
+  }else{
+   change(()=>{selected='立绘';doc().art=src})
+   notice('已将抠图结果替换为主立绘')
+  }
+  dlg.close()
+ }
+ $('cutApplyArt').onclick=()=>void applyCutoutResult(false)
+ $('cutApplyOut').onclick=()=>void applyCutoutResult(true)
+ syncModeBtns()
+ dlg.showModal()
+ if(initialSrc)await loadIntoCutout(initialSrc)
+ else if(card()?.art?.img)await loadIntoCutout(card().art.img)
+ else setStatus('请先点击「换一张图」选择立绘')
+}
+
+// ── 2. 内置三国杀通用矢量贴纸库 ──────────────────────────────────
+const stickerCatalog=[
+ {name:'黑桃 ♠',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><text x="60" y="92" font-size="92" text-anchor="middle" fill="${c}">♠</text></svg>`},
+ {name:'红桃 ♥',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><text x="60" y="92" font-size="92" text-anchor="middle" fill="${c}">♥</text></svg>`},
+ {name:'梅花 ♣',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><text x="60" y="92" font-size="92" text-anchor="middle" fill="${c}">♣</text></svg>`},
+ {name:'方块 ♦',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><text x="60" y="92" font-size="92" text-anchor="middle" fill="${c}">♦</text></svg>`},
+ {name:'实心勾玉',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M60 12c27 0 48 21 48 48s-21 48-48 48c-15 0-26-11-26-24 0-12 10-22 22-22 10 0 18-8 18-18S66 26 56 26C36 26 22 42 22 60c0-27 17-48 38-48z" fill="${c}" stroke="ivory" stroke-width="4"/><circle cx="60" cy="40" r="9" fill="ivory"/></svg>`},
+ {name:'护甲盾牌',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M60 10 L102 28 L94 74 Q60 112 60 112 Q60 112 26 74 L18 28 Z" fill="${c}" stroke="ivory" stroke-width="5"/><path d="M60 22 L60 98" stroke="ivory" stroke-width="3" opacity=".6"/></svg>`},
+ {name:'朱红印章框',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect x="12" y="12" width="96" height="96" rx="14" fill="none" stroke="${c}" stroke-width="8"/><rect x="22" y="22" width="76" height="76" rx="8" fill="none" stroke="${c}" stroke-width="3"/></svg>`},
+ {name:'圆形势力印',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="${c}" opacity=".88" stroke="ivory" stroke-width="5"/><circle cx="60" cy="60" r="40" fill="none" stroke="ivory" stroke-width="2" stroke-dasharray="6 4"/></svg>`},
+ {name:'回纹角饰',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M12 108 V12 H108 M26 94 V26 H94 M40 68 V40 H68" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="square"/></svg>`},
+ {name:'卷轴分割线',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 60"><line x1="10" y1="30" x2="145" y2="30" stroke="${c}" stroke-width="4"/><polygon points="180,10 200,30 180,50 160,30" fill="${c}"/><line x1="215" y1="30" x2="350" y2="30" stroke="${c}" stroke-width="4"/></svg>`},
+ {name:'星芒徽记',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><polygon points="60,6 72,48 114,60 72,72 60,114 48,72 6,60 48,48" fill="${c}" stroke="ivory" stroke-width="3"/></svg>`},
+ {name:'底纹柔光条',svg:c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 90"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".5" stop-color="${c}" stop-opacity=".75"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><rect x="0" y="10" width="360" height="70" fill="url(#g)"/></svg>`},
+]
+function svgToPngDataUrl(svgText,w=420,h=420){
+ return new Promise((resolve,reject)=>{
+  const img=new Image()
+  img.onload=()=>{
+   const cv=document.createElement('canvas');cv.width=w;cv.height=h
+   cv.getContext('2d').drawImage(img,0,0,w,h)
+   resolve(cv.toDataURL('image/png'))
+  }
+  img.onerror=()=>reject(Error('贴纸生成失败'))
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svgText)
+ })
+}
+function openStickers(){
+ if(!card()?.bg)return notice('请先安装并使用模板')
+ show('三国杀矢量贴纸库')
+ note('选择贴纸配色后点击任意图标，立即作为高清透明图层插入画布，支持缩放、旋转与复制。')
+ const colors=[['朱红','firebrick'],['鎏金','darkgoldenrod'],['墨黑','black'],['青玉','teal'],['深蓝','midnightblue'],['象牙白','ivory']]
+ let pickedColor='firebrick'
+ const bar=line(),grid=el(body,'div',null,'sticker-grid')
+ const renderGrid=()=>{
+  grid.replaceChildren()
+  for(const item of stickerCatalog){
+   const b=el(grid,'button',null,'sticker-btn')
+   const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(item.svg(pickedColor))
+   const im=el(b,'img');im.src=url;im.alt=item.name
+   el(b,'span',item.name)
+   b.onclick=async()=>{
+    try{
+     const wide=item.name.includes('线')||item.name.includes('条')
+     const png=await svgToPngDataUrl(item.svg(pickedColor),wide?900:360,wide?180:360)
+     const loaded=await picture(png);assets.set(png,loaded)
+     if(add('贴纸 · '+item.name,png,wide?card().w*.72:card().w*.18))box.close()
+    }catch{feedback('贴纸插入失败')}
+   }
+  }
+ }
+ for(const [label,col] of colors){
+  const btn=button(bar,label,()=>{
+   pickedColor=col
+   bar.querySelectorAll('button').forEach(x=>x.classList.remove('active'))
+   btn.classList.add('active')
+   renderGrid()
+  },col===pickedColor?'active':'')
+ }
+ renderGrid()
+}
+
+// ── 3. 多卡拼图导出 ───────────────────────────────────────────────
+async function openCollage(){
+ if(!card()?.bg)return notice('请先安装并使用模板')
+ show('多卡拼图导出')
+ note('勾选 2 至 6 张卡面（支持当前画布、个人作品集卡图或本地图片），一键拼接成高清展示长图或网格图。')
+ const currentSrc=await cleanCanvas(()=>canvas.toDataURL('image/png'))
+ const pool=[{id:'cur',label:'当前画布 · '+(doc().values.武将名称||'未命名'),src:currentSrc,selected:true}]
+ const controls=line()
+ const layoutSel=el(controls,'select')
+ for(const [v,lbl] of [['row','横向单排'],['grid2','双列网格'],['grid3','三列网格']]){const o=el(layoutSel,'option',lbl);o.value=v}
+ const bgSel=el(controls,'select')
+ for(const [v,lbl] of [['dark','暗墨背景'],['paper','宣纸背景'],['transparent','透明背景']]){const o=el(bgSel,'option',lbl);o.value=v}
+ const gapInput=el(controls,'input');gapInput.type='number';gapInput.min='0';gapInput.max='120';gapInput.value='28';gapInput.style.width='76px';gapInput.title='卡片间距(px)'
+ const titleInput=el(controls,'input');titleInput.placeholder='合集标题 / 署名水印（选填）';titleInput.maxLength=40
+ task(controls,'＋ 添加本地卡图',()=>pick('image/png,image/webp,image/jpeg',async f=>{
+  pool.push({id:'local-'+Date.now(),label:f.name.replace(/\.[^.]+$/,''),src:await dataUrl(f),selected:true})
+  renderPool();await renderPreview()
+ }))
+ const listEl=el(body,'div',null,'collage-list')
+ const previewCv=el(body,'canvas',null,'collage-preview')
+ const foot=line()
+ const buildCollage=async()=>{
+  const picked=pool.filter(p=>p.selected).slice(0,6)
+  if(!picked.length)return null
+  const imgs=await Promise.all(picked.map(p=>picture(p.src)))
+  const cellW=720,cellH=Math.round(cellW*(imgs[0].height/Math.max(1,imgs[0].width)))
+  const cols=layoutSel.value==='row'?imgs.length:layoutSel.value==='grid3'?Math.min(3,imgs.length):Math.min(2,imgs.length)
+  const rows=Math.ceil(imgs.length/cols)
+  const gap=Math.max(0,Math.min(120,+gapInput.value||28)),pad=Math.max(24,gap)
+  const title=titleInput.value.trim(),headerH=title?72:0
+  const out=document.createElement('canvas')
+  out.width=pad*2+cols*cellW+(cols-1)*gap
+  out.height=pad*2+headerH+rows*cellH+(rows-1)*gap
+  const ox=out.getContext('2d')
+  if(bgSel.value==='dark'){ox.fillStyle='color(srgb .09 .1 .14)';ox.fillRect(0,0,out.width,out.height)}
+  else if(bgSel.value==='paper'){ox.fillStyle='color(srgb .96 .94 .89)';ox.fillRect(0,0,out.width,out.height)}
+  if(title){
+   ox.font='bold 34px "'+doc().font+'",sans-serif'
+   ox.fillStyle=bgSel.value==='paper'?'color(srgb .16 .14 .12)':'ivory'
+   ox.textAlign='center';ox.textBaseline='middle'
+   ox.fillText(title,out.width/2,pad+headerH/2-4,out.width-pad*2)
+  }
+  imgs.forEach((im,idx)=>{
+   const col=idx%cols,row=Math.floor(idx/cols)
+   const dx=pad+col*(cellW+gap),dy=pad+headerH+row*(cellH+gap)
+   ox.drawImage(im,dx,dy,cellW,cellH)
+  })
+  return out
+ }
+ const renderPreview=async()=>{
+  const out=await buildCollage()
+  if(!out){previewCv.width=1;previewCv.height=1;return}
+  previewCv.width=out.width;previewCv.height=out.height
+  previewCv.getContext('2d').drawImage(out,0,0)
+ }
+ const renderPool=()=>{
+  listEl.replaceChildren()
+  for(const item of pool){
+   const cardEl=el(listEl,'div',null,'collage-item'+(item.selected?' active':''))
+   const im=el(cardEl,'img');im.src=item.src;im.alt=item.label
+   el(cardEl,'span',(item.selected?'✓ ':'')+item.label)
+   cardEl.onclick=()=>{
+    item.selected=!item.selected
+    renderPool();void renderPreview()
+   }
+  }
+ }
+ layoutSel.onchange=bgSel.onchange=gapInput.oninput=titleInput.oninput=()=>void renderPreview()
+ task(foot,'复制拼图到剪贴板',async()=>{
+  const out=await buildCollage()
+  if(!out)throw Error('请至少勾选 1 张卡图')
+  await copyCanvasToClipboard(out,'多卡拼图已复制到剪贴板')
+ })
+ task(foot,'下载拼图 PNG',async()=>{
+  const out=await buildCollage()
+  if(!out)throw Error('请至少勾选 1 张卡图')
+  out.toBlob(b=>{if(b)download(b,(titleInput.value.trim()||'墨刃多卡拼图')+'.png')},'image/png')
+  feedback('拼图已开始下载')
+ },'accent')
+ renderPool();await renderPreview()
+ // 后台异步补充拉取个人作品集已有卡图，无需阻塞首屏预览
+ if(embedded&&api()?.portfolio){
+  try{
+   const {cards:portCards}=await api().portfolio()
+   for(const pc of portCards.filter(x=>x.imageUrl).slice(0,8)){
+    try{
+     const src=await api().cardImage(pc.id)
+     pool.push({id:'port-'+pc.id,label:'作品集 · '+pc.generalName,src,selected:false})
+    }catch{}
+   }
+   renderPool()
+  }catch{}
+ }
+}
+
+for(const [title,fn,online] of [['文字稿识别',manuscript],['多模板预览',compare],['矢量贴纸库',openStickers],['多卡拼图',openCollage],['导入字体',importFont],['导入 PSD',importPsd,true],['版本管理',versions],['模板制作',maker],['社区联动',community,true]]){
  if(!online||embedded)task($('actions'),title,()=>{
   if(!card()?.bg&&!['版本管理','模板制作'].includes(title))return notice('请先安装并使用模板')
   return fn()
  },title==='社区联动'?'accent':'')
+}
+// 接收来自社区广场 / 荣誉殿堂 / 作品集的「一键制卡」带稿投递
+let queuedPrefill=null
+async function applyStudioPrefill(payload){
+ if(!payload)return
+ if(!state||!card()?.bg){
+  const readyIdx=cards.findIndex(c=>c.bg)
+  if(readyIdx>=0){state.index=readyIdx;render()}
+  else{
+   queuedPrefill=payload
+   const instIdx=cards.findIndex(c=>installed.has(c.id))
+   if(instIdx>=0){await activate(instIdx);return}
+   return notice('请先安装一套模板，安装完成后将自动填入「'+(payload.generalName||payload.sourceLabel)+'」')
+  }
+ }
+ let parsed={values:{},skills:[]}
+ if(payload.rawText){
+  try{parsed=readManuscript(payload.rawText)}catch{}
+ }
+ const values={...parsed.values}
+ if(payload.generalName)values.武将名称=payload.generalName
+ if(payload.title)values.武将称号=payload.title
+ if(payload.faction)values.势力=payload.faction
+ if(payload.hp)values.体力数字=parseHpSpec(payload.hp).text
+ if(payload.designer)values.设计师=payload.designer
+ if(payload.quote)values.引文=payload.quote
+ const skills=(payload.skills?.length?payload.skills:parsed.skills).slice(0,10)
+ change(()=>{
+  Object.assign(doc().values,values)
+  if(skills.length)doc().skills=skills.map(s=>({name:s.name||'',body:s.body||''}))
+  if(payload.sourceLabel)doc().origin=payload.sourceLabel
+ })
+ if($('save').disabled)autoFitSkills()
+ notice('已载入「'+(values.武将名称||payload.sourceLabel||'社区文案')+'」，可按 Ctrl+Z 撤销')
 }
 async function start(){
  state={index:0,docs:cards.map(seed)}
@@ -1448,6 +2226,10 @@ async function start(){
  try{await restore(JSON.stringify(saved))}
  catch{render();notice('草稿无法加载')}
  }else render()
+ if(queuedPrefill&&card()?.bg){
+  const p=queuedPrefill;queuedPrefill=null
+  await applyStudioPrefill(p)
+ }
  window.addEventListener('pagehide',()=>{if(db&&timer)saveDraft()})
 }
 if(embedded?.dataset.inline==='1'){
@@ -1458,4 +2240,10 @@ if(embedded?.dataset.inline==='1'){
    window.frameElement?.dispatchEvent(new Event('studio-close'))
  })
 }
+window.frameElement?.addEventListener('studio-theme-sync',()=>{
+ if(state&&card()?.bg)draw()
+})
+window.frameElement?.addEventListener('studio-prefill',ev=>{
+ void applyStudioPrefill(ev.detail)
+})
 start().catch(e=>{notice('载入失败');console.error(e)})

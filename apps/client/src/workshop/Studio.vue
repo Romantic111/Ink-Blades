@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { studioBridge } from './bridge'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getApiBaseUrl } from '@/adapters/http'
+import { useThemeStore } from '@/stores/theme'
+import { useStudioPrefillSignal } from '@/utils/studioPrefill'
 import logo from '@/assets/ink-blades-logo.png'
 import tokens from '@/styles/design-tokens.css?raw'
 import styles from '@/styles/main.css?raw'
@@ -13,9 +15,12 @@ const props = withDefaults(defineProps<{ uid: number; inline?: boolean }>(), {
   inline: false,
 })
 const emit = defineEmits<{ close: [] }>()
+const theme = useThemeStore()
+const { prefillVersion, consumeStudioPrefill } = useStudioPrefillSignal()
 const modal = ref<HTMLDialogElement>()
 const frame = ref<HTMLIFrameElement>()
 let cleanupIframeKeydown: (() => void) | null = null
+let frameReady = false
 const absolute = (path: string) => new URL(path, document.baseURI).href
 const glass = styles.match(/:root\[data-style='glass'\],\s*:root\[data-style='glass'\] body\s*\{[^}]+\}/)?.[0] ?? ''
 // 只注入目录与缩略图，完整分层包由原版工坊在用户选择后加载。
@@ -94,19 +99,61 @@ function bindInlineShortcutBridge(): void {
   cleanupIframeKeydown = () => win.removeEventListener('keydown', onKeydown, true)
 }
 
+function syncThemeToIframe(): void {
+  const doc = frame.value?.contentDocument
+  if (!doc) return
+  const root = doc.documentElement
+  if (theme.uiStyle === 'glass') {
+    root.dataset.style = 'glass'
+  } else {
+    delete root.dataset.style
+  }
+  root.dataset.theme = theme.resolvedTheme
+  root.style.colorScheme = theme.resolvedTheme
+  frame.value?.dispatchEvent(new CustomEvent('studio-theme-sync', {
+    detail: { style: theme.uiStyle, theme: theme.resolvedTheme },
+  }))
+}
+
+function flushPendingPrefill(): void {
+  if (!frameReady || !frame.value) return
+  const payload = consumeStudioPrefill()
+  if (!payload) return
+  frame.value.dispatchEvent(new CustomEvent('studio-prefill', { detail: payload }))
+}
+
+function handleFrameLoad(): void {
+  frameReady = true
+  bindInlineShortcutBridge()
+  syncThemeToIframe()
+  flushPendingPrefill()
+}
+
+watch(
+  () => [theme.uiStyle, theme.resolvedTheme],
+  () => {
+    syncThemeToIframe()
+  },
+)
+
+watch(prefillVersion, () => {
+  flushPendingPrefill()
+})
+
 onMounted(() => {
   if (frame.value) Object.assign(frame.value, { studioApi: studioBridge(props.uid) })
   if (!props.inline) {
     modal.value?.showModal()
   }
-  frame.value?.addEventListener('load', bindInlineShortcutBridge)
+  frame.value?.addEventListener('load', handleFrameLoad)
   frame.value?.addEventListener('studio-close', () => emit('close'), { once: true })
 })
 
 onBeforeUnmount(() => {
+  frameReady = false
   cleanupIframeKeydown?.()
   cleanupIframeKeydown = null
-  frame.value?.removeEventListener('load', bindInlineShortcutBridge)
+  frame.value?.removeEventListener('load', handleFrameLoad)
   try {
     frame.value?.contentWindow?.dispatchEvent(new Event('pagehide'))
   } catch {

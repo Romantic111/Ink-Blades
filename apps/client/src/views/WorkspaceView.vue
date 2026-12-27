@@ -83,6 +83,7 @@ import { useDesktopStore } from '@/stores/desktop';
 import { useNotificationsStore } from '@/stores/notifications';
 import { usePlazaStore, type PlazaChannel } from '@/stores/plaza';
 import { useThemeStore } from '@/stores/theme';
+import { STUDIO_OPEN_PREFILL_EVENT } from '@/utils/studioPrefill';
 import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import { useUpdaterStore } from '@/stores/updater';
 
@@ -1407,6 +1408,7 @@ onMounted(async () => {
   unregisterAndroidBack = registerAndroidBackHandler(handleBack);
 
   window.addEventListener('keydown', handleGlobalShortcut);
+  window.addEventListener(STUDIO_OPEN_PREFILL_EVENT, openStudio);
   void setDesktopWindowMode('workspace');
   void desktopStore.initDesktopSettings((routeTarget) => {
     void handleDesktopNavigate(routeTarget);
@@ -1442,6 +1444,7 @@ onUnmounted(() => {
   mobileMediaQuery?.removeEventListener('change', handleMobileMediaChange);
   mobileMediaQuery = null;
   window.removeEventListener('keydown', handleGlobalShortcut);
+  window.removeEventListener(STUDIO_OPEN_PREFILL_EVENT, openStudio);
   unregisterAndroidBack?.();
   unregisterAndroidBack = null;
   store.stopPolling();

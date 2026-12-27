@@ -1095,7 +1095,7 @@ export const platformApi = {
     id?: number;
     title: string;
     generalName: string;
-    faction: '魏' | '蜀' | '吴' | '群' | '神' | '晋';
+    faction: string;
     hp: string;
     skills: string;
     notes?: string;

@@ -3,7 +3,7 @@
  * 个人作品集 & 赛事荣誉勋章墙组件（支持自用编辑与访客只读查看）
  */
 import { computed, onMounted, ref, watch } from 'vue';
-import { Award, BookOpen, ImagePlus, Plus, Sparkles, Trash2, Trophy, X } from 'lucide-vue-next';
+import { Award, BookOpen, ImagePlus, PenTool, Plus, Sparkles, Trash2, Trophy, X } from 'lucide-vue-next';
 import { platformApi } from '@/api/client';
 import type { PortfolioCard, PortfolioResponse } from '@/api/schemas';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
@@ -11,7 +11,9 @@ import AppBadge from '@/components/ui/AppBadge.vue';
 import AppButton from '@/components/ui/AppButton.vue';
 import AppMediaImage from '@/components/ui/AppMediaImage.vue';
 import { useLightboxStore } from '@/stores/lightbox';
+import { useProfileModalStore } from '@/stores/profileModal';
 import { compressImageToJpeg } from '@/utils/imageCompress';
+import { openStudioWithPrefill } from '@/utils/studioPrefill';
 
 const props = withDefaults(
   defineProps<{
@@ -25,6 +27,7 @@ const props = withDefaults(
 );
 
 const lightbox = useLightboxStore();
+const profileModal = useProfileModalStore();
 
 const loading = ref(false);
 const errorMsg = ref('');
@@ -34,7 +37,7 @@ const editorOpen = ref(false);
 const editingCardId = ref<number | undefined>(undefined);
 const formTitle = ref('');
 const formGeneralName = ref('');
-const formFaction = ref<'魏' | '蜀' | '吴' | '群' | '神' | '晋'>('群');
+const formFaction = ref('群');
 const formHp = ref('4');
 const formSkills = ref('');
 const formNotes = ref('');
@@ -46,7 +49,20 @@ const saveBusy = ref(false);
 const formError = ref('');
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
-const factions: Array<'魏' | '蜀' | '吴' | '群' | '神' | '晋'> = ['魏', '蜀', '吴', '群', '神', '晋'];
+const factions = ['魏', '蜀', '吴', '群', '神', '晋'];
+
+function openCardInStudio(card: PortfolioCard): void {
+  profileModal.close();
+  openStudioWithPrefill({
+    sourceLabel: `个人作品集 · ${card.generalName}`,
+    generalName: card.generalName,
+    title: card.title,
+    faction: card.faction,
+    hp: card.hp,
+    designer: data.value?.owner.nickname || '',
+    rawText: card.skills,
+  });
+}
 
 const medalSummary = computed(() => data.value?.medals ?? []);
 
@@ -131,7 +147,7 @@ async function handleSaveCard(): Promise<void> {
       ...(editingCardId.value ? { id: editingCardId.value } : {}),
       title: formTitle.value.trim(),
       generalName: formGeneralName.value.trim(),
-      faction: formFaction.value,
+      faction: formFaction.value.trim() || '群',
       hp: formHp.value.trim() || '4',
       skills: formSkills.value.trim(),
       notes: formNotes.value.trim(),
@@ -320,22 +336,34 @@ onMounted(() => {
                   </div>
                 </div>
 
-                <div v-if="editable" class="flex shrink-0 items-center gap-1">
+                <div class="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    class="cursor-pointer rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] text-ink-2 hover:bg-subtle hover:text-ink-1"
-                    @click="openEditDialog(card)"
+                    class="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-hairline bg-canvas px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:border-accent hover:bg-accent-soft"
+                    title="带入设计工坊制卡"
+                    :data-testid="`portfolio-card-studio-btn-${card.id}`"
+                    @click="openCardInStudio(card)"
                   >
-                    编辑
+                    <PenTool class="size-3" aria-hidden="true" />
+                    <span>制卡</span>
                   </button>
-                  <button
-                    type="button"
-                    class="inline-flex size-7 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-ink-3 hover:bg-accent-soft hover:text-accent"
-                    aria-label="删除作品卡"
-                    @click="handleDeleteCard(card.id)"
-                  >
-                    <Trash2 class="size-3.5" />
-                  </button>
+                  <template v-if="editable">
+                    <button
+                      type="button"
+                      class="cursor-pointer rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] text-ink-2 hover:bg-subtle hover:text-ink-1"
+                      @click="openEditDialog(card)"
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex size-7 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-ink-3 hover:bg-accent-soft hover:text-accent"
+                      aria-label="删除作品卡"
+                      @click="handleDeleteCard(card.id)"
+                    >
+                      <Trash2 class="size-3.5" />
+                    </button>
+                  </template>
                 </div>
               </div>
 
@@ -420,14 +448,19 @@ onMounted(() => {
 
           <div class="grid gap-2 sm:grid-cols-3">
             <label class="block space-y-1">
-              <span class="block text-[length:var(--text-xs)] text-ink-2">势力</span>
-              <select
+              <span class="block text-[length:var(--text-xs)] text-ink-2">势力（支持自定义）</span>
+              <input
                 v-model="formFaction"
+                type="text"
+                maxlength="8"
+                list="portfolio-faction-list"
+                placeholder="魏 / 蜀 / 唐..."
                 data-testid="portfolio-input-faction"
-                class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-sm)] text-ink-1"
-              >
-                <option v-for="f in factions" :key="f" :value="f">{{ f }}</option>
-              </select>
+                class="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 text-[length:var(--text-sm)] text-ink-1"
+              />
+              <datalist id="portfolio-faction-list">
+                <option v-for="f in factions" :key="f" :value="f" />
+              </datalist>
             </label>
             <label class="block space-y-1">
               <span class="block text-[length:var(--text-xs)] text-ink-2">体力上限</span>

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { platformApi } from '@/api/client';
+import { readSyncPref, savePref } from '@/utils/viewPrefs';
 import type {
   FriendCategory,
   FriendItem,
@@ -13,13 +14,21 @@ import type {
 export type ContactsSection = 'friends' | 'requests' | 'groups' | 'discover';
 export type CategoryFilter = number | 'all' | 'uncategorized';
 
+const CONTACTS_SECTION_KEY = 'ink-blades-contacts-section';
+const CONTACTS_SECTIONS = ['friends', 'requests', 'groups', 'discover'] as const;
+
 export const useContactsStore = defineStore('contacts', () => {
   const friends = ref<FriendItem[]>([]);
   const categories = ref<FriendCategory[]>([]);
   const groups = ref<GroupItem[]>([]);
   const invitations = ref<GroupInvitation[]>([]);
 
-  const activeSection = ref<ContactsSection>('friends');
+  const activeSection = ref<ContactsSection>(
+    readSyncPref(CONTACTS_SECTION_KEY, CONTACTS_SECTIONS, 'friends'),
+  );
+  watch(activeSection, (next) => {
+    savePref(CONTACTS_SECTION_KEY, next);
+  });
   const selectedCategoryId = ref<CategoryFilter>('all');
   const filterQuery = ref('');
 

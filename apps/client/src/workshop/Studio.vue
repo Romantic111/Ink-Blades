@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{ uid: number; inline?: boolean }>(), {
 const emit = defineEmits<{ close: [] }>()
 const modal = ref<HTMLDialogElement>()
 const frame = ref<HTMLIFrameElement>()
+let cleanupIframeKeydown: (() => void) | null = null
 const absolute = (path: string) => new URL(path, document.baseURI).href
 const glass = styles.match(/:root\[data-style='glass'\],\s*:root\[data-style='glass'\] body\s*\{[^}]+\}/)?.[0] ?? ''
 // 只注入目录与缩略图，完整分层包由原版工坊在用户选择后加载。
@@ -44,6 +45,11 @@ const page = template.split('<script>const cards=')[0]
 function closeInnerDialog(): boolean {
   const doc = frame.value?.contentDocument
   if (!doc) return false
+  const canvas = doc.querySelector<HTMLCanvasElement>('canvas.large')
+  if (canvas) {
+    canvas.classList.remove('large')
+    return true
+  }
   const dialogs = doc.querySelectorAll<HTMLDialogElement>('dialog[open]')
   const top = dialogs[dialogs.length - 1]
   if (!top) return false
@@ -51,15 +57,56 @@ function closeInnerDialog(): boolean {
   return true
 }
 
+function bindInlineShortcutBridge(): void {
+  cleanupIframeKeydown?.()
+  cleanupIframeKeydown = null
+  if (!props.inline) return
+  const win = frame.value?.contentWindow
+  if (!win) return
+  // 内嵌模式将主工作区全局快捷键（Ctrl+K、Alt+1..7、Alt+,、Alt+←/→）透传至父窗口，避免切页逻辑割裂
+  const onKeydown = (event: KeyboardEvent) => {
+    if (event.isComposing) return
+    const key = event.key
+    const isCommandPalette = (event.ctrlKey || event.metaKey) && !event.altKey && key.toLowerCase() === 'k'
+    const isAltNav =
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      (['1', '2', '3', '4', '5', '6', '7', ',', '，', 'ArrowLeft', 'ArrowRight'].includes(key))
+    if (!isCommandPalette && !isAltNav) return
+    event.preventDefault()
+    event.stopPropagation()
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: event.key,
+        code: event.code,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+  }
+  win.addEventListener('keydown', onKeydown, true)
+  cleanupIframeKeydown = () => win.removeEventListener('keydown', onKeydown, true)
+}
+
 onMounted(() => {
   if (frame.value) Object.assign(frame.value, { studioApi: studioBridge(props.uid) })
   if (!props.inline) {
     modal.value?.showModal()
   }
+  frame.value?.addEventListener('load', bindInlineShortcutBridge)
   frame.value?.addEventListener('studio-close', () => emit('close'), { once: true })
 })
 
 onBeforeUnmount(() => {
+  cleanupIframeKeydown?.()
+  cleanupIframeKeydown = null
+  frame.value?.removeEventListener('load', bindInlineShortcutBridge)
   try {
     frame.value?.contentWindow?.dispatchEvent(new Event('pagehide'))
   } catch {

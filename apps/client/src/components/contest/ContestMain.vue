@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { ArrowLeft, Briefcase, PenTool } from 'lucide-vue-next';
+import AppButton from '@/components/ui/AppButton.vue';
 import MeTeamPanel from '@/components/me/MeTeamPanel.vue';
 import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
+import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import ContestAnnouncementsPanel from './ContestAnnouncementsPanel.vue';
 import ContestArchivePanel from './ContestArchivePanel.vue';
 import ContestMapPanel from './ContestMapPanel.vue';
@@ -29,7 +32,7 @@ type ContestNavTarget =
 type GuideSubTab = 'rules' | 'map' | 'operators';
 type TeamsSubTab = 'publication' | 'mine' | 'signup';
 
-defineProps<{
+const props = defineProps<{
   section: ContestSection;
   seasonId?: number | null;
 }>();
@@ -37,13 +40,34 @@ defineProps<{
 const emit = defineEmits<{
   'update:section': [value: ContestSection];
   'update:seasonId': [value: number];
+  openStudio: [];
   seasonsChanged: [];
 }>();
 
-const guideSubTab = ref<GuideSubTab>('rules');
+const GUIDE_SUBTAB_KEY = 'ink-blades-contest-guide-subtab';
+const TEAMS_SUBTAB_KEY = 'ink-blades-contest-teams-subtab';
+const GUIDE_SUBTABS = ['rules', 'map', 'operators'] as const;
+const TEAMS_SUBTABS = ['publication', 'mine', 'signup'] as const;
+
+const defaultTeamsTab: TeamsSubTab =
+  Date.now() < Date.parse('2026-12-07T00:00:00+08:00') ? 'signup' : 'publication';
+
+const guideSubTab = ref<GuideSubTab>(readSyncPref(GUIDE_SUBTAB_KEY, GUIDE_SUBTABS, 'rules'));
 const teamsSubTab = ref<TeamsSubTab>(
-  Date.now() < Date.parse('2026-12-07T00:00:00+08:00') ? 'signup' : 'publication'
+  readSyncPref(TEAMS_SUBTAB_KEY, TEAMS_SUBTABS, defaultTeamsTab),
 );
+
+const SECTION_HEADER_META: Record<ContestSection, { title: string; subtitle: string }> = {
+  overview: { title: '赛事概览', subtitle: '公告日程、赛制总览与主办评委' },
+  workstation: { title: '赛事工作台', subtitle: '选手行动、稿件提交与评委阅卷' },
+  guide: { title: '玩法指南', subtitle: '规则细则、比赛地图与干员资料' },
+  teams: { title: '报名与队伍', subtitle: '队伍公示、我的小队与参赛报名' },
+  results: { title: '赛事成绩', subtitle: '实时天骄榜、小队物资榜与富豪榜' },
+  custom: { title: '自定义设计赛', subtitle: '发起单人公开赛、自由投稿与评审' },
+  other: { title: '多届赛事与历届档案', subtitle: '跨届荣誉殿堂与历代优秀设计' },
+};
+
+const desktopHeader = computed(() => SECTION_HEADER_META[props.section]);
 
 const mobileTabs: SegmentedTabItem[] = [
   { key: 'overview', label: '概览', testId: 'contest-mobile-tab-overview' },
@@ -70,12 +94,25 @@ const teamsTabs: SegmentedTabItem[] = [
 ];
 
 function handleGuideTabSelect(key: string): void {
-  guideSubTab.value = key as GuideSubTab;
+  const next = key as GuideSubTab;
+  guideSubTab.value = next;
+  savePref(GUIDE_SUBTAB_KEY, next);
 }
 
 function handleTeamsTabSelect(key: string): void {
-  teamsSubTab.value = key as TeamsSubTab;
+  const next = key as TeamsSubTab;
+  teamsSubTab.value = next;
+  savePref(TEAMS_SUBTAB_KEY, next);
 }
+
+onMounted(() => {
+  void hydratePref(GUIDE_SUBTAB_KEY, GUIDE_SUBTABS, (saved) => {
+    guideSubTab.value = saved;
+  });
+  void hydratePref(TEAMS_SUBTAB_KEY, TEAMS_SUBTABS, (saved) => {
+    teamsSubTab.value = saved;
+  });
+});
 
 function navigateSection(target: ContestNavTarget): void {
   if (target === 'overview' || target === 'announcements' || target === 'people') {
@@ -88,21 +125,25 @@ function navigateSection(target: ContestNavTarget): void {
   }
   if (target === 'rules' || target === 'map' || target === 'operators') {
     guideSubTab.value = target;
+    savePref(GUIDE_SUBTAB_KEY, target);
     emit('update:section', 'guide');
     return;
   }
   if (target === 'recruitment') {
     teamsSubTab.value = 'publication';
+    savePref(TEAMS_SUBTAB_KEY, 'publication');
     emit('update:section', 'teams');
     return;
   }
   if (target === 'team') {
     teamsSubTab.value = 'mine';
+    savePref(TEAMS_SUBTAB_KEY, 'mine');
     emit('update:section', 'teams');
     return;
   }
   if (target === 'signup') {
     teamsSubTab.value = 'signup';
+    savePref(TEAMS_SUBTAB_KEY, 'signup');
     emit('update:section', 'teams');
   }
 }
@@ -110,6 +151,53 @@ function navigateSection(target: ContestNavTarget): void {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
+    <!-- 桌面端统一 h-14 顶栏（与全站各模块左侧栏分割线水平对齐） -->
+    <div
+      class="hidden md:flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-[var(--space-3)]"
+      data-testid="contest-desktop-header"
+    >
+      <div class="flex min-w-0 items-center gap-2">
+        <AppButton
+          v-if="section === 'other'"
+          variant="ghost"
+          size="sm"
+          class="-ml-1 px-2"
+          @click="emit('update:section', 'overview')"
+        >
+          <ArrowLeft class="size-4" aria-hidden="true" />
+          <span>三角D</span>
+        </AppButton>
+        <div class="min-w-0">
+          <h2 class="m-0 truncate text-[length:var(--text-md)] leading-[var(--leading-md)] font-semibold text-ink-1">
+            {{ desktopHeader.title }}
+          </h2>
+          <p class="m-0 truncate text-[length:var(--text-xs)] text-ink-3">
+            {{ desktopHeader.subtitle }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-[var(--space-1)]">
+        <AppButton
+          v-if="section === 'overview'"
+          size="sm"
+          @click="emit('update:section', 'workstation')"
+        >
+          <Briefcase class="size-4" aria-hidden="true" />
+          <span>进入工作台</span>
+        </AppButton>
+        <AppButton
+          v-if="section === 'workstation' || section === 'custom'"
+          variant="secondary"
+          size="sm"
+          @click="emit('openStudio')"
+        >
+          <PenTool class="size-4" aria-hidden="true" />
+          <span>设计工坊制卡</span>
+        </AppButton>
+      </div>
+    </div>
+
     <!-- 移动端三角D行动快捷子栏目切换（仅在三角D行动 5 个板块展示，自定义赛与历届档案直接全屏呈现） -->
     <div
       v-if="section !== 'custom' && section !== 'other'"

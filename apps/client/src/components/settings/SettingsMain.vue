@@ -277,16 +277,20 @@ function handleClearChatSnapshots(): void {
   }
 }
 
-// 快捷键状态（Windows 与 Web 专属）
+// 快捷键状态（Windows 与 Web 专属，与左侧主导航顺序及顶栏操作 1:1 保持一致）
 const shortcutStatus = ref('');
 const shortcutRows: Array<{ label: string; keys: string }> = [
+  { label: '全站搜索与快捷命令面板', keys: 'Ctrl + K' },
   { label: '切换到「消息」', keys: 'Alt + 1' },
   { label: '切换到「赛事」', keys: 'Alt + 2' },
-  { label: '切换到「广场」', keys: 'Alt + 3' },
-  { label: '切换到「朋友圈」', keys: 'Alt + 4' },
-  { label: '切换到「通讯录」', keys: 'Alt + 5' },
+  { label: '切换到「设计工坊」', keys: 'Alt + 3' },
+  { label: '切换到「广场」', keys: 'Alt + 4' },
+  { label: '切换到「朋友圈」', keys: 'Alt + 5' },
+  { label: '切换到「通讯录」', keys: 'Alt + 6' },
+  { label: '切换到「我的」', keys: 'Alt + 7' },
   { label: '打开系统设置', keys: 'Alt + ,' },
-  { label: '关闭弹窗 / 返回上一级', keys: 'Esc' },
+  { label: '返回上一页 / 前进下一页', keys: 'Alt + ← / →' },
+  { label: '关闭弹窗 / 退出详情页或筛选态', keys: 'Esc' },
 ];
 
 async function handleResetShortcuts(): Promise<void> {
@@ -330,7 +334,7 @@ onMounted(() => {
     <!-- 顶部栏 -->
     <!-- 桌面端标题栏（移动端外层顶栏已展示「系统设置」，避免双层重复标题） -->
     <div class="hidden md:flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
-      <h2 class="m-0 text-[length:var(--text-lg)] font-bold text-ink-1" data-testid="settings-section-title">
+      <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1" data-testid="settings-section-title">
         {{ sectionTitle }}
       </h2>
       <span

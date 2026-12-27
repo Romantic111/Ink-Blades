@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
-  ArrowLeft,
   BookOpen,
   Edit3,
   Heart,
@@ -81,36 +80,32 @@ async function handleDeleteColumn(colId: number): Promise<void> {
 
 <template>
   <div class="space-y-[var(--space-2)]">
-    <!-- 专栏详情视图 -->
+    <!-- 专栏详情视图（返回按钮统一由广场顶栏 h-14 提供，此处仅保留作者管理操作） -->
     <template v-if="store.activeColumnDetail">
-      <div class="hidden md:flex items-center justify-between gap-[var(--space-1)]">
-        <AppButton variant="ghost" size="sm" @click="store.closeColumnDetail()">
-          <ArrowLeft class="size-4" />
-          <span>返回专栏列表</span>
+      <div
+        v-if="store.activeColumnDetail.mine"
+        class="hidden md:flex items-center justify-end gap-[var(--space-1)]"
+      >
+        <AppButton variant="secondary" size="sm" @click="openEdit(store.activeColumnDetail)">
+          <Edit3 class="size-3.5" />
+          <span>编辑</span>
         </AppButton>
-
-        <div v-if="store.activeColumnDetail.mine" class="flex items-center gap-[var(--space-1)]">
-          <AppButton variant="secondary" size="sm" @click="openEdit(store.activeColumnDetail)">
-            <Edit3 class="size-3.5" />
-            <span>编辑</span>
-          </AppButton>
-          <AppButton
-            v-if="confirmDeleteCol"
-            variant="secondary"
-            size="sm"
-            @click="confirmDeleteCol = false"
-          >
-            取消
-          </AppButton>
-          <AppButton
-            :variant="confirmDeleteCol ? 'danger' : 'ghost'"
-            size="sm"
-            @click="handleDeleteColumn(store.activeColumnDetail.id)"
-          >
-            <Trash2 class="size-3.5" />
-            <span>{{ confirmDeleteCol ? '确认删除专栏' : '删除' }}</span>
-          </AppButton>
-        </div>
+        <AppButton
+          v-if="confirmDeleteCol"
+          variant="secondary"
+          size="sm"
+          @click="confirmDeleteCol = false"
+        >
+          取消
+        </AppButton>
+        <AppButton
+          :variant="confirmDeleteCol ? 'danger' : 'ghost'"
+          size="sm"
+          @click="handleDeleteColumn(store.activeColumnDetail.id)"
+        >
+          <Trash2 class="size-3.5" />
+          <span>{{ confirmDeleteCol ? '确认删除专栏' : '删除' }}</span>
+        </AppButton>
       </div>
 
       <!-- 专栏简介头卡 -->

@@ -6,6 +6,8 @@ import {
   Bell,
   BellOff,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ExternalLink,
   History,
@@ -67,7 +69,7 @@ import GlassTabMenuNav, { type MobileRootTab } from '@/components/leibox/glass-t
 import PixelToggle from '@/components/leibox/pixel-toggle/PixelToggle.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useProfileModalStore } from '@/stores/profileModal';
-import { useContactsStore } from '@/stores/contacts';
+import { useContactsStore, type ContactsSection } from '@/stores/contacts';
 import {
   formatQuotePrefix,
   summarizeChatBody,
@@ -84,7 +86,7 @@ import { useThemeStore } from '@/stores/theme';
 import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import { useUpdaterStore } from '@/stores/updater';
 
-type NavTab = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings' | 'admin';
+type NavTab = 'messages' | 'contest' | 'studio' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings' | 'admin';
 type MobileSubPage = null | 'plaza' | 'moments' | 'contest-hub' | 'contest' | 'studio' | 'me' | 'settings' | 'admin';
 
 const router = useRouter();
@@ -101,16 +103,24 @@ const lightboxStore = useLightboxStore();
 
 const LAST_NAV_TAB_KEY = 'ink-blades-last-nav-tab';
 const CONTEST_SECTION_KEY = 'ink-blades-contest-section';
+const ME_SECTION_KEY = 'ink-blades-me-section';
+const SETTINGS_SECTION_KEY = 'ink-blades-settings-section';
 const RESTORABLE_NAV_TABS = ['messages', 'contest', 'plaza', 'moments', 'contacts', 'me', 'settings'] as const;
 const CONTEST_SECTIONS = ['overview', 'workstation', 'guide', 'teams', 'results', 'custom', 'other'] as const;
+const ME_SECTIONS = ['profile', 'submissions', 'portfolio', 'my-posts'] as const;
+const SETTINGS_SECTIONS = ['general', 'notifications', 'storage', 'shortcuts', 'login', 'about'] as const;
 
 const activeTab = ref<NavTab>(readSyncPref(LAST_NAV_TAB_KEY, RESTORABLE_NAV_TABS, 'messages'));
 const contestSection = ref<ContestSection>(
   readSyncPref(CONTEST_SECTION_KEY, CONTEST_SECTIONS, 'overview'),
 );
+const meSection = ref<MeSection>(readSyncPref(ME_SECTION_KEY, ME_SECTIONS, 'profile'));
+const settingsSection = ref<SettingsSection>(
+  readSyncPref(SETTINGS_SECTION_KEY, SETTINGS_SECTIONS, 'general'),
+);
 
 watch(activeTab, (next) => {
-  if (next !== 'admin') {
+  if (next !== 'admin' && next !== 'studio') {
     savePref(LAST_NAV_TAB_KEY, next);
   }
 });
@@ -119,16 +129,30 @@ watch(contestSection, (next) => {
   savePref(CONTEST_SECTION_KEY, next);
 });
 
+watch(meSection, (next) => {
+  savePref(ME_SECTION_KEY, next);
+});
+
+watch(settingsSection, (next) => {
+  savePref(SETTINGS_SECTION_KEY, next);
+});
+
 void hydratePref(LAST_NAV_TAB_KEY, RESTORABLE_NAV_TABS, (saved) => {
-  if (!isMobileViewport.value && activeTab.value !== 'admin') activeTab.value = saved;
+  if (!isMobileViewport.value && activeTab.value !== 'admin' && activeTab.value !== 'studio') {
+    activeTab.value = saved;
+  }
 });
 void hydratePref(CONTEST_SECTION_KEY, CONTEST_SECTIONS, (saved) => {
   contestSection.value = saved;
 });
+void hydratePref(ME_SECTION_KEY, ME_SECTIONS, (saved) => {
+  meSection.value = saved;
+});
+void hydratePref(SETTINGS_SECTION_KEY, SETTINGS_SECTIONS, (saved) => {
+  settingsSection.value = saved;
+});
 const contestSeasonId = ref<number | null>(null);
 const seasonsVersion = ref(0);
-const meSection = ref<MeSection>('profile');
-const settingsSection = ref<SettingsSection>('general');
 const adminSection = ref<AdminSection>('reports');
 const searchQuery = ref('');
 const mobileDetailOpen = ref(false);
@@ -164,6 +188,7 @@ const filteredGroupMembers = computed(() => {
 const Studio = defineAsyncComponent(() => import('@/workshop/Studio.vue'));
 const mobileProfileDrawerRef = ref<InstanceType<typeof MobileProfileDrawer> | null>(null);
 const mobileStudioRef = ref<{ closeInnerDialog?: () => boolean } | null>(null);
+const desktopStudioRef = ref<{ closeInnerDialog?: () => boolean } | null>(null);
 const mobileProfileDrawerOpen = ref(false);
 const isMobileViewport = ref(
   typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
@@ -254,14 +279,14 @@ function handleMobileMediaChange(event: MediaQueryListEvent): void {
     mobileProfileDrawerOpen.value = false;
     if (mobileSubPage.value === 'studio') {
       popMobileSubPage(true);
-      studioOpen.value = true;
+      activeTab.value = 'studio';
     }
     desktopEntry = activeTab.value;
   } else if (activeTab.value !== desktopEntry) {
     // 桌面切换了栏目时，不再沿用旧的手机页面栈。
     historyStack.length = 0;
     const tab = activeTab.value;
-    mobileRootTab.value = tab === 'contacts' ? 'contacts' : tab === 'contest' ? 'discover'
+    mobileRootTab.value = tab === 'contacts' ? 'contacts' : tab === 'contest' || tab === 'studio' ? 'discover'
       : tab === 'moments' || tab === 'plaza' ? 'dynamics' : 'messages';
     mobileSubPage.value = tab === 'contacts' || tab === 'messages' ? null : tab;
     mobileDetailOpen.value = tab === 'messages' && Boolean(store.activeConversation);
@@ -504,32 +529,293 @@ function handleMobileTouchEnd(): void {
   edgeSwipeStart = null;
 }
 
-const studioOpen = ref(false);
-function openStudio() {
+function openStudio(): void {
   if (!auth.user) return;
   if (isMobileViewport.value || window.innerWidth < 768) {
     enterPage('studio');
     mobileDetailOpen.value = false;
     return;
   }
-  studioOpen.value = true;
+  switchTab('studio');
 }
+
 const desktopNavItems = computed<DesktopNavItem[]>(() => [
-  { key: 'messages', label: '消息', count: store.totalMessageUnread },
-  { key: 'contest', label: '赛事' },
-  { key: 'studio', label: '设计工坊' },
-  { key: 'plaza', label: '广场', dot: notificationsStore.spaceUnread > 0, dotTestId: 'nav-dot-plaza' },
-  { key: 'moments', label: '朋友圈', dot: notificationsStore.hasUnreadMoments, dotTestId: 'nav-dot-moments' },
+  { key: 'messages', label: '消息', shortcut: 'Alt+1', count: store.totalMessageUnread },
+  { key: 'contest', label: '赛事', shortcut: 'Alt+2' },
+  { key: 'studio', label: '设计工坊', shortcut: 'Alt+3' },
+  { key: 'plaza', label: '广场', shortcut: 'Alt+4', dot: notificationsStore.spaceUnread > 0, dotTestId: 'nav-dot-plaza' },
+  { key: 'moments', label: '朋友圈', shortcut: 'Alt+5', dot: notificationsStore.hasUnreadMoments, dotTestId: 'nav-dot-moments' },
   {
     key: 'contacts',
     label: '通讯录',
+    shortcut: 'Alt+6',
     count: contactsStore.pendingCount,
     badgeTestId: 'nav-badge-contacts',
     dot: notificationsStore.friendUnread > 0,
     dotTestId: 'nav-dot-contacts',
   },
-  { key: 'me', label: '我的' },
+  { key: 'me', label: '我的', shortcut: 'Alt+7' },
 ]);
+
+// 桌面端统一导航历史栈与面包屑（支持 Alt+← / Alt+→ 与顶栏后退/前进，统一跨页操作逻辑）
+interface DesktopNavSnapshot {
+  sig: string;
+  tab: NavTab;
+  conversationKey: string | null;
+  contestSection: ContestSection;
+  plazaChannel: PlazaChannel;
+  plazaTopic: string | null;
+  plazaColumnId: number | null;
+  contactsSection: ContactsSection;
+  contactsProfileUid: number | null;
+  momentsFilter: 'all' | 'mine' | 'friend';
+  momentsFriendUid: number | null;
+  meSection: MeSection;
+  settingsSection: SettingsSection;
+  adminSection: AdminSection;
+}
+
+const desktopHistory = ref<DesktopNavSnapshot[]>([]);
+const desktopHistoryIndex = ref(-1);
+let replayingDesktopHistory = false;
+
+function buildDesktopSnapshot(): DesktopNavSnapshot {
+  const tab = activeTab.value;
+  let sig: string = tab;
+  if (tab === 'messages') sig = `messages:${store.activeKey ?? ''}`;
+  else if (tab === 'contest') sig = `contest:${contestSection.value}`;
+  else if (tab === 'plaza') sig = `plaza:${plazaStore.channel}:${plazaStore.activeTopic ?? ''}:${plazaStore.activeColumnDetail?.id ?? ''}`;
+  else if (tab === 'moments') sig = `moments:${momentsStore.filterMode}:${momentsStore.selectedFriendUid ?? ''}`;
+  else if (tab === 'contacts') sig = `contacts:${contactsStore.activeSection}:${contactsStore.selectedProfile?.uid ?? ''}`;
+  else if (tab === 'me') sig = `me:${meSection.value}`;
+  else if (tab === 'settings') sig = `settings:${settingsSection.value}`;
+  else if (tab === 'admin') sig = `admin:${adminSection.value}`;
+  return {
+    sig,
+    tab,
+    conversationKey: store.activeKey,
+    contestSection: contestSection.value,
+    plazaChannel: plazaStore.channel,
+    plazaTopic: plazaStore.activeTopic,
+    plazaColumnId: plazaStore.activeColumnDetail?.id ?? null,
+    contactsSection: contactsStore.activeSection,
+    contactsProfileUid: contactsStore.selectedProfile?.uid ?? null,
+    momentsFilter: momentsStore.filterMode,
+    momentsFriendUid: momentsStore.selectedFriendUid,
+    meSection: meSection.value,
+    settingsSection: settingsSection.value,
+    adminSection: adminSection.value,
+  };
+}
+
+function recordDesktopSnapshot(): void {
+  if (isMobileViewport.value || replayingDesktopHistory) return;
+  const snap = buildDesktopSnapshot();
+  const current = desktopHistory.value[desktopHistoryIndex.value];
+  if (current?.sig === snap.sig) return;
+  // 冷启动自动选中默认会话时原地更新初始记录，避免一进来就点亮后退按钮
+  if (current?.sig === 'messages:' && snap.sig.startsWith('messages:')) {
+    desktopHistory.value[desktopHistoryIndex.value] = snap;
+    return;
+  }
+  const nextList = desktopHistory.value.slice(0, desktopHistoryIndex.value + 1);
+  nextList.push(snap);
+  if (nextList.length > 40) nextList.shift();
+  desktopHistory.value = nextList;
+  desktopHistoryIndex.value = nextList.length - 1;
+}
+
+watch(
+  () => [
+    activeTab.value,
+    store.activeKey,
+    contestSection.value,
+    plazaStore.channel,
+    plazaStore.activeTopic,
+    plazaStore.activeColumnDetail?.id ?? null,
+    contactsStore.activeSection,
+    contactsStore.selectedProfile?.uid ?? null,
+    momentsStore.filterMode,
+    momentsStore.selectedFriendUid,
+    meSection.value,
+    settingsSection.value,
+    adminSection.value,
+  ],
+  () => {
+    recordDesktopSnapshot();
+  },
+  { immediate: true },
+);
+
+const canDesktopBack = computed(() => desktopHistoryIndex.value > 0);
+const canDesktopForward = computed(
+  () => desktopHistoryIndex.value >= 0 && desktopHistoryIndex.value < desktopHistory.value.length - 1,
+);
+
+async function navigateDesktopHistory(delta: -1 | 1): Promise<void> {
+  const nextIdx = desktopHistoryIndex.value + delta;
+  const target = desktopHistory.value[nextIdx];
+  if (!target) return;
+  replayingDesktopHistory = true;
+  desktopHistoryIndex.value = nextIdx;
+  try {
+    activeTab.value = target.tab;
+    if (target.tab === 'messages' && target.conversationKey && store.activeKey !== target.conversationKey) {
+      await store.selectConversation(target.conversationKey);
+    } else if (target.tab === 'contest') {
+      contestSection.value = target.contestSection;
+    } else if (target.tab === 'plaza') {
+      if (target.plazaTopic) {
+        plazaStore.channel = 'blog';
+        plazaStore.closeColumnDetail();
+        if (plazaStore.activeTopic !== target.plazaTopic) {
+          plazaStore.activeTopic = target.plazaTopic;
+          await plazaStore.loadFeed();
+        }
+      } else if (target.plazaColumnId) {
+        plazaStore.channel = 'columns';
+        plazaStore.activeTopic = null;
+        if (plazaStore.activeColumnDetail?.id !== target.plazaColumnId) {
+          await plazaStore.loadColumnDetail(target.plazaColumnId);
+        }
+      } else {
+        if (plazaStore.channel !== target.plazaChannel || plazaStore.activeTopic || plazaStore.activeColumnDetail) {
+          await plazaStore.selectChannel(target.plazaChannel);
+        }
+      }
+    } else if (target.tab === 'moments') {
+      if (momentsStore.filterMode !== target.momentsFilter || momentsStore.selectedFriendUid !== target.momentsFriendUid) {
+        await momentsStore.selectFilter(target.momentsFilter, target.momentsFriendUid ?? undefined);
+      }
+    } else if (target.tab === 'contacts') {
+      contactsStore.activeSection = target.contactsSection;
+      if (target.contactsProfileUid) {
+        if (contactsStore.selectedProfile?.uid !== target.contactsProfileUid) {
+          await contactsStore.loadProfile(target.contactsProfileUid);
+        }
+      } else {
+        contactsStore.closeProfile();
+      }
+    } else if (target.tab === 'me') {
+      meSection.value = target.meSection;
+    } else if (target.tab === 'settings') {
+      settingsSection.value = target.settingsSection;
+    } else if (target.tab === 'admin') {
+      adminSection.value = target.adminSection;
+    }
+  } finally {
+    await nextTick();
+    replayingDesktopHistory = false;
+  }
+}
+
+const desktopBreadcrumb = computed<{ root: string; sub: string; canResetRoot: boolean }>(() => {
+  const tab = activeTab.value;
+  if (tab === 'messages') {
+    return {
+      root: '消息',
+      sub: store.activeConversation?.title ?? '',
+      canResetRoot: false,
+    };
+  }
+  if (tab === 'contest') {
+    const map: Record<ContestSection, string> = {
+      overview: '赛事概览',
+      workstation: '赛事工作台',
+      guide: '玩法指南',
+      teams: '报名与队伍',
+      results: '赛事成绩',
+      custom: '自定义设计赛',
+      other: '多届赛事与档案',
+    };
+    return { root: '赛事中心', sub: map[contestSection.value] || '赛事概览', canResetRoot: contestSection.value !== 'overview' };
+  }
+  if (tab === 'studio') {
+    return { root: '设计工坊', sub: '卡牌编辑器', canResetRoot: false };
+  }
+  if (tab === 'plaza') {
+    if (plazaStore.activeColumnDetail) {
+      return { root: '广场', sub: `专栏 · ${plazaStore.activeColumnDetail.title}`, canResetRoot: true };
+    }
+    if (plazaStore.activeTopic) {
+      return { root: '广场', sub: `#${plazaStore.activeTopic}#`, canResetRoot: true };
+    }
+    const map: Record<PlazaChannel, string> = {
+      blog: '全站广场',
+      featured: '精华',
+      following: '关注动态',
+      bookmarks: '我的收藏',
+      columns: '作者专栏',
+      library: '设计库',
+      drafts: '草稿箱',
+      interact: '每日一题与互动',
+    };
+    return { root: '广场', sub: map[plazaStore.channel] || '全站广场', canResetRoot: plazaStore.channel !== 'blog' };
+  }
+  if (tab === 'moments') {
+    const sub =
+      momentsStore.filterMode === 'mine'
+        ? '仅看我自己'
+        : momentsStore.filterMode === 'friend'
+          ? momentsStore.friendSummaries.find((f) => f.uid === momentsStore.selectedFriendUid)?.nickname ?? '好友动态'
+          : '全部好友动态';
+    return { root: '朋友圈', sub, canResetRoot: momentsStore.filterMode !== 'all' };
+  }
+  if (tab === 'contacts') {
+    if (contactsStore.selectedProfile) {
+      return { root: '通讯录', sub: contactsStore.selectedProfile.nickname, canResetRoot: true };
+    }
+    const map: Record<ContactsSection, string> = {
+      friends: '我的好友',
+      requests: '新朋友与邀请',
+      groups: '已加入群聊',
+      discover: '找人 / 添加好友',
+    };
+    return { root: '通讯录', sub: map[contactsStore.activeSection], canResetRoot: contactsStore.activeSection !== 'friends' };
+  }
+  if (tab === 'me') {
+    const map: Record<MeSection, string> = {
+      profile: '个人主页',
+      submissions: '我的投稿',
+      portfolio: '作品集与勋章',
+      'my-posts': '我的动态与收藏',
+    };
+    return { root: '个人中心', sub: map[meSection.value], canResetRoot: meSection.value !== 'profile' };
+  }
+  if (tab === 'settings') {
+    const map: Record<SettingsSection, string> = {
+      general: '通用与外观',
+      notifications: '消息通知',
+      storage: '存储管理',
+      shortcuts: '快捷键',
+      login: '登录与启动',
+      about: '关于',
+    };
+    return { root: '系统设置', sub: map[settingsSection.value], canResetRoot: settingsSection.value !== 'general' };
+  }
+  const adminMap: Record<AdminSection, string> = {
+    reports: '举报工单',
+    posts: '帖子管控',
+    users: '用户与管理员',
+    announcements: '全站公告',
+    seasons: '多届赛事管理',
+    bot: 'AI 机器人',
+  };
+  return { root: '管理后台', sub: adminMap[adminSection.value], canResetRoot: adminSection.value !== 'reports' };
+});
+
+function handleDesktopBreadcrumbRootClick(): void {
+  const tab = activeTab.value;
+  if (tab === 'contest') contestSection.value = 'overview';
+  else if (tab === 'plaza') void plazaStore.selectChannel('blog');
+  else if (tab === 'moments') void momentsStore.selectFilter('all');
+  else if (tab === 'contacts') {
+    contactsStore.closeProfile();
+    contactsStore.activeSection = 'friends';
+  } else if (tab === 'me') meSection.value = 'profile';
+  else if (tab === 'settings') settingsSection.value = 'general';
+  else if (tab === 'admin') adminSection.value = 'reports';
+}
 
 const pixelThemeOptions = computed(() => ({
   checked: theme.resolvedTheme === 'light',
@@ -566,7 +852,7 @@ async function loadSiteAnnouncements(): Promise<void> {
 }
 
 function handleGlobalShortcut(event: KeyboardEvent): void {
-  if (event.defaultPrevented || studioOpen.value || document.querySelector('dialog[open]')) return;
+  if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
   if (event.key !== 'Escape' && document.querySelector('[role="dialog"]')) return;
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
     event.preventDefault();
@@ -575,20 +861,45 @@ function handleGlobalShortcut(event: KeyboardEvent): void {
   }
   if (event.key === 'Escape') {
     if (lightboxStore.isOpen) return;
+    if (activeTab.value === 'studio' && desktopStudioRef.value?.closeInnerDialog?.()) return;
     if (downloadModalOpen.value) { downloadModalOpen.value = false; return; }
     if (profileModal.uid) { profileModal.close(); return; }
     if (globalSearchOpen.value) { globalSearchOpen.value = false; return; }
     if (notificationDrawerOpen.value) { notificationDrawerOpen.value = false; return; }
+    if (groupDrawerOpen.value) { groupDrawerOpen.value = false; return; }
+    if (createGroupOpen.value) { createGroupOpen.value = false; return; }
     if (chatSearchOpen.value) { chatSearchOpen.value = false; return; }
+    // 统一桌面端二级详情页 / 筛选态的 Esc 返回上级行为
+    if (activeTab.value === 'contacts' && contactsStore.selectedProfile) {
+      contactsStore.closeProfile();
+      return;
+    }
+    if (activeTab.value === 'plaza' && plazaStore.activeColumnDetail) {
+      plazaStore.closeColumnDetail();
+      return;
+    }
+    if (activeTab.value === 'plaza' && plazaStore.activeTopic) {
+      void plazaStore.selectTopic(null);
+      return;
+    }
+    if (activeTab.value === 'moments' && momentsStore.filterMode === 'friend') {
+      void momentsStore.selectFilter('all');
+      return;
+    }
+    return;
   }
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
   const key = event.key;
   if (key === '1') { event.preventDefault(); switchTab('messages'); }
   else if (key === '2') { event.preventDefault(); switchTab('contest'); }
-  else if (key === '3') { event.preventDefault(); switchTab('plaza'); }
-  else if (key === '4') { event.preventDefault(); switchTab('moments'); }
-  else if (key === '5') { event.preventDefault(); switchTab('contacts'); }
+  else if (key === '3') { event.preventDefault(); openStudio(); }
+  else if (key === '4') { event.preventDefault(); switchTab('plaza'); }
+  else if (key === '5') { event.preventDefault(); switchTab('moments'); }
+  else if (key === '6') { event.preventDefault(); switchTab('contacts'); }
+  else if (key === '7') { event.preventDefault(); switchTab('me'); }
   else if (key === ',' || key === '，') { event.preventDefault(); openSettings(); }
+  else if (key === 'ArrowLeft') { event.preventDefault(); void navigateDesktopHistory(-1); }
+  else if (key === 'ArrowRight') { event.preventDefault(); void navigateDesktopHistory(1); }
 }
 
 const filteredConversations = computed(() => {
@@ -662,10 +973,8 @@ function switchTab(tab: NavTab): void {
   }
 }
 
-const SIDEBAR_WIDE_KEY = 'ink-blades-sidebar-width-wide';
-const SIDEBAR_COMPACT_KEY = 'ink-blades-sidebar-width-compact';
-const DEFAULT_WIDE_SIDEBAR = 304;
-const DEFAULT_COMPACT_SIDEBAR = 224;
+const SIDEBAR_WIDTH_KEY = 'ink-blades-sidebar-width-unified';
+const DEFAULT_SIDEBAR_WIDTH = 276;
 
 function readStoredSidebarWidth(key: string, fallback: number, min: number, max: number): number {
   if (typeof window === 'undefined') return fallback;
@@ -678,39 +987,26 @@ function readStoredSidebarWidth(key: string, fallback: number, min: number, max:
   return fallback;
 }
 
-const wideSidebarWidth = ref<number>(
-  readStoredSidebarWidth(SIDEBAR_WIDE_KEY, DEFAULT_WIDE_SIDEBAR, 240, 440),
-);
-const compactSidebarWidth = ref<number>(
-  readStoredSidebarWidth(SIDEBAR_COMPACT_KEY, DEFAULT_COMPACT_SIDEBAR, 188, 320),
+const activeSidebarWidth = ref<number>(
+  readStoredSidebarWidth(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_WIDTH, 220, 400),
 );
 const sidebarResizing = ref(false);
 
-const isCompactSidebarTab = computed(
-  () => activeTab.value === 'settings' || activeTab.value === 'admin' || activeTab.value === 'me',
+const showDesktopSidebar = computed(
+  () => !isMobileViewport.value && activeTab.value !== 'studio',
 );
 
-const activeSidebarWidth = computed<number>({
-  get: () => (isCompactSidebarTab.value ? compactSidebarWidth.value : wideSidebarWidth.value),
-  set: (value: number) => {
-    if (isCompactSidebarTab.value) {
-      compactSidebarWidth.value = value;
-    } else {
-      wideSidebarWidth.value = value;
-    }
-  },
-});
-
-const activeSidebarBounds = computed(() =>
-  isCompactSidebarTab.value
-    ? { min: 188, max: 320, def: DEFAULT_COMPACT_SIDEBAR, key: SIDEBAR_COMPACT_KEY }
-    : { min: 240, max: 440, def: DEFAULT_WIDE_SIDEBAR, key: SIDEBAR_WIDE_KEY },
-);
+const activeSidebarBounds = {
+  min: 220,
+  max: 400,
+  def: DEFAULT_SIDEBAR_WIDTH,
+  key: SIDEBAR_WIDTH_KEY,
+};
 
 function persistSidebarWidth(value: number): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(activeSidebarBounds.value.key, String(value));
+    window.localStorage.setItem(activeSidebarBounds.key, String(value));
   } catch {
     // 忽略存储配额异常
   }
@@ -1026,7 +1322,7 @@ function handleBack(): boolean {
     return true;
   }
   if (dismissDialog()) return true;
-  if (studioOpen.value) return true;
+  if (activeTab.value === 'studio' && desktopStudioRef.value?.closeInnerDialog?.()) return true;
   if (profileModal.uid) {
     profileModal.close();
     return true;
@@ -1062,6 +1358,18 @@ function handleBack(): boolean {
   }
   if (activeTab.value === 'contacts' && contactsStore.selectedProfile) {
     contactsStore.closeProfile();
+    return true;
+  }
+  if (activeTab.value === 'plaza' && plazaStore.activeColumnDetail) {
+    plazaStore.closeColumnDetail();
+    return true;
+  }
+  if (activeTab.value === 'plaza' && plazaStore.activeTopic) {
+    void plazaStore.selectTopic(null);
+    return true;
+  }
+  if (activeTab.value === 'moments' && momentsStore.filterMode === 'friend') {
+    void momentsStore.selectFilter('all');
     return true;
   }
   if (isMobileViewport.value && mobileRootTab.value !== 'messages') {
@@ -1203,12 +1511,61 @@ onUnmounted(() => {
           </template>
         </div>
 
-        <!-- 桌面端顶栏左侧 -->
-        <div class="hidden md:flex min-w-0 items-center gap-[var(--space-1)]">
-          <AppBrandLogo size="sm" />
-          <span class="font-bold text-[length:var(--text-md)] tracking-tight text-ink-1">
-            Ink &amp; Blades
-          </span>
+        <!-- 桌面端顶栏左侧：品牌标志 + 统一后退/前进历史导航 + 实时位置面包屑 -->
+        <div class="hidden md:flex min-w-0 items-center gap-2">
+          <div class="flex shrink-0 items-center gap-[var(--space-1)]">
+            <AppBrandLogo size="sm" />
+            <span class="font-bold text-[length:var(--text-md)] tracking-tight text-ink-1">
+              Ink &amp; Blades
+            </span>
+          </div>
+
+          <span aria-hidden="true" class="h-4 w-px shrink-0 bg-line" />
+
+          <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label="页面历史导航">
+            <button
+              type="button"
+              class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-2 transition-colors hover:bg-subtle hover:text-ink-1 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+              :disabled="!canDesktopBack"
+              title="返回上一页 (Alt+←)"
+              aria-label="返回上一页"
+              data-testid="desktop-nav-back-btn"
+              @click="navigateDesktopHistory(-1)"
+            >
+              <ChevronLeft class="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="inline-flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-2 transition-colors hover:bg-subtle hover:text-ink-1 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+              :disabled="!canDesktopForward"
+              title="前进下一页 (Alt+→)"
+              aria-label="前进下一页"
+              data-testid="desktop-nav-forward-btn"
+              @click="navigateDesktopHistory(1)"
+            >
+              <ChevronRight class="size-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <nav
+            aria-label="当前位置"
+            class="flex min-w-0 items-center gap-1.5 text-[length:var(--text-xs)] text-ink-3"
+            data-testid="desktop-breadcrumb"
+          >
+            <button
+              v-if="desktopBreadcrumb.canResetRoot"
+              type="button"
+              class="shrink-0 cursor-pointer rounded-[var(--radius-sm)] px-1 py-0.5 font-medium text-ink-2 transition-colors hover:bg-subtle hover:text-ink-1"
+              @click="handleDesktopBreadcrumbRootClick"
+            >
+              {{ desktopBreadcrumb.root }}
+            </button>
+            <span v-else class="shrink-0 font-medium text-ink-2">{{ desktopBreadcrumb.root }}</span>
+            <template v-if="desktopBreadcrumb.sub">
+              <span aria-hidden="true" class="text-ink-3/60">/</span>
+              <span class="truncate font-semibold text-ink-1">{{ desktopBreadcrumb.sub }}</span>
+            </template>
+          </nav>
         </div>
 
         <div class="flex shrink-0 items-center gap-1 sm:gap-[var(--space-1)]">
@@ -1397,12 +1754,12 @@ onUnmounted(() => {
       <!-- 桌面左侧主导航 -->
       <FluidTooltipNav
         :items="desktopNavItems"
-        :active-key="activeTab === 'admin' ? 'me' : activeTab"
+        :active-key="activeTab"
         :ui-version="updaterStore.currentUiVersion"
         @select="$event === 'studio' ? openStudio() : switchTab($event)"
       />
 
-      <!-- 中间列表栏（移动端仅在「消息」根列表态显示；桌面端始终显示对应分栏侧边栏） -->
+      <!-- 中间列表栏（移动端仅在「消息」根列表态显示；桌面端除全幅设计工坊外始终显示统一宽度侧边栏） -->
       <section
         id="workspace-sidebar-pane"
         class="ib-workspace-sidebar flex min-h-0 shrink-0 flex-col border-r border-line bg-surface"
@@ -1411,13 +1768,15 @@ onUnmounted(() => {
             ? mobileRootTab === 'messages' && mobileSubPage === null && !mobileDetailOpen
               ? 'flex w-full'
               : 'hidden'
-            : 'hidden md:flex',
+            : showDesktopSidebar
+              ? 'hidden md:flex'
+              : 'hidden',
           sidebarResizing ? 'select-none' : '',
         ]"
         :style="{ '--workspace-sidebar-width': `${activeSidebarWidth}px` }"
       >
         <template v-if="activeTab === 'messages'">
-          <div class="flex items-center gap-1.5 border-b border-hairline px-3 py-2 md:border-line md:p-[var(--space-2)]">
+          <div class="flex shrink-0 items-center gap-1.5 border-b border-hairline px-3 py-2 md:h-14 md:border-line md:px-2.5 md:py-0">
             <div class="relative flex-1">
               <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
               <input
@@ -1560,6 +1919,7 @@ onUnmounted(() => {
 
       <!-- 桌面端弹性曲线分栏手柄（双风格通用，支持拖拽、键盘调节与双击复位） -->
       <ElasticSplitHandle
+        v-if="showDesktopSidebar"
         v-model="activeSidebarWidth"
         class="hidden md:flex"
         controls-id="workspace-sidebar-pane"
@@ -1621,9 +1981,19 @@ onUnmounted(() => {
           @close="popMobileSubPage"
         />
 
+        <!-- 桌面端「设计工坊」内嵌全幅视图（保持顶栏与左侧主导航常驻，切页零割裂） -->
+        <Studio
+          v-else-if="!isMobileViewport && activeTab === 'studio' && auth.user"
+          ref="desktopStudioRef"
+          :key="`desktop-studio-${auth.user.uid}`"
+          :uid="auth.user.uid"
+          inline
+          @close="canDesktopBack ? navigateDesktopHistory(-1) : switchTab('messages')"
+        />
+
         <template v-else-if="activeTab === 'messages' && store.activeConversation">
           <!-- 会话头部（移动端统一 h-13 与「< 消息」返回范式） -->
-          <div class="flex h-13 md:h-14 shrink-0 items-center justify-between gap-[var(--space-1)] border-b border-line bg-surface px-[var(--space-2)]">
+          <div class="flex h-13 md:h-14 shrink-0 items-center justify-between gap-[var(--space-1)] border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
             <div class="flex min-w-0 flex-1 items-center gap-1.5">
               <AppButton
                 variant="ghost"
@@ -1904,6 +2274,7 @@ onUnmounted(() => {
           v-else-if="activeTab === 'contest'"
           v-model:section="contestSection"
           v-model:season-id="contestSeasonId"
+          @open-studio="openStudio"
           @seasons-changed="seasonsVersion += 1"
         />
 
@@ -1975,7 +2346,6 @@ onUnmounted(() => {
     </div>
 
     <!-- 移动端 QQ 侧滑主人主页抽屉 & 四栏底部主导航（消息 / 联系人 / 动态 / 发现） -->
-    <Studio v-if="studioOpen && auth.user" :key="auth.user.uid" :uid="auth.user.uid" @close="studioOpen = false" />
     <MobileProfileDrawer
       v-if="auth.user"
       ref="mobileProfileDrawerRef"
@@ -2054,7 +2424,7 @@ onUnmounted(() => {
     <GlobalSearchModal
       :open="globalSearchOpen"
       @close="globalSearchOpen = false"
-      @navigate="switchTab($event)"
+      @navigate="$event === 'studio' ? openStudio() : switchTab($event)"
       @open-user-portfolio="profileModal.open($event, 'profile')"
       @open-post="handleGlobalSearchPost"
       @open-topic="

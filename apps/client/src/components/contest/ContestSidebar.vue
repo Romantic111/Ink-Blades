@@ -78,26 +78,27 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other' | 'custom'>; label:
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <div class="border-b border-line px-[var(--space-2)] py-[var(--space-2)] space-y-2">
-      <div class="flex items-center gap-2 text-[length:var(--text-md)] font-bold text-ink-1">
-        <Trophy class="size-4 text-accent" />
-        <span>赛事中心</span>
-      </div>
-      <select
-        v-if="seasons.length"
-        :value="seasonId ?? seasons[0]?.id"
-        aria-label="切换赛事届数"
-        data-testid="contest-season-switcher"
-        class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1"
-        @change="onSeasonSelect"
-      >
-        <option v-for="s in seasons" :key="s.id" :value="s.id">
-          {{ s.name }}
-        </option>
-      </select>
+    <div class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
+      <Trophy class="size-4 shrink-0 text-accent" aria-hidden="true" />
+      <h1 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">赛事中心</h1>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-2)]">
+      <!-- 届数切换器（置于导航流顶部，与全站 h-14 顶栏水平线精准对齐） -->
+      <div v-if="seasons.length" class="pb-0.5">
+        <select
+          :value="seasonId ?? seasons[0]?.id"
+          aria-label="切换赛事届数"
+          data-testid="contest-season-switcher"
+          class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-canvas px-2 text-[length:var(--text-xs)] text-ink-1 focus-visible:outline-2 focus-visible:outline-accent"
+          @change="onSeasonSelect"
+        >
+          <option v-for="s in seasons" :key="s.id" :value="s.id">
+            {{ s.name }}
+          </option>
+        </select>
+      </div>
+
       <!-- 三角D行动（5 项核心主流程导航） -->
       <div class="space-y-1">
         <button
@@ -115,11 +116,12 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other' | 'custom'>; label:
             v-for="item in sjdItems"
             :key="item.key"
             type="button"
+            :aria-current="section === item.key ? 'page' : undefined"
             :data-testid="`contest-nav-${item.key}`"
             class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors cursor-pointer"
             :class="
               section === item.key
-                ? 'bg-accent-soft text-accent'
+                ? 'bg-accent-soft text-accent font-semibold'
                 : 'text-ink-1 hover:bg-subtle'
             "
             @click="emit('update:section', item.key)"
@@ -140,11 +142,12 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other' | 'custom'>; label:
       <!-- 自定义设计赛（独立单人公开赛） -->
       <button
         type="button"
+        :aria-current="section === 'custom' ? 'page' : undefined"
         data-testid="contest-nav-custom"
         class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors cursor-pointer"
         :class="
           section === 'custom'
-            ? 'bg-accent-soft text-accent'
+            ? 'bg-accent-soft text-accent font-semibold'
             : 'text-ink-1 hover:bg-subtle'
         "
         @click="emit('update:section', 'custom')"
@@ -159,11 +162,12 @@ const sjdItems: Array<{ key: Exclude<ContestSection, 'other' | 'custom'>; label:
       <!-- 多届赛事与历届档案馆 -->
       <button
         type="button"
+        :aria-current="section === 'other' ? 'page' : undefined"
         data-testid="contest-nav-other"
         class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors cursor-pointer"
         :class="
           section === 'other'
-            ? 'bg-accent-soft text-accent'
+            ? 'bg-accent-soft text-accent font-semibold'
             : 'text-ink-2 hover:bg-subtle'
         "
         @click="emit('update:section', 'other')"

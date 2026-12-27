@@ -35,11 +35,22 @@ function toFeedScope(ch: PlazaChannel): FeedApiScope {
   return 'blog';
 }
 
+const PLAZA_CHANNEL_KEY = 'ink-blades-plaza-channel';
+const PLAZA_CHANNEL_OPTIONS = [
+  'blog',
+  'featured',
+  'following',
+  'bookmarks',
+  'columns',
+  'library',
+  'drafts',
+  'interact',
+] as const;
 const PLAZA_SORT_KEY = 'ink-blades-plaza-sort';
 const PLAZA_SORT_OPTIONS = ['latest', 'hot'] as const;
 
 export const usePlazaStore = defineStore('plaza', () => {
-  const channel = ref<PlazaChannel>('blog');
+  const channel = ref<PlazaChannel>(readSyncPref(PLAZA_CHANNEL_KEY, PLAZA_CHANNEL_OPTIONS, 'blog'));
   const sort = ref<PlazaSort>(readSyncPref(PLAZA_SORT_KEY, PLAZA_SORT_OPTIONS, 'latest'));
   const searchQuery = ref('');
   const activeTopic = ref<string | null>(null);
@@ -369,6 +380,7 @@ export const usePlazaStore = defineStore('plaza', () => {
       featuredSectionId.value = null;
     }
     channel.value = next;
+    savePref(PLAZA_CHANNEL_KEY, next);
     activeTopic.value = null;
     closeColumnDetail();
     await loadFeed();

@@ -84,8 +84,8 @@ async function handleRenameCategory(catId: number): Promise<void> {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <!-- 顶部本地过滤与刷新 -->
-    <div class="flex items-center gap-[var(--space-1)] border-b border-line p-[var(--space-2)]">
+    <!-- 顶部本地过滤与刷新（统一 h-14 高度对齐全站各模块） -->
+    <div class="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
       <div class="relative flex-1">
         <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
         <input
@@ -98,11 +98,12 @@ async function handleRenameCategory(catId: number): Promise<void> {
       <AppButton
         variant="ghost"
         size="sm"
+        class="size-9 shrink-0 px-0"
         aria-label="刷新通讯录"
         :loading="store.loading"
         @click="store.loadContacts()"
       >
-        <RefreshCw class="size-4" />
+        <RefreshCw class="size-4" aria-hidden="true" />
       </AppButton>
     </div>
 
@@ -124,16 +125,17 @@ async function handleRenameCategory(catId: number): Promise<void> {
           v-for="sec in sections"
           :key="sec.key"
           type="button"
-          class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
+          :aria-current="store.activeSection === sec.key && !store.selectedProfile ? 'page' : undefined"
+          class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
           :class="
             store.activeSection === sec.key && !store.selectedProfile
-              ? 'bg-accent-soft text-accent'
+              ? 'bg-accent-soft text-accent font-semibold'
               : 'text-ink-1 hover:bg-subtle'
           "
           :data-testid="`contacts-nav-${sec.key}`"
           @click="selectSection(sec.key)"
         >
-          <span class="flex items-center gap-[var(--space-1)]">
+          <span class="flex items-center gap-2">
             <UserCheck v-if="sec.key === 'friends'" class="size-4 shrink-0" />
             <UserPlus v-else-if="sec.key === 'requests'" class="size-4 shrink-0" />
             <MessageSquareMore v-else-if="sec.key === 'groups'" class="size-4 shrink-0" />

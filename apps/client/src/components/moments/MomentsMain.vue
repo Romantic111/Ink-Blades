@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { Camera, Lock, RefreshCw } from 'lucide-vue-next';
+import { ArrowLeft, Camera, Lock, RefreshCw } from 'lucide-vue-next';
 import AppButton from '@/components/ui/AppButton.vue';
 import FeedSkeletonList from '@/components/ui/FeedSkeletonList.vue';
 import PullToRefreshContainer from '@/components/ui/PullToRefreshContainer.vue';
@@ -44,9 +44,20 @@ defineExpose({ openComposer });
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
     <!-- 桌面端顶部栏 -->
-    <div class="hidden md:flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
-      <div class="flex min-w-0 items-center gap-[var(--space-1)]">
-        <Lock class="size-4 shrink-0 text-accent" />
+    <div class="hidden md:flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-3)]">
+      <div class="flex min-w-0 items-center gap-1.5">
+        <AppButton
+          v-if="store.filterMode === 'friend'"
+          variant="ghost"
+          size="sm"
+          class="-ml-1 shrink-0 px-2"
+          aria-label="返回全部好友朋友圈"
+          @click="store.selectFilter('all')"
+        >
+          <ArrowLeft class="size-4" aria-hidden="true" />
+          <span>全部</span>
+        </AppButton>
+        <Lock class="size-4 shrink-0 text-accent" aria-hidden="true" />
         <h2 class="m-0 truncate text-[length:var(--text-md)] font-semibold text-ink-1">
           <template v-if="store.filterMode === 'mine'">我的朋友圈</template>
           <template v-else-if="store.filterMode === 'friend'">

@@ -6,12 +6,14 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import {
   BookOpen,
+  Camera,
   Command,
   Compass,
   Hash,
   MessageSquare,
   Moon,
   Palette,
+  PenTool,
   Search,
   Settings,
   Sparkles,
@@ -29,7 +31,7 @@ import AppButton from '@/components/ui/AppButton.vue';
 import SlidingSegmentedTabs, { type SegmentedTabItem } from '@/components/ui/SlidingSegmentedTabs.vue';
 import { useThemeStore } from '@/stores/theme';
 
-export type CommandNavTarget = 'messages' | 'contest' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
+export type CommandNavTarget = 'messages' | 'contest' | 'studio' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
 
 const props = defineProps<{
   open: boolean;
@@ -55,7 +57,7 @@ interface QuickCommand {
   group: '外观' | '前往';
   keywords: string;
   badge?: string;
-  icon: 'glass' | 'ink' | 'dark' | 'light' | 'messages' | 'contest' | 'plaza' | 'contacts' | 'me' | 'settings';
+  icon: 'glass' | 'ink' | 'dark' | 'light' | 'messages' | 'contest' | 'studio' | 'plaza' | 'moments' | 'contacts' | 'me' | 'settings';
   run: () => void;
 }
 
@@ -105,34 +107,56 @@ const allCommands = computed<QuickCommand[]>(() => [
     },
   },
   {
-    id: 'nav-plaza',
-    label: '前往设计广场',
+    id: 'nav-messages',
+    label: '前往消息聊天',
     group: '前往',
-    keywords: '广场 帖子 动态 专栏 设计库 plaza',
-    icon: 'plaza',
-    run: () => emit('navigate', 'plaza'),
+    keywords: '消息 聊天 群聊 私聊 messages chat',
+    badge: 'Alt+1',
+    icon: 'messages',
+    run: () => emit('navigate', 'messages'),
   },
   {
     id: 'nav-contest',
     label: '前往赛事中心与荣誉殿堂',
     group: '前往',
     keywords: '赛事 荣誉殿堂 排行榜 三角D 旌旗 contest',
+    badge: 'Alt+2',
     icon: 'contest',
     run: () => emit('navigate', 'contest'),
   },
   {
-    id: 'nav-messages',
-    label: '前往消息聊天',
+    id: 'nav-studio',
+    label: '前往设计工坊（制卡编辑器）',
     group: '前往',
-    keywords: '消息 聊天 群聊 私聊 messages chat',
-    icon: 'messages',
-    run: () => emit('navigate', 'messages'),
+    keywords: '设计工坊 制卡 卡牌 模板 编辑器 studio',
+    badge: 'Alt+3',
+    icon: 'studio',
+    run: () => emit('navigate', 'studio'),
+  },
+  {
+    id: 'nav-plaza',
+    label: '前往设计广场',
+    group: '前往',
+    keywords: '广场 帖子 动态 专栏 设计库 plaza',
+    badge: 'Alt+4',
+    icon: 'plaza',
+    run: () => emit('navigate', 'plaza'),
+  },
+  {
+    id: 'nav-moments',
+    label: '前往好友朋友圈',
+    group: '前往',
+    keywords: '朋友圈 动态 好友 moments',
+    badge: 'Alt+5',
+    icon: 'moments',
+    run: () => emit('navigate', 'moments'),
   },
   {
     id: 'nav-contacts',
     label: '前往通讯录与好友申请',
     group: '前往',
     keywords: '通讯录 好友 申请 群聊 contacts',
+    badge: 'Alt+6',
     icon: 'contacts',
     run: () => emit('navigate', 'contacts'),
   },
@@ -141,6 +165,7 @@ const allCommands = computed<QuickCommand[]>(() => [
     label: '前往我的主页与勋章墙',
     group: '前往',
     keywords: '我的 主页 勋章 作品集 资料 me profile',
+    badge: 'Alt+7',
     icon: 'me',
     run: () => emit('navigate', 'me'),
   },
@@ -148,7 +173,8 @@ const allCommands = computed<QuickCommand[]>(() => [
     id: 'nav-settings',
     label: '打开系统设置',
     group: '前往',
-    keywords: '设置 外观 字体 缓存 settings',
+    keywords: '设置 外观 字体 缓存 快捷键 settings',
+    badge: 'Alt+,',
     icon: 'settings',
     run: () => emit('navigate', 'settings'),
   },
@@ -393,7 +419,9 @@ watch(query, () => {
                 <Sun v-else-if="cmd.icon === 'light'" class="size-3.5 shrink-0 text-accent" />
                 <MessageSquare v-else-if="cmd.icon === 'messages'" class="size-3.5 shrink-0 text-ink-2" />
                 <Trophy v-else-if="cmd.icon === 'contest'" class="size-3.5 shrink-0 text-accent" />
+                <PenTool v-else-if="cmd.icon === 'studio'" class="size-3.5 shrink-0 text-accent" />
                 <Compass v-else-if="cmd.icon === 'plaza'" class="size-3.5 shrink-0 text-ink-2" />
+                <Camera v-else-if="cmd.icon === 'moments'" class="size-3.5 shrink-0 text-ink-2" />
                 <Users v-else-if="cmd.icon === 'contacts'" class="size-3.5 shrink-0 text-ink-2" />
                 <User v-else-if="cmd.icon === 'me'" class="size-3.5 shrink-0 text-ink-2" />
                 <Settings v-else class="size-3.5 shrink-0 text-ink-2" />

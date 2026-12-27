@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Search, User, Users } from 'lucide-vue-next';
+import { RefreshCw, Search, User, Users } from 'lucide-vue-next';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
 import AppBadge from '@/components/ui/AppBadge.vue';
+import AppButton from '@/components/ui/AppButton.vue';
 import { useMomentsStore } from '@/stores/moments';
 
 const store = useMomentsStore();
@@ -9,11 +10,15 @@ const store = useMomentsStore();
 function handleSearch(): void {
   void store.loadTimeline();
 }
+
+function handleRefresh(): void {
+  void Promise.all([store.loadSummary(), store.loadTimeline()]);
+}
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <div class="flex h-14 shrink-0 items-center border-b border-line px-[var(--space-2)]">
+    <div class="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
       <form class="relative flex-1" @submit.prevent="handleSearch">
         <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
         <input
@@ -24,6 +29,16 @@ function handleSearch(): void {
           @search="handleSearch"
         />
       </form>
+      <AppButton
+        variant="ghost"
+        size="sm"
+        class="size-9 shrink-0 px-0"
+        aria-label="刷新朋友圈"
+        :loading="store.loading"
+        @click="handleRefresh"
+      >
+        <RefreshCw class="size-4" aria-hidden="true" />
+      </AppButton>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto p-[var(--space-2)] space-y-[var(--space-2)]">
@@ -31,8 +46,9 @@ function handleSearch(): void {
       <section class="space-y-0.5">
         <button
           type="button"
-          class="flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
-          :class="store.filterMode === 'all' ? 'bg-accent-soft text-accent' : 'text-ink-1 hover:bg-subtle'"
+          :aria-current="store.filterMode === 'all' ? 'page' : undefined"
+          class="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
+          :class="store.filterMode === 'all' ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-1 hover:bg-subtle'"
           @click="store.selectFilter('all')"
         >
           <Users class="size-4 shrink-0" />
@@ -41,12 +57,13 @@ function handleSearch(): void {
 
         <button
           type="button"
-          class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
-          :class="store.filterMode === 'mine' ? 'bg-accent-soft text-accent' : 'text-ink-1 hover:bg-subtle'"
+          :aria-current="store.filterMode === 'mine' ? 'page' : undefined"
+          class="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
+          :class="store.filterMode === 'mine' ? 'bg-accent-soft text-accent font-semibold' : 'text-ink-1 hover:bg-subtle'"
           data-testid="moments-filter-mine"
           @click="store.selectFilter('mine')"
         >
-          <span class="flex items-center gap-[var(--space-1)]">
+          <span class="flex items-center gap-2">
             <User class="size-4 shrink-0" />
             <span>仅看我自己</span>
           </span>

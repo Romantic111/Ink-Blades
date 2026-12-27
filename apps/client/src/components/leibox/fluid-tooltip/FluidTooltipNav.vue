@@ -29,9 +29,12 @@ export type DesktopNavKey =
   | 'me'
   | 'settings';
 
+export type DesktopActiveNavKey = DesktopNavKey | 'admin' | null;
+
 export interface DesktopNavItem {
   key: DesktopNavKey;
   label: string;
+  shortcut?: string;
   count?: number;
   dot?: boolean;
   dotTestId?: string;
@@ -40,7 +43,7 @@ export interface DesktopNavItem {
 
 const props = defineProps<{
   items: DesktopNavItem[];
-  activeKey: DesktopNavKey;
+  activeKey: DesktopActiveNavKey;
   uiVersion: string;
 }>();
 
@@ -64,10 +67,11 @@ const activeIndex = computed(() =>
   props.items.findIndex((item) => item.key === props.activeKey),
 );
 
-// 根据中文字符数推算胶囊宽度，配合横竖平滑动效产生流体变宽效果
-function computeLabelWidth(label: string): number {
+// 根据中文字符数与快捷键提示推算胶囊宽度，配合横竖平滑动效产生流体变宽效果
+function computeLabelWidth(label: string, shortcut?: string): number {
   const charCount = [...label].length;
-  return Math.max(64, 28 + charCount * 14);
+  const shortcutWidth = shortcut ? Math.max(40, shortcut.length * 7 + 14) : 0;
+  return Math.max(68, 28 + charCount * 14 + shortcutWidth);
 }
 
 function syncActivePill(): void {
@@ -85,7 +89,7 @@ function showTooltipAt(index: number): void {
   if (!item || !btn) return;
   activeTooltipIndex.value = index;
   tooltipTop.value = btn.offsetTop + btn.offsetHeight / 2;
-  capsuleWidth.value = computeLabelWidth(item.label);
+  capsuleWidth.value = computeLabelWidth(item.label, item.shortcut);
 }
 
 function hideTooltip(): void {
@@ -246,11 +250,17 @@ onMounted(async () => {
             <div
               v-for="item in items"
               :key="item.key"
-              class="flex shrink-0 items-center justify-center whitespace-nowrap px-3 text-[length:var(--text-xs)] font-semibold tracking-wide"
+              class="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 text-[length:var(--text-xs)] font-semibold tracking-wide"
               :style="{ height: `${ITEM_HEIGHT}px`, lineHeight: `${ITEM_HEIGHT}px` }"
               :data-testid="`desktop-fluid-label-${item.key}`"
             >
-              {{ item.label }}
+              <span>{{ item.label }}</span>
+              <span
+                v-if="item.shortcut"
+                class="rounded-[var(--radius-sm)] bg-surface/15 px-1.5 py-0.5 text-[10px] leading-none font-medium opacity-80 font-[family-name:var(--font-mono)]"
+              >
+                {{ item.shortcut }}
+              </span>
             </div>
           </div>
         </div>

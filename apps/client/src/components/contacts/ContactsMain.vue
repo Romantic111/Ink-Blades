@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   Plus,
+  RefreshCw,
   Search,
   UserPlus,
   Users,
@@ -138,8 +139,8 @@ onMounted(() => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 顶部栏（移动端好友主页统一采用 h-13 与「< 联系人」返回范式） -->
-    <div :class="store.selectedProfile ? 'flex h-13 md:h-14' : 'hidden md:flex h-14'" class="shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+    <!-- 顶部栏（桌面与移动端统一返回范式；右侧保持主操作 + 刷新统一顺序） -->
+    <div :class="store.selectedProfile ? 'flex h-13 md:h-14' : 'hidden md:flex h-14'" class="shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)] md:px-[var(--space-3)]">
       <div class="flex items-center gap-1.5">
         <AppButton
           v-if="store.selectedProfile"
@@ -149,8 +150,9 @@ onMounted(() => {
           aria-label="返回联系人"
           @click="emit('back')"
         >
-          <ArrowLeft class="size-4" />
+          <ArrowLeft class="size-4" aria-hidden="true" />
           <span class="md:hidden">联系人</span>
+          <span class="hidden md:inline">返回</span>
         </AppButton>
         <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
           <template v-if="store.selectedProfile">TA 的主页</template>
@@ -167,8 +169,17 @@ onMounted(() => {
           size="sm"
           @click="emit('openCreateGroup')"
         >
-          <Plus class="size-4" />
+          <Plus class="size-4" aria-hidden="true" />
           <span>建群</span>
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="sm"
+          aria-label="刷新通讯录"
+          :loading="store.loading"
+          @click="store.loadContacts()"
+        >
+          <RefreshCw class="size-4" aria-hidden="true" />
         </AppButton>
       </div>
     </div>

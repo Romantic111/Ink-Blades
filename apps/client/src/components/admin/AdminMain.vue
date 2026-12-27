@@ -538,7 +538,7 @@ onMounted(() => {
     <!-- 顶部栏与状态总览（移动端隐藏重复大标题，仅保留权限徽章与快捷刷新） -->
     <div class="flex h-12 md:h-14 shrink-0 items-center justify-between border-b border-hairline md:border-line bg-surface px-3 md:px-[var(--space-3)]">
       <div class="flex items-center gap-2">
-        <h2 class="hidden md:block m-0 text-[length:var(--text-lg)] font-bold text-ink-1">
+        <h2 class="hidden md:block m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
           {{ sectionTitle }}
         </h2>
         <AppBadge :variant="isOwner ? 'accent' : 'neutral'" :label="isOwner ? '版主权限' : '管理员权限'" />

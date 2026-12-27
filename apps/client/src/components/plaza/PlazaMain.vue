@@ -2,7 +2,7 @@
 import CommunityHub from '@/components/CommunityHub.vue';
 import { computed, onMounted, ref } from 'vue';
 import { z } from 'zod';
-import { Bell, BookOpen, Flame, Hash, PenSquare, PenTool, RefreshCw, Search, Send, Sparkles, X } from 'lucide-vue-next';
+import { ArrowLeft, Bell, BookOpen, Flame, Hash, PenSquare, PenTool, RefreshCw, Search, Send, Sparkles, X } from 'lucide-vue-next';
 import { apiRequest } from '@/adapters/http';
 import { hydratePref, readSyncPref, savePref } from '@/utils/viewPrefs';
 import AppAvatar from '@/components/ui/AppAvatar.vue';
@@ -273,12 +273,44 @@ defineExpose({ openComposer });
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
-    <!-- 顶部栏（桌面完整标题+搜索+发帖；移动端紧凑为单行搜索+发帖，避免与外层返回栏叠层） -->
-    <div v-if="!isHubChannel" class="flex h-12 md:h-14 shrink-0 items-center justify-between gap-2 border-b border-hairline md:border-line bg-surface px-3 md:px-[var(--space-2)]">
-      <div :class="store.activeTopic ? 'flex' : 'hidden md:flex'" class="min-w-0 items-center gap-[var(--space-1)]">
+    <!-- 顶部栏（桌面全频道常驻 h-14 顶栏，含专栏/话题统一返回键与设计库快捷工坊；移动端在创作空间隐藏避免叠层） -->
+    <div
+      :class="isHubChannel ? 'hidden md:flex h-14' : 'flex h-12 md:h-14'"
+      class="shrink-0 items-center justify-between gap-2 border-b border-hairline md:border-line bg-surface px-3 md:px-[var(--space-3)]"
+    >
+      <div
+        :class="store.activeTopic || store.activeColumnDetail ? 'flex' : 'hidden md:flex'"
+        class="min-w-0 items-center gap-1.5"
+      >
+        <AppButton
+          v-if="store.channel === 'columns' && store.activeColumnDetail"
+          variant="ghost"
+          size="sm"
+          class="-ml-1 hidden md:inline-flex shrink-0 px-2"
+          aria-label="返回专栏列表"
+          @click="store.closeColumnDetail()"
+        >
+          <ArrowLeft class="size-4" aria-hidden="true" />
+          <span>专栏</span>
+        </AppButton>
+        <AppButton
+          v-else-if="store.activeTopic"
+          variant="ghost"
+          size="sm"
+          class="-ml-1 hidden md:inline-flex shrink-0 px-2"
+          aria-label="返回广场"
+          @click="store.selectTopic(null)"
+        >
+          <ArrowLeft class="size-4" aria-hidden="true" />
+          <span>广场</span>
+        </AppButton>
+
         <h2 class="m-0 truncate text-[length:var(--text-md)] font-semibold text-ink-1">
           <template v-if="store.activeTopic">
             #{{ store.activeTopic }}#
+          </template>
+          <template v-else-if="store.channel === 'columns' && store.activeColumnDetail">
+            {{ store.activeColumnDetail.title }}
           </template>
           <template v-else-if="store.channel === 'featured'">精华</template>
           <template v-else-if="store.channel === 'following'">关注动态</template>
@@ -293,7 +325,7 @@ defineExpose({ openComposer });
         <button
           v-if="store.activeTopic"
           type="button"
-          class="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-sm)] bg-accent-soft px-1.5 py-0.5 text-[length:var(--text-xs)] text-accent cursor-pointer"
+          class="inline-flex md:hidden shrink-0 items-center gap-0.5 rounded-[var(--radius-sm)] bg-accent-soft px-1.5 py-0.5 text-[length:var(--text-xs)] text-accent cursor-pointer"
           @click="store.selectTopic(null)"
         >
           <span>退出话题</span>
@@ -301,8 +333,13 @@ defineExpose({ openComposer });
         </button>
       </div>
 
-      <!-- 居中圆角搜索框（桌面端与平板显示） -->
-      <form :class="{ 'hidden md:block': store.activeTopic }" class="relative min-w-0 flex-1 max-w-md" @submit.prevent="handleSearch">
+      <!-- 居中圆角搜索框（信息流与专栏频道显示） -->
+      <form
+        v-if="!isHubChannel"
+        :class="{ 'hidden md:block': store.activeTopic }"
+        class="relative min-w-0 flex-1 max-w-md"
+        @submit.prevent="handleSearch"
+      >
         <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
         <input
           v-model="store.searchQuery"
@@ -315,20 +352,28 @@ defineExpose({ openComposer });
       </form>
 
       <div class="flex shrink-0 items-center gap-[var(--space-1)]">
-        <AppButton size="sm" data-testid="open-composer-btn" @click="openComposer">
-          <PenSquare class="size-4" />
-          <span>发帖</span>
-        </AppButton>
-        <AppButton
-          variant="ghost"
-          size="sm"
-          aria-label="刷新动态流"
-          :disabled="store.loadingFeed"
-          data-testid="plaza-refresh-btn"
-          @click="ptrRef?.triggerRefresh()"
-        >
-          <RefreshCw class="size-4" />
-        </AppButton>
+        <template v-if="isHubChannel">
+          <AppButton size="sm" @click="emit('openStudio')">
+            <PenTool class="size-4" aria-hidden="true" />
+            <span>打开设计工坊</span>
+          </AppButton>
+        </template>
+        <template v-else>
+          <AppButton size="sm" data-testid="open-composer-btn" @click="openComposer">
+            <PenSquare class="size-4" />
+            <span>发帖</span>
+          </AppButton>
+          <AppButton
+            variant="ghost"
+            size="sm"
+            aria-label="刷新动态流"
+            :disabled="store.loadingFeed"
+            data-testid="plaza-refresh-btn"
+            @click="ptrRef?.triggerRefresh()"
+          >
+            <RefreshCw class="size-4" />
+          </AppButton>
+        </template>
       </div>
     </div>
 

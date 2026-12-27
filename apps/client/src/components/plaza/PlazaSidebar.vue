@@ -39,7 +39,8 @@ onMounted(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <!-- 广场导航标题栏（搜索、发帖与刷新统一收归右侧主栏顶部） -->
-    <div class="flex h-14 shrink-0 items-center border-b border-line px-[var(--space-2)]">
+    <div class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
+      <Compass class="size-4 shrink-0 text-accent" aria-hidden="true" />
       <h1 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">广场频道</h1>
     </div>
 
@@ -54,7 +55,8 @@ onMounted(() => {
             v-for="ch in channels"
             :key="ch.key"
             type="button"
-            class="flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
+            :aria-current="store.channel === ch.key && !store.activeTopic ? 'page' : undefined"
+            class="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
             :class="
               store.channel === ch.key && !store.activeTopic
                 ? 'bg-accent-soft text-accent font-semibold'
@@ -81,7 +83,8 @@ onMounted(() => {
             v-for="ch in studioChannels"
             :key="ch.key"
             type="button"
-            class="flex w-full items-center gap-[var(--space-1)] rounded-[var(--radius-sm)] px-[var(--space-2)] py-[var(--space-1)] text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
+            :aria-current="store.channel === ch.key && !store.activeTopic ? 'page' : undefined"
+            class="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer"
             :class="
               store.channel === ch.key && !store.activeTopic
                 ? 'bg-accent-soft text-accent font-semibold'

@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.97",
+  "uiVersion": "1.0.98",
   "nativeVersion": "1.0.11",
-  "sourceHash": "8170ff9d9c899a3f",
+  "sourceHash": "234acd262b975402",
   "minNativeVersion": "1.0.0",
-  "hash": "2be57ef16f0e2fe7",
-  "notes": "天骄榜计分纳入威龙豪意值并展示基础分与豪意明细",
-  "publishedAt": 1798358286901
+  "hash": "15c284cdde59206f",
+  "notes": "统一电脑端全局导航、设计工坊内嵌、顶栏面包屑与快捷键操作逻辑",
+  "publishedAt": 1798359242004
 }

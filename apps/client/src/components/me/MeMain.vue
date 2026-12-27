@@ -183,7 +183,7 @@ onMounted(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-canvas">
     <!-- 顶部栏 -->
-    <div class="hidden md:flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-2)]">
+    <div class="hidden md:flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-[var(--space-3)]">
       <h2 class="m-0 text-[length:var(--text-md)] font-semibold text-ink-1">
         <template v-if="section === 'portfolio'">作品集与荣誉勋章</template>
         <template v-else-if="section === 'submissions'">我的投稿</template>

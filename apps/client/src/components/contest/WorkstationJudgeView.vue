@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth';
 import { clearWorkbenchDraft, loadWorkbenchDraft, saveWorkbenchDraft } from '@/utils/workbenchDrafts';
 
 type ReviewFilter = 'all' | 'pending' | 'done';
+type ReviewScopeFilter = 'all' | 'main' | 'open_design';
 type JudgeScoreDraft = { base: string; spirit: string; comment: string };
 
 const authStore = useAuthStore();
@@ -21,6 +22,7 @@ const loading = ref(false);
 const saving = ref(false);
 const entries = ref<JudgeEntry[]>([]);
 const statusFilter = ref<ReviewFilter>('all');
+const scopeFilter = ref<ReviewScopeFilter>('all');
 const activeCode = ref<string | null>(null);
 const statusMessage = ref('');
 const errorText = ref('');
@@ -37,18 +39,29 @@ const scoreForm = reactive<{
   comment: '',
 });
 
-const filteredEntries = computed(() => {
-  if (statusFilter.value === 'pending') return entries.value.filter((e) => !e.decision);
-  if (statusFilter.value === 'done') return entries.value.filter((e) => Boolean(e.decision));
+const hasOpenDesignEntries = computed(() =>
+  entries.value.some((e) => e.kind === 'open_design')
+);
+
+const scopedEntries = computed(() => {
+  if (scopeFilter.value === 'open_design') return entries.value.filter((e) => e.kind === 'open_design');
+  if (scopeFilter.value === 'main') return entries.value.filter((e) => e.kind !== 'open_design');
   return entries.value;
 });
 
+const filteredEntries = computed(() => {
+  const base = scopedEntries.value;
+  if (statusFilter.value === 'pending') return base.filter((e) => !e.decision);
+  if (statusFilter.value === 'done') return base.filter((e) => Boolean(e.decision));
+  return base;
+});
+
 const doneCount = computed(() =>
-  entries.value.filter((e) => Boolean(e.decision)).length
+  scopedEntries.value.filter((e) => Boolean(e.decision)).length
 );
 
 const progressPct = computed(() =>
-  entries.value.length ? Math.round((doneCount.value / entries.value.length) * 100) : 0
+  scopedEntries.value.length ? Math.round((doneCount.value / scopedEntries.value.length) * 100) : 0
 );
 
 const activeEntry = computed(() =>
@@ -156,15 +169,28 @@ function handleFilterChange(next: ReviewFilter): void {
   }
 }
 
+function handleScopeChange(next: ReviewScopeFilter): void {
+  scopeFilter.value = next;
+  if (filteredEntries.value.length && !filteredEntries.value.some((e) => e.code === activeCode.value)) {
+    activeCode.value = filteredEntries.value[0].code;
+  }
+}
+
 function isPending(entry: JudgeEntry): boolean {
   return !entry.decision && ['move', 'submission', 'review'].includes(entry.phase);
 }
 
 function pickNextUnscored(): boolean {
+  const pool = scopedEntries.value.length ? scopedEntries.value : entries.value;
   const next =
+    pool.find((e) => isPending(e) && e.code !== activeCode.value) ??
+    pool.find(isPending) ??
     entries.value.find((e) => isPending(e) && e.code !== activeCode.value) ??
     entries.value.find(isPending);
   if (!next) return false;
+  if (scopeFilter.value !== 'all' && !scopedEntries.value.some((e) => e.code === next.code)) {
+    scopeFilter.value = 'all';
+  }
   if (statusFilter.value === 'done') statusFilter.value = 'all';
   activeCode.value = next.code;
   return true;
@@ -172,18 +198,26 @@ function pickNextUnscored(): boolean {
 
 async function saveScore(advance: boolean): Promise<void> {
   if (saving.value || !activeEntry.value || !canGradeActive.value) return;
-  const code = activeEntry.value.code;
+  const current = activeEntry.value;
+  const code = current.code;
+  const isOpenDesign = current.kind === 'open_design';
   errorText.value = '';
   statusMessage.value = '';
 
-  const baseNum = Number(scoreForm.base);
-  const canScoreSpirit = activeEntry.value.canScoreSpirit;
-  const spiritNum = canScoreSpirit ? Number(scoreForm.spirit) : 0;
-  if (scoreForm.base === '' || !Number.isFinite(baseNum) || baseNum < 0 || baseNum > 10) {
+  const baseRaw = String(scoreForm.base ?? '').trim();
+  const baseNum = Number(baseRaw);
+  const canScoreSpirit = !isOpenDesign && current.canScoreSpirit;
+  const spiritRaw = String(scoreForm.spirit ?? '').trim();
+  const spiritNum = canScoreSpirit ? Number(spiritRaw) : 0;
+  if (!baseRaw || !Number.isFinite(baseNum) || baseNum < 0 || baseNum > 10) {
     errorText.value = '请填写 0–10 之间的基础分。';
     return;
   }
-  if (canScoreSpirit && (scoreForm.spirit === '' || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2)) {
+  if (isOpenDesign && Math.abs(baseNum * 100 - Math.round(baseNum * 100)) >= 1e-8) {
+    errorText.value = '跨局大比评分最多保留两位小数。';
+    return;
+  }
+  if (canScoreSpirit && (!spiritRaw || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2)) {
     errorText.value = '豪意值须在 -2 至 +2 之间。';
     return;
   }
@@ -201,7 +235,16 @@ async function saveScore(advance: boolean): Promise<void> {
     });
     clearWorkbenchDraft('judge', judgeDraftUid(), code);
     entries.value = entries.value.map((entry) => entry.code === code
-      ? { ...entry, decision: 'qualified', base: baseNum, spirit: spiritNum, comment }
+      ? {
+          ...entry,
+          decision: 'qualified',
+          base: baseNum,
+          spirit: spiritNum,
+          comment,
+          gradedCount: entry.kind === 'open_design' && !entry.decision && entry.gradedCount != null
+            ? entry.gradedCount + 1
+            : entry.gradedCount,
+        }
       : entry);
     if (activeCode.value !== code) {
       statusMessage.value = '评分已保存。';
@@ -244,8 +287,8 @@ onUnmounted(() => {
       <div class="flex-1 min-w-48">
         <InkGlassProgress
           :value="doneCount"
-          :max="Math.max(1, entries.length)"
-          :label="`盲审进度 · ${doneCount} / ${entries.length} 已评`"
+          :max="Math.max(1, scopedEntries.length)"
+          :label="`盲审进度 · ${doneCount} / ${scopedEntries.length} 已评`"
           :hint="`${progressPct}%`"
           size="sm"
           aria-label="盲审评阅完成进度"
@@ -253,6 +296,27 @@ onUnmounted(() => {
       </div>
 
       <div class="flex flex-wrap items-center justify-between sm:justify-end gap-[var(--space-1)]">
+        <div
+          v-if="hasOpenDesignEntries"
+          class="flex items-center gap-0.5 rounded-[var(--radius-sm)] border border-hairline bg-well p-0.5"
+          role="group"
+          aria-label="稿件来源筛选"
+        >
+          <button
+            v-for="[key, label] in [
+              ['all', '全部稿件'],
+              ['main', '正赛'],
+              ['open_design', '跨局大比'],
+            ] as const"
+            :key="key"
+            type="button"
+            class="rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] font-medium cursor-pointer transition-colors"
+            :class="scopeFilter === key ? 'bg-surface text-accent font-semibold shadow-sm' : 'text-ink-2 hover:text-ink-1'"
+            @click="handleScopeChange(key)"
+          >
+            {{ label }}
+          </button>
+        </div>
         <AppButton
           variant="secondary"
           size="sm"
@@ -275,12 +339,14 @@ onUnmounted(() => {
 
     <div
       v-if="errorText"
+      role="alert"
       class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-accent"
     >
       {{ errorText }}
     </div>
     <div
       v-if="statusMessage"
+      role="status"
       class="rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)] text-[length:var(--text-sm)] text-ink-1"
     >
       {{ statusMessage }}
@@ -331,8 +397,13 @@ onUnmounted(() => {
             #{{ idx + 1 }}
           </span>
           <span class="max-w-28 truncate text-[length:var(--text-xs)] font-semibold text-ink-1">
-            {{ item.generalName || '未命名武将' }}
+            {{ item.generalName || (item.kind === 'open_design' ? '跨局大比作品' : '未命名武将') }}
           </span>
+          <AppBadge
+            v-if="item.kind === 'open_design'"
+            variant="accent"
+            :label="`大比R${item.round}`"
+          />
           <CheckCircle2 v-if="item.decision" class="size-3.5 shrink-0 text-accent" aria-hidden="true" />
           <span v-else class="size-1.5 shrink-0 rounded-[var(--radius-full)] bg-ink-3" aria-hidden="true" />
         </button>
@@ -387,11 +458,14 @@ onUnmounted(() => {
                   #{{ idx + 1 }}
                 </span>
                 <span class="truncate text-[length:var(--text-sm)] font-semibold text-ink-1">
-                  {{ item.generalName || '未命名武将' }}
+                  {{ item.generalName || (item.kind === 'open_design' ? '跨局大比作品' : '未命名武将') }}
                 </span>
               </div>
-              <div class="truncate text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
-                {{ item.code }}
+              <div class="flex items-center gap-1.5 truncate text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]">
+                <span class="truncate">{{ item.code }}</span>
+                <span v-if="item.kind === 'open_design'" class="shrink-0 text-accent">
+                  跨局大比·第{{ item.round }}轮<template v-if="item.gradedCount !== undefined"> ({{ item.gradedCount }}/3)</template>
+                </span>
               </div>
             </div>
             <div class="flex shrink-0 items-center gap-1">
@@ -412,15 +486,30 @@ onUnmounted(() => {
       <!-- 右侧投稿详情与评分表（Porcelain Deck + Cinnabar Reel 阅卷卡片） -->
       <section class="rounded-[var(--radius-md)] border border-hairline bg-surface p-[var(--space-2)] sm:p-[var(--space-3)] space-y-[var(--space-2)]">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
-          <div class="min-w-0">
-            <h3 class="m-0 truncate text-[length:var(--text-md)] sm:text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-serif)]">
-              {{ activeEntry ? (activeEntry.generalName || '未命名武将') : '暂无待阅稿件' }}
-            </h3>
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <h3 class="m-0 truncate text-[length:var(--text-md)] sm:text-[length:var(--text-lg)] font-bold text-ink-1 font-[family-name:var(--font-serif)]">
+                {{ activeEntry ? (activeEntry.generalName || (activeEntry.kind === 'open_design' ? '跨局大比作品' : '未命名武将')) : '暂无待阅稿件' }}
+              </h3>
+              <AppBadge
+                v-if="activeEntry?.kind === 'open_design'"
+                variant="accent"
+                :label="`跨局大比 · 第 ${activeEntry.round} 轮`"
+              />
+              <AppBadge
+                v-if="activeEntry?.kind === 'open_design' && activeEntry.rarity"
+                variant="neutral"
+                :label="`${activeEntry.rarity}题`"
+              />
+            </div>
             <div
               v-if="activeEntry"
               class="text-[length:var(--text-xs)] text-ink-3 font-[family-name:var(--font-mono)]"
             >
               卷号 {{ activeEntry.code }}
+              <template v-if="activeEntry.kind === 'open_design' && activeEntry.gradedCount !== undefined">
+                · 已评 {{ activeEntry.gradedCount }}/3
+              </template>
             </div>
           </div>
           <AppBadge
@@ -439,7 +528,7 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
+          <div v-if="activeEntry.kind !== 'open_design'" class="grid grid-cols-3 gap-1.5 sm:gap-2">
             <div class="rounded-[var(--radius-sm)] border border-hairline bg-well p-2 sm:p-[var(--space-2)]">
               <div class="mb-0.5 text-[11px] sm:text-[length:var(--text-xs)] font-semibold text-accent">武将名</div>
               <div class="break-words text-[length:var(--text-sm)] font-semibold text-ink-1 font-[family-name:var(--font-serif)]">
@@ -461,7 +550,9 @@ onUnmounted(() => {
           </div>
 
           <div class="rounded-[var(--radius-sm)] border border-hairline border-l-2 border-l-accent bg-well p-[var(--space-2)]">
-            <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-accent">技能描述</div>
+            <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-accent">
+              {{ activeEntry.kind === 'open_design' ? '作品内容' : '技能描述' }}
+            </div>
             <p class="m-0 whitespace-pre-wrap break-words text-[length:var(--text-sm)] leading-relaxed text-ink-1">
               {{ activeEntry.skill || '—' }}
             </p>
@@ -519,22 +610,26 @@ onUnmounted(() => {
             <fieldset :disabled="!canGradeActive || saving" class="space-y-[var(--space-2)] border-0 p-0 m-0">
               <div class="grid gap-[var(--space-1)] sm:grid-cols-2">
                 <label class="space-y-1">
-                  <span class="block text-[length:var(--text-xs)] font-medium text-ink-2">基础分（0–10）</span>
+                  <span class="block text-[length:var(--text-xs)] font-medium text-ink-2">
+                    {{ activeEntry.kind === 'open_design' ? '评分（0–10，最多两位小数）' : '基础分（0–10）' }}
+                  </span>
                   <input
                     v-model="scoreForm.base"
                     type="number"
+                    inputmode="decimal"
                     min="0"
                     max="10"
-                    step="any"
+                    :step="activeEntry.kind === 'open_design' ? '0.01' : 'any'"
                     placeholder="例如 7.5"
                     class="h-11 sm:h-9 w-full rounded-[var(--radius-sm)] border border-hairline bg-well px-2.5 text-[length:var(--text-sm)] text-ink-1 font-[family-name:var(--font-mono)]"
                   />
                 </label>
-                <label v-if="activeEntry.canScoreSpirit" class="space-y-1">
+                <label v-if="activeEntry.canScoreSpirit && activeEntry.kind !== 'open_design'" class="space-y-1">
                   <span class="block text-[length:var(--text-xs)] font-medium text-ink-2">豪意值（−2 至 +2）</span>
                   <input
                     v-model="scoreForm.spirit"
                     type="number"
+                    inputmode="decimal"
                     min="-2"
                     max="2"
                     step="any"

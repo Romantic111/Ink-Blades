@@ -1105,13 +1105,15 @@ onUnmounted(() => {
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <strong class="text-[length:var(--text-sm)] text-ink-1">
-              {{ matchLabel(r.round) }} · {{ r.cell }} · {{ r.kind === 'switch' ? '拉闸题' : '格位题' }}
+              {{ r.kind === 'open_design' ? `跨局大比 · 第 ${r.round} 轮` : `${matchLabel(r.round)} · ${r.cell} · ${r.kind === 'switch' ? '拉闸题' : '格位题'}` }}
             </strong>
             <AppBadge
               :variant="r.decision === 'qualified' ? 'accent' : 'neutral'"
               :label="
                 r.decision === 'qualified'
-                  ? `基础分 ${r.base} / 豪意 ${(r.spirit ?? 0) > 0 ? '+' : ''}${r.spirit ?? 0}`
+                  ? r.kind === 'open_design'
+                    ? `评分 ${r.base}`
+                    : `基础分 ${r.base} / 豪意 ${(r.spirit ?? 0) > 0 ? '+' : ''}${r.spirit ?? 0}`
                   : '不合格'
               "
             />

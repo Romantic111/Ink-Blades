@@ -1,5 +1,6 @@
 import {mergeInfo,mergeState,changeMerge} from './match-merge.mjs';
 import {hub} from './hub.mjs';
+import {parseOpenDesignHeading} from './open-design.mjs';
 
 const query=(db,q,...args)=>db.prepare(q).bind(...args);
 const all=(...args)=>query(...args).all().results;
@@ -363,10 +364,19 @@ function archiveDesigns(db,user,b){
   let added=0;
   const rows=[];
   for(const key of new Set(b.keys)){
-    const item=key.startsWith('custom:')?one(db,`SELECT e.title label,u.nickname author,u.uid,c.body skill,
+    const isCustom=key.startsWith('custom:');
+    const isOpen=key.startsWith('OD-');
+    const item=isCustom?one(db,`SELECT e.title label,u.nickname author,u.uid,c.body skill,
       ROUND(AVG(g.points),2) score FROM custom_entry c JOIN custom_event e ON e.id=c.event
       JOIN platform_user u ON u.id=c.author JOIN custom_grade g ON g.entry=c.id
       WHERE e.published=1 AND c.id=? GROUP BY c.id`,Number(key.slice(7)))
+      :isOpen?one(db,`SELECT e.round roundNo,
+      COALESCE((SELECT r.nickname FROM registration r WHERE r.token=COALESCE(u.legacy_token,u.id) ORDER BY r.id DESC LIMIT 1),u.nickname) author,
+      u.uid,'' name,'' title,'' hp,e.body skill,ROUND(SUM(s.points)/100.0,2) score
+      FROM open_design_paper p JOIN open_design_entry e ON e.round=p.round AND e.author=p.author
+      JOIN open_design_result res ON res.round=p.round JOIN platform_user u ON u.id=p.author
+      JOIN open_design_score s ON s.code=p.code
+      WHERE p.code=? AND TRIM(e.body)<>'' GROUP BY p.code`,key.slice(3))
       :one(db,`SELECT ((a.round-1)%30+1) roundNo,
       COALESCE(r.nickname,u.nickname,p.name) author,u.uid,a.general_name name,a.title,a.hp,a.skill,
       ROUND(SUM(s.base),2) score FROM assignment a JOIN game_round g ON g.id=a.round
@@ -374,14 +384,15 @@ function archiveDesigns(db,user,b){
       LEFT JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=a.player JOIN score s ON s.code=a.code
       WHERE a.code=? AND a.confirmed=1 AND g.phase IN ('settled','finished') AND TRIM(a.skill)<>'' GROUP BY a.code`,key);
     if(!item)continue;
-    if(!key.startsWith('custom:'))item.label=formatChineseRoundLabel(item.roundNo);
-    const design=key.startsWith('custom:')?JSON.parse(one(db,'SELECT design FROM entry_design WHERE entry=?',Number(key.slice(7)))?.design||'null'):null;
+    if(isOpen)item.label='跨局大比 · '+formatChineseRoundLabel(item.roundNo);
+    else if(!isCustom)item.label=formatChineseRoundLabel(item.roundNo);
+    const design=isCustom?JSON.parse(one(db,'SELECT design FROM entry_design WHERE entry=?',Number(key.slice(7)))?.design||'null'):null;
     if(design){
       item.name=design.name||design.skills[0].split(/[：:\n]/)[0].slice(0,60);
       item.hp=design.hp;item.title=design.title;
       item.skillsJson=JSON.stringify(design.skills.map(desc=>({name:'',desc})));
     }
-    const name=item.name||item.skill.trim().split(/\r?\n/)[0].replace(/^武将名[：:]\s*/,'').slice(0,60)||'未命名作品';
+    const name=item.name||(isOpen?parseOpenDesignHeading(item.skill):item.skill.trim().split(/\r?\n/)[0].replace(/^武将名[：:]\s*/,'').slice(0,60))||'未命名作品';
     const exists=one(db,'SELECT id FROM contest_archive_entry WHERE source_key=?',key);
     if(b.save&&!exists){
       run(db,`INSERT INTO contest_archive_entry(season_id,rank_label,award_title,author_name,author_uid,work_title,title,hp,faction,summary,skills_json,score,created_at,source_key)
@@ -414,6 +425,17 @@ function mySubmissions(db,user){
       event:'第'+Math.ceil(a.round/30)+'局 · 第'+((a.round-1)%30+1)+'轮 · '+(a.kind==='switch'?'拉闸题':'格位题'),
       status,time:a.submitted_at,prompt:a.prompt,
       body:[a.skill,a.design_idea&&'设计思路\n'+a.design_idea,a.faq&&'FAQ\n'+a.faq,a.explanation,a.example].filter(Boolean).join('\n\n')});
+  }
+  for(const o of all(db,`SELECT e.round,e.prompt,e.body,e.updated,p.code,res.round IS NOT NULL AS settled
+    FROM open_design_entry e
+    LEFT JOIN open_design_paper p ON p.round=e.round AND p.author=e.author
+    LEFT JOIN open_design_result res ON res.round=e.round
+    WHERE e.author=? ORDER BY e.round DESC`,user.id)){
+    if(!String(o.body||'').trim())continue;
+    if(o.code)sources.add('OD-'+o.code);
+    items.push({category:'三角D',title:parseOpenDesignHeading(o.body),
+      event:'跨局大比 · 第'+o.round+'轮',
+      status:o.settled?'已结算':'已投稿',time:o.updated,prompt:o.prompt,body:o.body});
   }
   for(const e of all(db,`SELECT c.id,c.body,e.title,e.deadline,e.published FROM custom_entry c
     JOIN custom_event e ON e.id=c.event WHERE c.author=? ORDER BY c.id DESC`,user.id)){

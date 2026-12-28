@@ -75,7 +75,7 @@ const liveTabs = computed(() => [
   {
     key: 'prodigy' as const,
     label: '天骄榜',
-    desc: '全部已结算轮次中单个合格设计的综合总分最高前 20 名（含威龙豪意值）',
+    desc: '全部已结算轮次中单个合格设计的综合总分最高前 20 名（含威龙豪意值及已结算跨局大比作品）',
     count: liveData.value.prodigy.length,
   },
   {
@@ -99,7 +99,7 @@ const filteredProdigy = computed(() => {
   const q = liveSearchQuery.value.trim().toLowerCase();
   if (!q) return list;
   return list.filter((item) =>
-    `${item.generalName} ${item.title} ${item.prompt} ${item.nickname} ${item.team} ${item.code}`
+    `${item.generalName} ${item.title} ${item.topicType} ${item.prompt} ${item.nickname} ${item.team} ${item.code}`
       .toLowerCase()
       .includes(q)
   );
@@ -188,7 +188,9 @@ onUnmounted(() => {
       <header class="sticky top-0 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-4">
         <div class="min-w-0 break-words">
           <strong class="text-lg">{{ selected.generalName || selected.prompt }}</strong>
-          <div class="text-sm text-ink-2"><template v-if="selected.title">{{ selected.title }} ·</template> {{ selected.nickname }} · 第 {{ selected.round }} 轮</div>
+          <div class="text-sm text-ink-2">
+            <template v-if="selected.title">{{ selected.title }} · </template>{{ selected.nickname }} · {{ selected.topicType === '跨局大比' ? `跨局大比 · 第 ${selected.round} 轮` : `第 ${selected.round} 轮` }}
+          </div>
         </div>
         <button type="button" autofocus class="shrink-0 p-2 text-accent" @click="detailDialog?.close()">关闭</button>
       </header>
@@ -328,8 +330,10 @@ onUnmounted(() => {
             <div class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                 <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
-                <span class="text-[length:var(--text-xs)] text-ink-2 whitespace-nowrap">第 {{ item.round }} 轮</span>
-                <AppBadge variant="neutral" :label="item.topicType" />
+                <span class="text-[length:var(--text-xs)] text-ink-2 whitespace-nowrap">
+                  {{ item.topicType === '跨局大比' ? `跨局大比 · 第 ${item.round} 轮` : `第 ${item.round} 轮` }}
+                </span>
+                <AppBadge :variant="item.topicType === '跨局大比' ? 'accent' : 'neutral'" :label="item.topicType" />
               </div>
               <div class="shrink-0 text-right">
                 <span class="font-bold font-[family-name:var(--font-mono)] text-[length:var(--text-sm)] text-accent">
@@ -406,14 +410,14 @@ onUnmounted(() => {
                   <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="`#${item.rank}`" />
                 </td>
                 <td class="py-2 pr-3 whitespace-nowrap text-[length:var(--text-xs)] text-ink-2">
-                  第 {{ item.round }} 轮
+                  {{ item.topicType === '跨局大比' ? `跨局大比 · 第 ${item.round} 轮` : `第 ${item.round} 轮` }}
                 </td>
                 <td class="py-2 pr-3 min-w-[200px]">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="font-semibold text-ink-1">
                       {{ item.generalName || item.prompt }}
                     </span>
-                    <AppBadge variant="neutral" :label="item.topicType" />
+                    <AppBadge :variant="item.topicType === '跨局大比' ? 'accent' : 'neutral'" :label="item.topicType" />
                   </div>
                   <div v-if="item.title || (item.generalName && item.prompt)" class="mt-0.5 truncate max-w-xs text-[length:var(--text-xs)] text-ink-3">
                     {{ [item.title, item.generalName ? item.prompt : ''].filter(Boolean).join(' · ') }}

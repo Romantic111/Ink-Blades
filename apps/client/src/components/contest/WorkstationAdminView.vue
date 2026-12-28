@@ -217,16 +217,18 @@ const groupedRegistrations = computed(() => {
     .filter((sec) => sec.groups.length > 0);
 });
 
-const initialFilters = () => ({order:'latest',from:'',until:'',min:'',max:'',state:''});
+const initialFilters = () => ({order:'latest',from:'',until:'',min:'',max:'',state:'',kind:''});
 const filters = reactive(initialFilters());
 const beijingTime = (time:number) => new Date(time+8*3600000).toISOString().slice(0,19).replace('T',' ');
 const invalidRange = computed(() => (filters.from && filters.until && filters.from>filters.until) ||
   (filters.min!=='' && filters.max!=='' && Number(filters.min)>Number(filters.max)));
 const filteredAssignments = computed(() => {
   const q = assignmentSearch.value.trim().toLowerCase();
-  const {order,from,until,min,max,state}=filters;
+  const {order,from,until,min,max,state,kind}=filters;
   const rows=assignments.value.filter(r=>{
     if (invalidRange.value) return false;
+    if (kind==='open_design' && r.kind!=='open_design') return false;
+    if (kind==='main' && r.kind==='open_design') return false;
     const day=r.submittedAt ? beijingTime(r.submittedAt).slice(0,10) : '';
     if ((from && day<from) || (until && (!day || day>until))) return false;
     if ((min!=='' && (r.scoreTotal==null || r.scoreTotal<Number(min))) ||
@@ -234,7 +236,8 @@ const filteredAssignments = computed(() => {
     if (state==='missing' && r.confirmed) return false;
     if (state==='pending' && (!r.confirmed || r.scoreTotal!=null)) return false;
     if (state==='scored' && r.scoreTotal==null) return false;
-    return `${r.name} ${r.proxyName??''} ${r.proxyUid??''} ${r.prompt} ${r.generalName} ${r.skill}`.toLowerCase().includes(q);
+    const kindLabel = r.kind === 'open_design' ? '跨局大比' : r.kind === 'switch' ? '拉闸题' : '格位题';
+    return `${r.name} ${r.proxyName??''} ${r.proxyUid??''} ${kindLabel} ${r.prompt} ${r.generalName} ${r.skill}`.toLowerCase().includes(q);
   });
   if(order==='original')return rows;
   const key=order==='high'||order==='low'?'scoreTotal':'submittedAt';
@@ -467,7 +470,9 @@ async function openScoreEditor(code: string): Promise<void> {
         ? '该稿件为旧版未确认投稿，等待选手确认后才可录入评分。'
         : !canGradeSubmission
           ? '本轮已结算，当前评分仅供查看。'
-          : '确认提交后即可录入评分，每位评委对应一条评分，保存时仅提交有改动的评委。';
+          : detail.submission.kind === 'open_design'
+            ? '跨局大比每位评委打 0–10 分（最多两位小数），每轮最多由 3 位评委评分；保存时仅提交有改动的评委。'
+            : '确认提交后即可录入评分，每位评委对应一条评分，保存时仅提交有改动的评委。';
     editorOpen.value = true;
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '读取作品详情失败。';
@@ -498,22 +503,30 @@ async function handleToggleHeart(): Promise<void> {
 
 async function handleSaveManualScores(): Promise<void> {
   if (!editorDetail.value || editorSaving.value) return;
+  const isOpenDesign = editorDetail.value.submission.kind === 'open_design';
   const scores: Array<{ judge: string; decision: string; base: number; spirit: number; comment: string }> = [];
   for (const j of editorDetail.value.judges) {
     const row = judgeEdits[j.name];
     if (!row) continue;
+    const baseStr = String(row.base ?? '').trim();
+    const spiritStr = String(row.spirit ?? '').trim();
+    const commentStr = String(row.comment ?? '');
     const changed =
-      row.base !== row.origBase ||
-      row.spirit !== row.origSpirit ||
-      row.comment !== row.origComment;
+      baseStr !== row.origBase ||
+      (!isOpenDesign && spiritStr !== row.origSpirit) ||
+      commentStr !== row.origComment;
     if (!changed) continue;
-    const baseNum = Number(row.base);
-    const spiritNum = Number(row.spirit);
-    if (!row.base.trim() || Number.isNaN(baseNum) || baseNum < 0 || baseNum > 10) {
+    const baseNum = Number(baseStr);
+    const spiritNum = isOpenDesign ? 0 : Number(spiritStr);
+    if (!baseStr || Number.isNaN(baseNum) || baseNum < 0 || baseNum > 10) {
       editorMessage.value = `请填写 ${j.name} 0–10 之间的基础分。`;
       return;
     }
-    if (!row.spirit.trim() || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2) {
+    if (isOpenDesign && Math.abs(baseNum * 100 - Math.round(baseNum * 100)) >= 1e-8) {
+      editorMessage.value = `${j.name} 的跨局大比分数最多保留两位小数。`;
+      return;
+    }
+    if (!isOpenDesign && (!spiritStr || !Number.isFinite(spiritNum) || spiritNum < -2 || spiritNum > 2)) {
       editorMessage.value = `${j.name} 的豪意值须在 -2 至 +2 之间。`;
       return;
     }
@@ -522,7 +535,7 @@ async function handleSaveManualScores(): Promise<void> {
       decision: 'qualified',
       base: baseNum,
       spirit: spiritNum,
-      comment: row.comment,
+      comment: commentStr,
     });
   }
   if (!scores.length) {
@@ -532,7 +545,7 @@ async function handleSaveManualScores(): Promise<void> {
   editorSaving.value = true;
   try {
     await platformApi.reviewPost('manualScores', { code: editorCode.value, scores });
-    await openScoreEditor(editorCode.value);
+    await Promise.all([openScoreEditor(editorCode.value), loadAdmin()]);
     editorMessage.value = `已保存 ${scores.length} 位评委的评分。`;
   } catch (err) {
     editorMessage.value = err instanceof Error ? err.message : '保存评分失败。';
@@ -951,6 +964,11 @@ onUnmounted(() => {
           <option value="">全部状态</option><option value="missing">未交或待确认</option>
           <option value="pending">已交未评分</option><option value="scored">已有评分</option>
         </select>
+        <select v-model="filters.kind" aria-label="稿件来源">
+          <option value="">全部类型</option>
+          <option value="main">正赛格位 / 拉闸题</option>
+          <option value="open_design">跨局大比</option>
+        </select>
         <span>共 {{filteredAssignments.length}} 条</span>
         <button class="text-accent" @click="Object.assign(filters,initialFilters()); assignmentSearch=''">重置筛选</button>
         <div class="flex w-full flex-wrap items-center gap-2">
@@ -981,21 +999,23 @@ onUnmounted(() => {
             </tr>
             <tr v-for="row in filteredAssignments" :key="row.code" class="border-b border-line/60 align-top last:border-b-0">
               <td class="whitespace-nowrap py-2.5 pr-3 text-ink-1">{{ row.name }}
-                <div class="text-xs text-ink-3">第 {{Math.ceil(row.round/30)}} 局 · 第 {{(row.round-1)%30+1}} 轮</div>
+                <div class="text-xs text-ink-3">
+                  {{ row.kind === 'open_design' ? `跨局大比 · 第 ${row.round} 轮` : `第 ${Math.ceil(row.round/30)} 局 · 第 ${(row.round-1)%30+1} 轮` }}
+                </div>
                 <div v-if="row.confirmed" class="text-xs text-ink-3">{{row.submittedAt ? beijingTime(row.submittedAt) : '时间未记录'}}</div>
               </td>
               <td class="whitespace-nowrap py-2.5 pr-3">
                 <AppBadge
                   :variant="row.submitted ? 'accent' : 'neutral'"
-                  :label="row.submitted ? (row.confirmed === false ? '旧稿待确认' : '已投稿') : '未投稿'"
+                  :label="row.submitted ? (row.confirmed === false ? '旧稿待确认' : row.kind === 'open_design' && row.settled ? '已结算' : '已投稿') : '未投稿'"
                 />
                 <div v-if="row.confirmed" class="mt-1 text-sm">{{row.scoreTotal==null ? '未评分' : row.scoreTotal+' 分 · '+row.scoreCount+' 人已评'}}</div>
               </td>
               <td class="min-w-72 py-2.5 pr-3 space-y-1.5">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <AppBadge
-                    variant="neutral"
-                    :label="row.kind === 'switch' ? '拉闸题' : row.reward != null ? '首步题' : '格位题'"
+                    :variant="row.kind === 'open_design' ? 'accent' : 'neutral'"
+                    :label="row.kind === 'open_design' ? '跨局大比' : row.kind === 'switch' ? '拉闸题' : row.reward != null ? '首步题' : '格位题'"
                   />
                   <AppBadge v-if="row.rarity" variant="accent" :label="`${row.rarity}题`" />
                 </div>
@@ -1007,14 +1027,14 @@ onUnmounted(() => {
                   class="rounded-[var(--radius-sm)] border border-line bg-canvas px-2.5 py-1.5 text-[length:var(--text-xs)]"
                 >
                   <summary class="cursor-pointer font-medium text-accent">
-                    查看投稿设计 · {{ row.generalName || '旧版投稿' }}
+                    查看投稿设计 · {{ row.generalName || (row.kind === 'open_design' ? '跨局大比作品' : '旧版投稿') }}
                   </summary>
                   <div class="mt-1.5 space-y-1 text-ink-1">
-                    <div v-if="row.generalName"><strong class="text-accent">武将名：</strong>{{ row.generalName }}</div>
+                    <div v-if="row.generalName && row.kind !== 'open_design'"><strong class="text-accent">武将名：</strong>{{ row.generalName }}</div>
                     <div v-if="row.hp"><strong class="text-accent">血量：</strong>{{ row.hp }}</div>
                     <div v-if="row.title"><strong class="text-accent">称号：</strong>{{ row.title }}</div>
                     <div>
-                      <strong class="text-accent">技能描述：</strong>
+                      <strong class="text-accent">{{ row.kind === 'open_design' ? '作品内容：' : '技能描述：' }}</strong>
                       <span class="whitespace-pre-wrap break-words">{{ row.skill }}</span>
                     </div>
                     <div v-if="row.faq">
@@ -1170,7 +1190,7 @@ onUnmounted(() => {
       <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)] shadow-lg">
         <div class="flex items-center justify-between gap-2">
           <h3 class="m-0 text-[length:var(--text-md)] font-bold text-ink-1">
-            {{ editorDetail.submission.name }} · {{ matchLabel(editorDetail.submission.round) }} · {{ editorDetail.submission.cell }}
+            {{ editorDetail.submission.name }} · {{ editorDetail.submission.kind === 'open_design' ? `跨局大比 · 第 ${editorDetail.submission.round} 轮` : `${matchLabel(editorDetail.submission.round)} · ${editorDetail.submission.cell}` }}
           </h3>
           <AppButton variant="ghost" size="sm" @click="editorOpen = false">
             <X class="size-4" />
@@ -1181,10 +1201,10 @@ onUnmounted(() => {
           <summary class="cursor-pointer text-[length:var(--text-sm)] font-medium text-ink-1">展开查看投稿原文</summary>
           <div class="mt-2 space-y-2 text-[length:var(--text-xs)]">
             <div><strong class="text-accent">题目：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.prompt }}</span></div>
-            <div v-if="editorDetail.submission.generalName"><strong class="text-accent">武将名：</strong><span class="text-ink-1">{{ editorDetail.submission.generalName }}</span></div>
+            <div v-if="editorDetail.submission.generalName && editorDetail.submission.kind !== 'open_design'"><strong class="text-accent">武将名：</strong><span class="text-ink-1">{{ editorDetail.submission.generalName }}</span></div>
             <div v-if="editorDetail.submission.hp"><strong class="text-accent">血量：</strong><span class="text-ink-1">{{ editorDetail.submission.hp }}</span></div>
             <div v-if="editorDetail.submission.title"><strong class="text-accent">称号：</strong><span class="text-ink-1">{{ editorDetail.submission.title }}</span></div>
-            <div><strong class="text-accent">技能描述：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.skill }}</span></div>
+            <div><strong class="text-accent">{{ editorDetail.submission.kind === 'open_design' ? '作品内容：' : '技能描述：' }}</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.skill }}</span></div>
             <div v-if="editorDetail.submission.faq"><strong class="text-accent">FAQ：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.faq }}</span></div>
             <div v-if="editorDetail.submission.designIdea"><strong class="text-accent">设计思路：</strong><span class="whitespace-pre-wrap text-ink-1">{{ editorDetail.submission.designIdea }}</span></div>
             <div v-if="editorDetail.submission.explanation"><strong class="text-ink-2">设计说明（旧版）：</strong><span class="whitespace-pre-wrap text-ink-2">{{ editorDetail.submission.explanation }}</span></div>
@@ -1228,21 +1248,25 @@ onUnmounted(() => {
             <legend class="px-1 text-[length:var(--text-xs)] font-bold text-ink-1">{{ judge.name }}</legend>
             <div v-if="judgeEdits[judge.name]" class="grid gap-2 sm:grid-cols-2">
               <label class="space-y-1">
-                <span class="block text-[length:var(--text-xs)] text-ink-2">基础分（0–10）</span>
+                <span class="block text-[length:var(--text-xs)] text-ink-2">
+                  {{ editorDetail.submission.kind === 'open_design' ? '评分（0–10，最多两位小数）' : '基础分（0–10）' }}
+                </span>
                 <input
                   v-model="judgeEdits[judge.name].base"
                   type="number"
+                  inputmode="decimal"
                   min="0"
                   max="10"
-                  step="0.1"
+                  :step="editorDetail.submission.kind === 'open_design' ? '0.01' : '0.1'"
                   class="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[length:var(--text-xs)] text-ink-1"
                 />
               </label>
-              <label class="space-y-1">
+              <label v-if="editorDetail.submission.kind !== 'open_design'" class="space-y-1">
                 <span class="block text-[length:var(--text-xs)] text-ink-2">豪意值（−2 至 +2）</span>
                 <input
                   v-model="judgeEdits[judge.name].spirit"
                   type="number"
+                  inputmode="decimal"
                   min="-2"
                   max="2"
                   step="0.1"

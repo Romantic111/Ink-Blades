@@ -1,3 +1,5 @@
+import { parseOpenDesignHeading } from './open-design.mjs';
+
 const sql = (db,query,...args)=>db.prepare(query).bind(...args);
 const rows = async (db,query,...args)=>(await sql(db,query,...args).all()).results;
 const one = (db,query,...args)=>sql(db,query,...args).first();
@@ -77,11 +79,23 @@ async function playerClues(db,player,visibility){
 }
 export async function playerRecords(db,player,phase,round){
   const visibility=phase==='settled'||phase==='finished'?round:round-1;
-  return {
-    searched: await rows(db,'SELECT cell,ROUND((round-1)%30+1) AS round FROM material_award WHERE match_id=? AND round<=? ORDER BY round,cell',player.match_id,visibility),
-    scores: await rows(db,`SELECT a.round,a.cell,a.kind,j.name AS judge,s.base,s.spirit,s.decision,s.comment
+  const [normalScores, openScores] = await Promise.all([
+    rows(db,`SELECT a.round,a.cell,a.kind,j.name AS judge,s.base,s.spirit,s.decision,s.comment
       FROM assignment a JOIN score s ON s.code=a.code JOIN account j ON j.token=s.judge
       WHERE a.player=? AND a.round<=? ORDER BY a.round DESC,a.kind,j.name`,player.token,visibility),
+    rows(db,`SELECT p.round,'跨局大比' AS cell,'open_design' AS kind,COALESCE(j.name,'评委') AS judge,
+      ROUND(s.points/100.0,2) AS base,0 AS spirit,'qualified' AS decision,COALESCE(s.comment,'') AS comment
+      FROM open_design_paper p
+      JOIN open_design_result res ON res.round=p.round
+      JOIN open_design_score s ON s.code=p.code
+      JOIN platform_user u ON u.id=p.author
+      LEFT JOIN account j ON j.token=s.judge
+      WHERE COALESCE(u.legacy_token,u.id)=?
+      ORDER BY p.round DESC,j.name`,player.token),
+  ]);
+  return {
+    searched: await rows(db,'SELECT cell,ROUND((round-1)%30+1) AS round FROM material_award WHERE match_id=? AND round<=? ORDER BY round,cell',player.match_id,visibility),
+    scores: [...normalScores, ...openScores],
     clues: await playerClues(db,player,visibility),
     ledger: await rows(db,'SELECT round,delta,balance,reason FROM game_cash_log WHERE player=? ORDER BY id DESC',player.token),
     dropRequested:Boolean(await one(db,'SELECT 1 FROM game_drop_request WHERE round=? AND player=?',round,player.token)),
@@ -106,8 +120,8 @@ export async function rankings(db) {
   const published=Boolean(await one(db,'SELECT 1 FROM game_publication'));
 
   // 实时三榜（天骄榜 / 小队物资榜 / 富豪榜），每榜仅取前 20 名
-  const [prodigyRows, teamSupplyRows, wealthRows] = await Promise.all([
-    // 天骄榜：所有已结算轮次中单个合格设计的综合总分（基础评审总分 + 威龙豪意值）最高前 20（严禁包含 review 盲审中轮次）
+  const [normalProdigyRows, openDesignProdigyRaw, teamSupplyRows, wealthRows] = await Promise.all([
+    // 天骄榜（正赛）：所有已结算轮次中单个合格设计的综合总分（基础评审总分 + 威龙豪意值）最高前 20（严禁包含 review 盲审中轮次）
     rows(db,`SELECT a.code,
       ((a.round-1)/30)+1 AS match,
       ((a.round-1)%30)+1 AS round,
@@ -137,6 +151,34 @@ export async function rankings(db) {
       GROUP BY a.code
       HAVING COUNT(s.judge)>0 AND SUM(CASE WHEN s.decision='qualified' THEN 0 ELSE 1 END)=0
       ORDER BY totalScore DESC, baseScore DESC, a.round ASC, a.code ASC
+      LIMIT 20`),
+    // 天骄榜（跨局大比）：仅取已结算轮次的评分作品，按三位评委总分（0–30 分制，与正赛基础分同尺度）并入排名
+    rows(db,`SELECT 'OD-' || p.code AS code,
+      p.code AS rawCode,
+      0 AS match,
+      e.round AS round,
+      '' AS cell,
+      '跨局大比' AS topicType,
+      e.prompt,
+      e.body AS rawBody,
+      (SELECT r.id FROM registration r WHERE r.token=COALESCE(u.legacy_token,u.id) ORDER BY r.id DESC LIMIT 1) AS playerId,
+      u.uid AS uid,
+      COALESCE((SELECT r.nickname FROM registration r WHERE r.token=COALESCE(u.legacy_token,u.id) ORDER BY r.id DESC LIMIT 1),u.nickname) AS nickname,
+      COALESCE((SELECT gp.team_name FROM game_player gp WHERE gp.token=COALESCE(u.legacy_token,u.id) ORDER BY gp.rowid DESC LIMIT 1),'') AS team,
+      ROUND(SUM(s.points)/100.0,2) AS baseScore,
+      0 AS spiritScore,
+      ROUND(SUM(s.points)/100.0,2) AS totalScore,
+      COUNT(s.judge) AS judgeCount
+      FROM open_design_paper p
+      JOIN open_design_entry e ON e.round=p.round AND e.author=p.author
+      JOIN open_design_result res ON res.round=p.round
+      JOIN open_design_score s ON s.code=p.code
+      JOIN platform_user u ON u.id=p.author
+      WHERE TRIM(e.body)<>''
+        AND NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=COALESCE(u.legacy_token,u.id))
+      GROUP BY p.code
+      HAVING COUNT(s.judge)>0
+      ORDER BY totalScore DESC, e.round ASC, p.code ASC
       LIMIT 20`),
     // 小队物资榜：小队局内实时收获前 20（已撤离/终局取 carried，其余取当前 cash）
     rows(db,`SELECT p.match_id AS match,
@@ -178,20 +220,61 @@ export async function rankings(db) {
       LIMIT 20`),
   ]);
 
+  const openDesignProdigyRows = openDesignProdigyRaw.map(({ rawCode, rawBody, ...item }) => ({
+    ...item,
+    generalName: parseOpenDesignHeading(rawBody),
+    title: '',
+    _openCode: rawCode,
+  }));
+
+  const prodigyRows = [...normalProdigyRows, ...openDesignProdigyRows]
+    .sort((a, b) =>
+      (Number(b.totalScore) - Number(a.totalScore)) ||
+      (Number(b.baseScore) - Number(a.baseScore)) ||
+      (Number(a.round) - Number(b.round)) ||
+      String(a.code).localeCompare(String(b.code)),
+    )
+    .slice(0, 20);
+
   // 仅返回已结算上榜作品的公开字段，评委按序号展示。
-  const details = await rows(db, `SELECT a.code,a.skill,a.hp,a.faq,a.design_idea AS designIdea,
-    a.explanation,a.example,s.base,s.comment,
-    CASE WHEN r.operator='威龙' THEN s.spirit END AS spirit
-    FROM assignment a JOIN score s ON s.code=a.code
-    JOIN game_round g ON g.id=a.round LEFT JOIN registration r ON r.token=a.player
-    WHERE a.code IN (SELECT value FROM json_each(?)) AND g.phase IN ('settled','finished')
-    ORDER BY a.code,s.judge`, JSON.stringify(prodigyRows.map(item => item.code)));
-  const byCode = new Map(prodigyRows.map(item => [item.code,item]));
-  for (const {code,base,comment,spirit,...design} of details) {
-    const item = byCode.get(code);
-    item.design ??= {...design, reviews: []};
-    item.design.reviews.push({base,comment,spirit});
+  const normalCodes = prodigyRows.filter(item => !item._openCode).map(item => item.code);
+  const openCodes = prodigyRows.filter(item => item._openCode).map(item => item._openCode);
+  const byCode = new Map(prodigyRows.map(item => [item.code, item]));
+
+  if (normalCodes.length) {
+    const details = await rows(db, `SELECT a.code,a.skill,a.hp,a.faq,a.design_idea AS designIdea,
+      a.explanation,a.example,s.base,s.comment,
+      CASE WHEN r.operator='威龙' THEN s.spirit END AS spirit
+      FROM assignment a JOIN score s ON s.code=a.code
+      JOIN game_round g ON g.id=a.round LEFT JOIN registration r ON r.token=a.player
+      WHERE a.code IN (SELECT value FROM json_each(?)) AND g.phase IN ('settled','finished')
+      ORDER BY a.code,s.judge`, JSON.stringify(normalCodes));
+    for (const {code,base,comment,spirit,...design} of details) {
+      const item = byCode.get(code);
+      if (!item) continue;
+      item.design ??= {...design, reviews: []};
+      item.design.reviews.push({base,comment,spirit});
+    }
   }
+
+  if (openCodes.length) {
+    const openDetails = await rows(db, `SELECT 'OD-' || p.code AS code, e.body AS skill,
+      ROUND(s.points / 100.0, 2) AS base, COALESCE(s.comment, '') AS comment
+      FROM open_design_paper p
+      JOIN open_design_entry e ON e.round=p.round AND e.author=p.author
+      JOIN open_design_result res ON res.round=p.round
+      JOIN open_design_score s ON s.code=p.code
+      WHERE p.code IN (SELECT value FROM json_each(?))
+      ORDER BY p.code, s.judge`, JSON.stringify(openCodes));
+    for (const { code, skill, base, comment } of openDetails) {
+      const item = byCode.get(code);
+      if (!item) continue;
+      item.design ??= { skill, hp: '', faq: '', designIdea: '', explanation: '', example: '', reviews: [] };
+      item.design.reviews.push({ base, comment, spirit: null });
+    }
+  }
+
+  for (const item of prodigyRows) delete item._openCode;
 
   const live = {
     updatedAt: Date.now(),

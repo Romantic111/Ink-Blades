@@ -833,6 +833,8 @@ export const judgeEntrySchema = z.object({
   kind: z.string().default('normal'),
   phase: z.string().default('review'),
   mapVersion: z.number().optional(),
+  rarity: z.string().nullable().optional(),
+  gradedCount: z.number().optional(),
 });
 export type JudgeEntry = z.infer<typeof judgeEntrySchema>;
 
@@ -1044,6 +1046,7 @@ export const adminAssignmentRowSchema = z.object({
   designIdea: z.string().nullable().optional().transform((v) => v ?? ''),
   explanation: z.string().nullable().optional().transform((v) => v ?? ''),
   example: z.string().nullable().optional().transform((v) => v ?? ''),
+  settled: boolFlagSchema.optional(),
 });
 export type AdminAssignmentRow = z.infer<typeof adminAssignmentRowSchema>;
 

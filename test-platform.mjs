@@ -504,6 +504,9 @@ db.prepare("INSERT INTO game_appeal(player,match_id,round,kind,body) VALUES(?,1,
 const preRanking=(await request('/api/rankings')).json;
 assert.equal(preRanking.published,false);
 assert.equal(preRanking.live.limit,20);
+assert.equal(preRanking.live.eliminations.find(item=>item.nickname==='u').eliminations,1);
+assert.equal(preRanking.live.eliminations[0].rank,1);
+assert(!preRanking.live.eliminations.some(item=>item.nickname==='w'));
 assert(preRanking.live.prodigy.length>0&&preRanking.live.prodigy.length<=20);
 assert(preRanking.live.teamSupplies.length>0&&preRanking.live.teamSupplies.length<=20);
 assert(preRanking.live.wealth.length>0&&preRanking.live.wealth.length<=20);

@@ -792,6 +792,9 @@ export const liveRankingsSchema = z.object({
   limit: z.number().default(20),
   prodigy: z.array(liveProdigyItemSchema).default([]),
   teamSupplies: z.array(liveTeamSupplyItemSchema).default([]),
+  eliminations: z.array(liveWealthItemSchema.omit({ match:true, harvest:true, status:true }).extend({
+    eliminations: z.number(),
+  })).default([]),
   wealth: z.array(liveWealthItemSchema).default([]),
 });
 export type LiveRankings = z.infer<typeof liveRankingsSchema>;

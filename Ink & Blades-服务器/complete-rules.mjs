@@ -120,7 +120,7 @@ export async function rankings(db) {
   const published=Boolean(await one(db,'SELECT 1 FROM game_publication'));
 
   // 实时三榜（天骄榜 / 小队物资榜 / 富豪榜），每榜仅取前 20 名
-  const [normalProdigyRows, openDesignProdigyRaw, teamSupplyRows, wealthRows] = await Promise.all([
+  const [normalProdigyRows, openDesignProdigyRaw, teamSupplyRows, wealthRows, eliminationRows] = await Promise.all([
     // 天骄榜（正赛）：所有已结算轮次中单个合格设计的综合总分（基础评审总分 + 威龙豪意值）最高前 20（严禁包含 review 盲审中轮次）
     rows(db,`SELECT a.code,
       ((a.round-1)/30)+1 AS match,
@@ -218,6 +218,16 @@ export async function rankings(db) {
       WHERE NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token)
       ORDER BY harvest DESC, COALESCE(r.id,999999999) ASC, a.name ASC
       LIMIT 20`),
+    // 只归属最终导致淘汰的那次击倒，参与者各计一次。
+    rows(db,`SELECT r.id AS playerId, r.nickname, u.uid, COALESCE(p.team_name,p.team_id,'') AS team,
+      COALESCE(r.operator,'') AS operator, COUNT(DISTINCT k.player) AS eliminations
+      FROM game_knockdown k
+      JOIN game_player v ON v.token=k.player AND v.down_round=k.round AND v.eliminated_round IS NOT NULL
+      JOIN game_player p ON p.token=k.attacker
+      JOIN registration r ON r.token=p.token
+      LEFT JOIN platform_user u ON COALESCE(u.legacy_token,u.id)=p.token
+      WHERE NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player IN (k.player,k.attacker))
+      GROUP BY k.attacker ORDER BY eliminations DESC,r.id LIMIT 20`),
   ]);
 
   const openDesignProdigyRows = openDesignProdigyRaw.map(({ rawCode, rawBody, ...item }) => ({
@@ -281,6 +291,7 @@ export async function rankings(db) {
     limit: 20,
     prodigy: assignCompetitionRanks(prodigyRows, 'totalScore'),
     teamSupplies: assignCompetitionRanks(teamSupplyRows, 'harvest'),
+    eliminations: assignCompetitionRanks(eliminationRows, 'eliminations'),
     wealth: assignCompetitionRanks(wealthRows, 'harvest'),
   };
 

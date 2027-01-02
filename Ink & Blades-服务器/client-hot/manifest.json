@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.105",
+  "uiVersion": "1.0.106",
   "nativeVersion": "1.0.11",
-  "sourceHash": "7f37c5f604fefb41",
+  "sourceHash": "ff5b7378f4e785ce",
   "minNativeVersion": "1.0.0",
-  "hash": "be9270f082f479a0",
-  "notes": "三角D救援入口置顶、同格选手编号与击败反馈",
-  "publishedAt": 1798888069688
+  "hash": "5d2ccc7fd17a07b1",
+  "notes": "三角D新增个人淘汰榜",
+  "publishedAt": 1798888560493
 }

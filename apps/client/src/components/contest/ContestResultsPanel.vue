@@ -19,9 +19,9 @@ function openDesign(item: LiveProdigyItem) {
   detailDialog.value?.scrollTo(0, 0);
 }
 
-type LiveTabKey = 'prodigy' | 'teamSupplies' | 'wealth';
+type LiveTabKey = 'prodigy' | 'teamSupplies' | 'wealth' | 'eliminations';
 const SJD_LIVE_TAB_KEY = 'ink-blades-sjd-live-tab';
-const LIVE_TAB_OPTIONS = ['prodigy', 'teamSupplies', 'wealth'] as const;
+const LIVE_TAB_OPTIONS = ['prodigy', 'teamSupplies', 'wealth', 'eliminations'] as const;
 
 const loading = ref(false);
 const errorText = ref('');
@@ -69,7 +69,7 @@ function wealthStatusVariant(status: 'active' | 'downed' | 'withdrawn' | 'elimin
   return status === 'withdrawn' || status === 'active' ? 'accent' : 'neutral';
 }
 
-const liveData = computed(() => data.value?.live ?? { updatedAt: 0, limit: 20, prodigy: [], teamSupplies: [], wealth: [] });
+const liveData = computed(() => data.value?.live ?? { updatedAt: 0, limit: 20, prodigy: [], teamSupplies: [], wealth: [], eliminations: [] });
 
 const liveTabs = computed(() => [
   {
@@ -89,6 +89,12 @@ const liveTabs = computed(() => [
     label: '富豪榜',
     desc: '参赛选手个人局内实时收获现金前 20 名',
     count: liveData.value.wealth.length,
+  },
+  {
+    key: 'eliminations' as const,
+    label: '淘汰榜',
+    desc: '按个人淘汰数排名。敌方最终淘汰时，参与最后一次击倒的选手各计 1 次，获救不计。',
+    count: liveData.value.eliminations.length,
   },
 ]);
 
@@ -122,6 +128,13 @@ const filteredWealth = computed(() => {
     `${item.playerId ?? ''} ${item.nickname} ${item.team} ${item.operator}`
       .toLowerCase()
       .includes(q)
+  );
+});
+
+const filteredEliminations = computed(() => {
+  const q = liveSearchQuery.value.trim().toLowerCase();
+  return liveData.value.eliminations.filter(item =>
+    [item.playerId, item.nickname, item.team, item.operator].join(' ').toLowerCase().includes(q)
   );
 });
 
@@ -243,7 +256,7 @@ onUnmounted(() => {
           </span>
         </div>
         <p class="m-0 text-[length:var(--text-sm)] text-ink-2">
-          天骄榜、小队物资榜与富豪榜均实时统计（每榜展示前 20 名）；盲审中轮次待结算后自动入榜。
+          天骄榜、小队物资榜、富豪榜与淘汰榜均实时统计（每榜展示前 20 名）；盲审中轮次待结算后自动入榜。
         </p>
       </div>
       <AppButton variant="secondary" size="sm" :loading="loading" @click="loadRankings(false)">
@@ -266,7 +279,7 @@ onUnmounted(() => {
       label="正在加载三角D实时排行榜"
     />
 
-    <!-- 三角D实时三榜（前 20 名） -->
+    <!-- 三角D实时四榜（前 20 名） -->
     <section
       v-if="data"
       class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-3)] space-y-[var(--space-2)]"
@@ -530,6 +543,22 @@ onUnmounted(() => {
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div v-else-if="activeLiveTab === 'eliminations'" class="divide-y divide-line" data-testid="live-panel-eliminations">
+        <p v-if="!filteredEliminations.length" class="py-4 text-center text-ink-3">
+          {{ liveSearchQuery.trim() ? '未找到匹配的选手' : '暂无已确认的淘汰记录' }}
+        </p>
+        <div v-for="item in filteredEliminations" :key="item.playerId ?? item.nickname" class="flex items-center gap-3 py-3">
+          <AppBadge :variant="item.rank <= 3 ? 'accent' : 'neutral'" :label="'#' + item.rank" />
+          <div class="min-w-0 flex-1 break-words">
+            <button v-if="item.uid" class="font-semibold hover:text-accent hover:underline" @click="profileModal.open(item.uid)">{{ item.nickname }}</button>
+            <strong v-else>{{ item.nickname }}</strong>
+            <span class="ml-2 text-xs text-ink-3">#{{ item.playerId }}</span>
+            <div class="text-sm text-ink-3">{{ item.team }} · {{ item.operator }}</div>
+          </div>
+          <strong class="shrink-0 text-accent">{{ item.eliminations }} 次淘汰</strong>
         </div>
       </div>
 

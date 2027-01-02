@@ -1,9 +1,9 @@
 {
-  "uiVersion": "1.0.104",
+  "uiVersion": "1.0.105",
   "nativeVersion": "1.0.11",
-  "sourceHash": "3709a3e9a38816b0",
+  "sourceHash": "7f37c5f604fefb41",
   "minNativeVersion": "1.0.0",
-  "hash": "f7c524da091047c7",
-  "notes": "修复跨局大比评分无法保存问题，关联天骄榜并统一投稿查看与评审入口",
-  "publishedAt": 1798489751582
+  "hash": "be9270f082f479a0",
+  "notes": "三角D救援入口置顶、同格选手编号与击败反馈",
+  "publishedAt": 1798888069688
 }

@@ -643,7 +643,21 @@ async function gameApi(request,db,route,account,token){
       const names=new Map(results.map(r=>[r.id,r.nickname]));
       for(const item of recon)item.name ||= names.get(item.id)||'未知选手';
     }
-    return {...state,previousTasks,previousTask:previousTasks.normal??null,...await actionStatus(db,current,player),...await playerRecords(db,player,phase,state.round),canDrop:Boolean(canDrop),enrolled:true,operator:player.operator??null,teamName:player.team_name,combat:['settled','finished'].includes(phase)?await db.prepare('SELECT team_id AS team,representative FROM game_cell_result WHERE round=? AND cell=?').bind(state.round,player.cell).first():null,cell:player.cell,cash:player.cash,teamCash:team.cash,planned:move?.cell??null,firstMove:Boolean(firstMove),moveLocked,
+    // 只公开本局实际位置，不读取预选移动。
+    const nearby=player.cell&&!player.withdrawn_round&&!player.eliminated_round
+      ? (await db.prepare(`SELECT r.id,p.cell,p.team_id=? AS ally,p.down_round AS since
+          FROM game_player p JOIN registration r ON r.token=p.token
+          WHERE p.match_id=? AND p.token<>? AND p.withdrawn_round IS NULL AND p.eliminated_round IS NULL
+          AND (p.cell=? OR (p.team_id=? AND p.down_round IS NOT NULL))
+          AND NOT EXISTS(SELECT 1 FROM submission_forfeit f WHERE f.player=p.token) ORDER BY r.id`)
+          .bind(player.team_id,match,token,player.cell,player.team_id).all()).results : [];
+    const cellPlayers=nearby.filter(p=>p.cell===player.cell);
+    const downedAllies=active(player)?nearby.filter(p=>p.ally&&p.since):[];
+    const defeats=(await db.prepare(`SELECT r.id,k.round,p.eliminated_round AS eliminated
+      FROM game_knockdown k JOIN registration r ON r.token=k.player JOIN game_player p ON p.token=k.player
+      WHERE k.attacker=? AND k.round BETWEEN ? AND ? AND p.match_id=? ORDER BY k.round DESC,r.id`)
+      .bind(token,state.round-state.roundIndex+1,state.round,match).all()).results;
+    return {...state,cellPlayers,downedAllies,defeats,previousTasks,previousTask:previousTasks.normal??null,...await actionStatus(db,current,player),...await playerRecords(db,player,phase,state.round),canDrop:Boolean(canDrop),enrolled:true,operator:player.operator??null,teamName:player.team_name,combat:['settled','finished'].includes(phase)?await db.prepare('SELECT team_id AS team,representative FROM game_cell_result WHERE round=? AND cell=?').bind(state.round,player.cell).first():null,cell:player.cell,cash:player.cash,teamCash:team.cash,planned:move?.cell??null,firstMove:Boolean(firstMove),moveLocked,
       withdrawn:Boolean(player.withdrawn_round),downed:Boolean(player.down_round&&!player.eliminated_round),eliminated:Boolean(player.eliminated_round), allowed:phase==='move'&&!current.draw_error?moves():[],questions,
       rescueTargets:phase==='settled'&&await operationsAllowed(db,player,state.round)?rescueTargets(db,player,state.round):[],recon,reconRound:snapshotRow?.round};
   }

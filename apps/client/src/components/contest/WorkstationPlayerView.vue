@@ -470,6 +470,34 @@ onUnmounted(() => {
 
 <template>
   <div v-if="state" class="space-y-[var(--space-2)]" data-testid="workstation-player-view">
+    <section v-if="state.rescueTargets.length || state.downedAllies?.length" role="alert"
+      class="space-y-2 rounded-lg border-2 border-accent bg-accent-soft p-3 text-ink-1">
+      <strong class="text-lg text-accent">{{ state.rescueTargets.length ? '队友濒死 · 立即救援' : '队友濒死 · 需要支援' }}</strong>
+      <div v-for="mate in state.downedAllies" :key="mate.id">
+        队友 #{{ mate.id }} · {{ mate.cell }} · {{ mate.cell === state.cell ? '与你同格' : '请前往该格' }}
+        <span v-if="mate.since === state.round">（下轮起可救）</span>
+      </div>
+      <p class="text-sm">同格且无敌方参战，提交合格后可在操作阶段救援 1 人。获救者下轮恢复行动。</p>
+      <div v-for="target in state.rescueTargets" :key="target.id">
+        <div v-if="confirmAction?.type === 'rescue' && confirmAction.targetId === target.id" class="flex flex-wrap gap-2">
+          <AppButton :loading="busy" @click="executeConfirmedAction">确认救援 #{{ target.id }}</AppButton>
+          <AppButton variant="secondary" @click="confirmAction = null">取消</AppButton>
+        </div>
+        <AppButton v-else class="w-full min-h-12" @click="confirmAction = { type: 'rescue', targetId: target.id }">立即救援队友 #{{ target.id }}</AppButton>
+      </div>
+    </section>
+    <div v-if="state.defeats?.length" role="status" class="rounded-lg bg-accent-soft p-3 font-semibold text-accent">
+      <div v-for="hit in state.defeats" :key="hit.round + '-' + hit.id">
+        {{ matchLabel(hit.round) }} · 你击倒了敌方 #{{ hit.id }}{{ hit.eliminated ? '（已淘汰）' : '' }}
+      </div>
+    </div>
+    <div v-if="state.cell && state.cellPlayers && !state.withdrawn && !state.eliminated" class="flex flex-wrap gap-2 rounded-lg border border-line bg-surface p-2">
+      <strong>{{ state.cell }} · 同格选手</strong>
+      <span v-if="!state.cellPlayers.length">仅你一人</span>
+      <span v-for="person in state.cellPlayers" :key="person.id" :class="person.ally ? 'text-ink-1' : 'text-accent'">
+        {{ person.ally ? '队友' : '敌方' }} #{{ person.id }}{{ person.since ? '（濒死）' : '' }}
+      </span>
+    </div>
     <!-- KPI 状态栏 -->
     <div class="grid grid-cols-2 gap-[var(--space-2)] lg:grid-cols-4">
       <div class="rounded-[var(--radius-md)] border border-line bg-surface p-[var(--space-2)] space-y-1">
@@ -611,20 +639,6 @@ onUnmounted(() => {
         <div v-else>覆盖区内无在场选手。</div>
       </div>
 
-      <div v-if="state.rescueTargets?.length" class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-accent bg-accent-soft px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
-        <span>同格有可救援的濒死队友（本轮可救援 1 人，获救后下轮恢复行动）：</span>
-        <div class="flex flex-wrap gap-1.5">
-          <AppButton
-            v-for="target in state.rescueTargets"
-            :key="target.id"
-            size="sm"
-            @click="confirmAction = { type: 'rescue', targetId: target.id }"
-          >
-            救援队友 #{{ target.id }}
-          </AppButton>
-        </div>
-      </div>
-
       <div v-if="switchStatusText" class="rounded-[var(--radius-sm)] border border-line bg-surface px-3 py-2 text-[length:var(--text-sm)] text-ink-1">
         {{ switchStatusText }}
       </div>
@@ -675,7 +689,7 @@ onUnmounted(() => {
     <!-- 危险操作二次确认框 -->
     <Transition name="ib-fade-slide">
       <div
-        v-if="confirmAction"
+        v-if="confirmAction && confirmAction.type !== 'rescue'"
         class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-accent bg-accent-soft p-[var(--space-2)]"
       >
       <div class="text-[length:var(--text-sm)] text-ink-1">
@@ -688,9 +702,7 @@ onUnmounted(() => {
         <template v-else-if="confirmAction.type === 'withdraw'">
           确认从 F6 撤离？撤离后当前个人资金将锁定并退出后续轮次，无法撤销。
         </template>
-        <template v-else-if="confirmAction.type === 'rescue'">
-          确认救援队友 #{{ confirmAction.targetId }}？每轮操作阶段限救 1 人。
-        </template>
+
       </div>
       <div class="flex gap-1.5">
         <AppButton size="sm" :loading="busy" @click="executeConfirmedAction">确认执行</AppButton>
